@@ -36,8 +36,9 @@
 | CT | off | CPU temperature, registers first, ACPI fallback |
 | GT | off | GPU temperature, no driver and no admin needed |
 | Time | off | Hour:minute, reorderable like any other metric |
+| Uptime | **on** | Time since this app session started, hh:mm:ss; after Time by default |
 
-Only **FPS** and **1% Low** are on at first launch — the default is one short line. Metrics you leave off never open a counter and hold no handles.
+Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default is one short line. Metrics you leave off never open a counter and hold no handles.
 
 - **Appearance**: theme Light / Dark / System (instant) · font size S / M / L · six text colors · text outline · opacity 30–100% · refresh 0.25–2 s · horizontal / vertical layout
 - **Language**: Chinese / English, one click in the footer (instant, no restart); follows the Windows display language on first launch
@@ -58,6 +59,7 @@ Only **FPS** and **1% Low** are on at first launch — the default is one short 
 - **VRAM**: `\GPU Adapter Memory(*)\Dedicated Usage` matched to the adapter by LUID, identical to Task Manager.
 - **GPU**: `\GPU Engine`, busiest engine selected, same source as Task Manager.
 - **CT / GT**: CT reads the die registers when the temperature component is installed, otherwise falls back to the firmware ACPI thermal zone; GT uses WDDM adapter performance data.
+- **Uptime**: time since this app session started, formatted `hh:mm:ss`; hours do not wrap at 24 (1 day 2 hours shows `26:05:09`). It counts from launch, resets on exit, and needs no administrator rights.
 - Multiple swapchains: only the busiest one counts, a frame is never counted twice. Electron / Chromium apps fall back to the GPU child process by name, so the overlay doesn't go `N/A` just because the main process doesn't present.
 
 ## Known limitations

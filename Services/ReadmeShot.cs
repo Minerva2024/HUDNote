@@ -130,7 +130,8 @@ namespace PerfOverlay.Services
                 FrameTimeOk = true, FrameTimeMs = 6.9, FrameTimeP95Ms = 9.4, FrameTimeSamples = 144,
                 // 时间项：不填就会显示 N/A（真机路径由 MonitorHost 每拍写入，配图是离屏构造的）。
                 // 固定值而不是 DateTime.Now，配图要可复现、不带"生成时刻"这种一次性信息。
-                ClockText = "21:47"
+                ClockText = "21:47",
+                UptimeText = "03:25:40"
             });
 
             w.UpdateLayout();           // 数值位数变了，宽度要重排
@@ -140,7 +141,7 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// 配图用的浮窗设置：十项指标全开、中等字号、默认白字带描边。
+        /// 配图用的浮窗设置：十一项指标全开、中等字号、默认白字带描边。
         /// 同 RenderPanel：不读本机配置，保证图可复现、不带个人痕迹。
         /// </summary>
         private static AppSettings OverlaySettings()
@@ -148,7 +149,7 @@ namespace PerfOverlay.Services
             return new AppSettings
             {
                 ShowCpu = true, ShowMemory = true, ShowFps = true, ShowLowFps = true, ShowVram = true,
-                ShowClock = true, ShowGpu = true, ShowCpuTemp = true, ShowGpuTemp = true,
+                ShowClock = true, ShowGpu = true, ShowCpuTemp = true, ShowGpuTemp = true, ShowUptime = true,
                 SizeMode = "M",
                 TextColor = "#FFFFFF",
                 ShowLabels = true,
@@ -213,7 +214,7 @@ namespace PerfOverlay.Services
             return new AppSettings
             {
                 ShowCpu = true, ShowMemory = true, ShowFps = true, ShowLowFps = true, ShowVram = true,
-                ShowClock = true, ShowGpu = true, ShowCpuTemp = true, ShowGpuTemp = true,
+                ShowClock = true, ShowGpu = true, ShowCpuTemp = true, ShowGpuTemp = true, ShowUptime = true,
                 Hotkey = "",
                 StartWithWindows = false,
                 SizeMode = "S",

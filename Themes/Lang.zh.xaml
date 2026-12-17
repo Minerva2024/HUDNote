@@ -35,6 +35,8 @@
     <sys:String x:Key="L.VramTip">显存利用率</sys:String>
     <sys:String x:Key="L.Clock">时间</sys:String>
     <sys:String x:Key="L.ClockTip">时:分；和其余指标一样参与排序，可拖到任意位置</sys:String>
+    <sys:String x:Key="L.Uptime">运行时长</sys:String>
+    <sys:String x:Key="L.UptimeTip">本程序本次启动至今的时长（时:分:秒）；和其余指标一样参与排序，可拖到任意位置</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
     <sys:String x:Key="L.GpuUsageTip">整卡利用率（WDDM 引擎计数器，与任务管理器同源，NVIDIA / AMD / Intel 通用）</sys:String>
     <sys:String x:Key="L.CpuTemp">CPU 温度</sys:String>
@@ -185,6 +187,7 @@
     <sys:String x:Key="L.TipForeground">前台：{0}</sys:String>
     <sys:String x:Key="L.TipLowFps">最近 10 秒最差 1% 帧</sys:String>
     <sys:String x:Key="L.TipUsedTotal">已用 {0:0.0} GB / 共 {1:0.0} GB</sys:String>
+    <sys:String x:Key="L.TipUptime">本次运行时长（时:分:秒）</sys:String>
     <sys:String x:Key="L.TipVramNA">显存不可用</sys:String>
     <sys:String x:Key="L.TipGpuNA">GPU 利用率不可用</sys:String>
     <sys:String x:Key="L.TipCpuTempNA">CPU 温度不可用</sys:String>

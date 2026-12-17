@@ -35,6 +35,8 @@
     <sys:String x:Key="L.VramTip">VRAM usage</sys:String>
     <sys:String x:Key="L.Clock">Time</sys:String>
     <sys:String x:Key="L.ClockTip">Hour:minute; reorderable like any other metric</sys:String>
+    <sys:String x:Key="L.Uptime">Uptime</sys:String>
+    <sys:String x:Key="L.UptimeTip">Time since this app was started (hh:mm:ss); reorderable like any other metric</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
     <sys:String x:Key="L.GpuUsageTip">Whole-GPU utilization (WDDM engine counters, same source as Task Manager, works on NVIDIA / AMD / Intel)</sys:String>
     <sys:String x:Key="L.CpuTemp">CPU temp</sys:String>
@@ -185,6 +187,7 @@
     <sys:String x:Key="L.TipForeground">Foreground: {0}</sys:String>
     <sys:String x:Key="L.TipLowFps">Worst 1% of frames over the last 10 s</sys:String>
     <sys:String x:Key="L.TipUsedTotal">{0:0.0} GB used / {1:0.0} GB total</sys:String>
+    <sys:String x:Key="L.TipUptime">Session uptime (hh:mm:ss)</sys:String>
     <sys:String x:Key="L.TipVramNA">VRAM unavailable</sys:String>
     <sys:String x:Key="L.TipGpuNA">GPU usage unavailable</sys:String>
     <sys:String x:Key="L.TipCpuTempNA">CPU temp unavailable</sys:String>

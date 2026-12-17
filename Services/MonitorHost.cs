@@ -29,6 +29,10 @@ namespace PerfOverlay.Services
         // ---- 0.9.4 新增（默认关闭）----
         /// <summary>时:分。空串表示不显示时间。</summary>
         public string ClockText = "";
+
+        /// <summary>运行时长（本程序本次启动至今），时:分:秒。空串表示不显示。</summary>
+        public string UptimeText = "";
+
         public double GpuPercent;
         public bool GpuOk;
         public string GpuDetail = "";
@@ -504,6 +508,7 @@ namespace PerfOverlay.Services
             };
 
             if (s != null && s.ShowClock) snap.ClockText = DateTime.Now.ToString("HH:mm");
+            if (s != null && s.ShowUptime) snap.UptimeText = AppRuntime.FormatUptime();
             if (s != null && s.ShowGpu) FillGpuUsage(snap);
             if (s != null && s.ShowGpuTemp) FillGpuTemp(snap);
             if (s != null && s.ShowCpuTemp) FillCpuTemp(snap);

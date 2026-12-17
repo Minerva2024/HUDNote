@@ -481,6 +481,9 @@ namespace PerfOverlay.Views
                     case "gpu":  on = _settings.ShowGpu;      ph = "100%"; break;
                     case "ct":   on = _settings.ShowCpuTemp;  ph = "100°"; break;
                     case "gt":   on = _settings.ShowGpuTemp;  ph = "100°"; break;
+                    // 运行时长固定 8 位（时:分:秒，小时可扩成三位）；格子按占位符定宽，
+                    // 秒数跳动（59→00）时不会把相邻组挤来挤去。
+                    case "uptime": on = _settings.ShowUptime; ph = "88:88:88"; break;
                     default:     on = false; ph = ""; break;
                 }
                 if (!on) continue;
@@ -835,6 +838,10 @@ namespace PerfOverlay.Views
 
             if (_settings.ShowClock)
                 Set("time", string.IsNullOrEmpty(s.ClockText) ? null : s.ClockText, null);
+
+            if (_settings.ShowUptime)
+                Set("uptime", string.IsNullOrEmpty(s.UptimeText) ? null : s.UptimeText,
+                    L10n.T("L.TipUptime"));
 
             if (_settings.ShowGpu)
                 Set("gpu", s.GpuOk ? FormatPercent(s.GpuPercent) : null,

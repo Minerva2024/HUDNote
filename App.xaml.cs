@@ -159,6 +159,10 @@ namespace PerfOverlay
 
         private void StartupCore(StartupEventArgs e)
         {
+            // 「运行时长」从进程启动那一刻起算：在任何自检分支、UI 与采集初始化之前
+            // 触发 AppRuntime 的静态构造，别让首次刷新才启动秒表（会漏掉几百毫秒）。
+            Services.AppRuntime.Touch();
+
             // 帧采集现场默认留痕：帧数 N/A 这类问题，事后只能靠
             // %TEMP%\perfoverlay-frames.log 这一行行「目标 PID / PresentMon 存活 /
             // 各队列帧数 / 失败原因」定案。以前只在 --diag 下写，结果真出问题时
@@ -1883,9 +1887,9 @@ namespace PerfOverlay
             if (!subOk) fails++;
             sb.AppendLine("   子窗排版   = " + subDetail + " => " + (subOk ? "OK" : "FAIL"));
 
-            // ---- 「显示项目」：v1.2.0 起是 10 个可拖动模块（UniformGrid 两列）----
+            // ---- 「显示项目」：v1.2.0 起是可拖动模块（UniformGrid 两列；v1.3 起 11 项，含运行时长）----
             // 断言按用户要的三件事写：
-            //   1) 逻辑顺序 = 左列自上而下 0..4，再右列自上而下 5..9（同一顺序也是浮窗顺序）；
+            //   1) 逻辑顺序 = 左列自上而下，再右列自上而下（左列 (n+1)/2 项，同一顺序也是浮窗顺序）；
             //   2) 组内（开关/名称气泡）与组外（模块之间）间距恒定，且没有三横线手柄；
             //   3) 改名不会把模块挤变形 —— 气泡宽度固定，长名字只在气泡内省略。
             // 老断言（写死下标 5 的「左右各 5 项」、固定行距）在模块化之后已经失效，
@@ -1898,7 +1902,7 @@ namespace PerfOverlay
                 modRect[i] = new System.Windows.Rect(p.X, p.Y, modules[i].ActualWidth, modules[i].ActualHeight);
             }
             int modCount = modules.Length;
-            bool modCountOk = modCount == 10;
+            bool modCountOk = modCount == AppSettings.MetricKeys.Length;
 
             // 两列：所有模块的左缘只允许落在两个值上（1.25 DPI 的量化误差 0.8 DIP，容差给 1）
             bool modTwoCols = modCount >= 2;
@@ -2018,14 +2022,16 @@ namespace PerfOverlay
                     metInside = false;
             }
 
-            // 逻辑顺序 → 物理格：左列第 k 项在 #2k，右列第 k 项在 #(2(k-5)+1)。
+            // 逻辑顺序 → 物理格：左列第 k 项在 #2k，右列第 k 项在 #(2(k-half)+1)。
+            // half = (n+1)/2 是左列行数（10 项时是 5，11 项时是 6）—— 按实际项数算，不写死。
             // 只验「两列网格」不够 —— 上一版就是网格对了但顺序是行优先，被用户当场指出。
             bool logicalGrid = true;
             var logicalBad = new StringBuilder();
             var logicalOrder = w.MetricOrderForAudit;
+            int gridHalf = (modCount + 1) / 2;
             for (int k = 0; k < logicalOrder.Length; k++)
             {
-                int want = k < 5 ? k * 2 : (k - 5) * 2 + 1;
+                int want = k < gridHalf ? k * 2 : (k - gridHalf) * 2 + 1;
                 int got = w.MetricPhysicalIndexForAudit(logicalOrder[k]);
                 if (got != want)
                 {
@@ -2466,7 +2472,7 @@ namespace PerfOverlay
                 bool[] showBefore =
                 {
                     set.ShowFps, set.ShowLowFps, set.ShowFrameTime, set.ShowCpu, set.ShowMemory,
-                    set.ShowVram, set.ShowGpu, set.ShowCpuTemp, set.ShowGpuTemp, set.ShowClock
+                    set.ShowVram, set.ShowGpu, set.ShowCpuTemp, set.ShowGpuTemp, set.ShowClock, set.ShowUptime
                 };
 
                 var seqBefore = set.OrderedKeys();
@@ -2474,9 +2480,9 @@ namespace PerfOverlay
                 var seqAfter = w.MoveMetricForAudit(movedKey, 0);
 
                 // 1) 顺序：界面上第一位变了、设置里也变了、面板顺序与设置逐项一致
-                bool orderMoved = seqAfter.Length == 10 && seqAfter[0] == movedKey;
+                bool orderMoved = seqAfter.Length == AppSettings.MetricKeys.Length && seqAfter[0] == movedKey;
                 var seqSaved = set.OrderedKeys();
-                bool orderSaved = seqSaved.Count == 10 && seqSaved[0] == movedKey;
+                bool orderSaved = seqSaved.Count == AppSettings.MetricKeys.Length && seqSaved[0] == movedKey;
                 var orderFromPanel = w.MetricOrderForAudit;
                 bool orderMatchesPanel = orderFromPanel.Length == seqSaved.Count;
                 for (int i = 0; i < orderFromPanel.Length && orderMatchesPanel; i++)
@@ -2499,7 +2505,7 @@ namespace PerfOverlay
                 // 3) 浮窗：顺序按 ItemOrder、名字按自定义、超长标签被省略号收掉
                 set.ColumnLayout = false;
                 set.ShowFps = set.ShowLowFps = set.ShowFrameTime = set.ShowCpu = set.ShowMemory = true;
-                set.ShowVram = set.ShowGpu = set.ShowCpuTemp = set.ShowGpuTemp = set.ShowClock = true;
+                set.ShowVram = set.ShowGpu = set.ShowCpuTemp = set.ShowGpuTemp = set.ShowClock = set.ShowUptime = true;
 
                 var ov = new OverlayWindow();
                 ov.ApplySettings(set, true);
@@ -2540,6 +2546,7 @@ namespace PerfOverlay
                     TempCpuOk = true, TempCpuC = 62,
                     TempGpuOk = true, TempGpuC = 71,
                     ClockText = "21:47",
+                    UptimeText = "03:25:40",
                 });
                 ov.UpdateLayout();
                 double gapMin = double.MaxValue;
@@ -2551,15 +2558,17 @@ namespace PerfOverlay
                 //    这一条走 LiveDragForAudit —— 内部就是真实拖动用的 BeginDrag /
                 //    SetPreviewOrder / Reordered，只是坐标由探针喂进来。
                 var host = w.MetricHostElement;
-                double cellW = host.ActualWidth / 2.0, cellH = host.ActualHeight / 5.0;
+                // 两列布局的左列行数 = (n+1)/2（11 项时 6 行、10 项时 5 行），坐标按实际行数折算。
+                int halfRows = (AppSettings.MetricKeys.Length + 1) / 2;
+                double cellW = host.ActualWidth / 2.0, cellH = host.ActualHeight / halfRows;
                 var preLive = set.OrderedKeys();
                 int srcPos = preLive.IndexOf("clock");
-                int srcPhysical = srcPos < 5 ? srcPos * 2 : (srcPos - 5) * 2 + 1;
+                int srcPhysical = srcPos < halfRows ? srcPos * 2 : (srcPos - halfRows) * 2 + 1;
                 var from = new System.Windows.Point((srcPhysical % 2 + 0.5) * cellW,
                                                     (srcPhysical / 2 + 0.5) * cellH);
                 var to = new System.Windows.Point(cellW * 0.5, cellH * 0.5);
                 var seqLive = w.LiveDragForAudit("clock", from, to);
-                bool liveOrder = seqLive.Length == 10 && seqLive[0] == "clock"
+                bool liveOrder = seqLive.Length == AppSettings.MetricKeys.Length && seqLive[0] == "clock"
                                  && set.OrderedKeys()[0] == "clock";
                 string handleProbe = w.DragHandleProbeForAudit("fps");
                 bool handleOk = handleProbe == "ok";
@@ -2575,7 +2584,7 @@ namespace PerfOverlay
                 // 判据按内容顶边算，且带 6 DIP 死区，所以点必须真正深入目标格才该换位。
                 System.Func<int, System.Windows.Point> cellTopLeft = pos =>
                 {
-                    int phys = pos < 5 ? pos * 2 : (pos - 5) * 2 + 1;
+                    int phys = pos < halfRows ? pos * 2 : (pos - halfRows) * 2 + 1;
                     return new System.Windows.Point((phys % 2) * cellW,
                                                     (phys / 2) * cellH + 8.0);
                 };
@@ -2584,7 +2593,7 @@ namespace PerfOverlay
                 {
                     cellTopLeft(3), cellTopLeft(1), cellTopLeft(2)
                 }, zeroGrab);
-                bool roundTrip = seqBack.Length == 10 && seqBack[1] == "low"
+                bool roundTrip = seqBack.Length == AppSettings.MetricKeys.Length && seqBack[1] == "low"
                                  && seqBack[2] == "cpu" && seqBack[3] == "ft";
 
                 // 7) 用户原场景：从上到下 cpu / FT / 内存，把内存拖到 FT 上方。
@@ -2599,7 +2608,7 @@ namespace PerfOverlay
                 {
                     cellTopLeft(4), cellTopLeft(3)
                 }, lowGrab);
-                bool grabNeutral = seqMem.Length == 10 && seqMem[2] == "cpu"
+                bool grabNeutral = seqMem.Length == AppSettings.MetricKeys.Length && seqMem[2] == "cpu"
                                    && seqMem[3] == "mem" && seqMem[4] == "ft";
 
                 // 8) 真实收尾链路：抓在开关文字区起手，抬起必须真的落地。
@@ -2661,6 +2670,7 @@ namespace PerfOverlay
                 set.ShowMemory = showBefore[4]; set.ShowVram = showBefore[5];
                 set.ShowGpu = showBefore[6]; set.ShowCpuTemp = showBefore[7];
                 set.ShowGpuTemp = showBefore[8]; set.ShowClock = showBefore[9];
+                set.ShowUptime = showBefore[10];
                 w.RebuildMetricOrderForAudit();
                 w.RefreshMetricNamesForAudit();
             }

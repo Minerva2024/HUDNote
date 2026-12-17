@@ -169,17 +169,22 @@ namespace PerfOverlay.Services
                 }
             };
 
-            // 1) 老配置（一个键都没有）：顺序必须回落到内置 10 项、名字必须回落到默认名
+            // 1) 老配置（一个键都没有）：顺序必须回落到内置全部项（11 项）、名字必须回落到默认名
+            int metricCount = AppSettings.MetricKeys.Length;
             var old = read("{\"ShowFps\":true}");
             var oldKeys = old.OrderedKeys();
-            check("老配置 → 顺序仍有 10 项", oldKeys.Count == 10, string.Join(",", oldKeys.ToArray()));
-            check("老配置 → 显示名回落默认", old.DisplayName("fps") == "FPS" && old.DisplayName("low") == "low(1%)",
-                old.DisplayName("fps") + " / " + old.DisplayName("low"));
+            check("老配置 → 顺序仍有 " + metricCount + " 项", oldKeys.Count == metricCount, string.Join(",", oldKeys.ToArray()));
+            check("老配置 → 运行时长紧跟时间之后",
+                oldKeys.IndexOf("clock") >= 0 && oldKeys.IndexOf("uptime") == oldKeys.IndexOf("clock") + 1,
+                string.Join(",", oldKeys.ToArray()));
+            check("老配置 → 显示名回落默认",
+                old.DisplayName("fps") == "FPS" && old.DisplayName("low") == "low(1%)" && old.DisplayName("uptime") == "UP",
+                old.DisplayName("fps") + " / " + old.DisplayName("low") + " / " + old.DisplayName("uptime"));
 
             // 2) 脏数据：白名单外的键要丢掉、重复的要去重、缺的项要补到末尾
             var dirty = read("{\"ItemOrder\":\" Foo,gt, ,gt,cpu\"}");
             var dirtyKeys = dirty.OrderedKeys();
-            check("脏顺序 → 过滤+去重+补全", dirtyKeys.Count == 10
+            check("脏顺序 → 过滤+去重+补全", dirtyKeys.Count == metricCount
                 && dirtyKeys[0] == "gt" && dirtyKeys[1] == "cpu"
                 && dirtyKeys.IndexOf("foo") < 0,
                 string.Join(",", dirtyKeys.ToArray()));
@@ -192,7 +197,7 @@ namespace PerfOverlay.Services
             var back = read(json);
             var backKeys = back.OrderedKeys();
             check("顺序往返一致", backKeys[0] == "clock" && backKeys[1] == "gt" && backKeys[2] == "fps"
-                && backKeys.Count == 10, string.Join(",", backKeys.ToArray()));
+                && backKeys.Count == metricCount, string.Join(",", backKeys.ToArray()));
             check("显示名往返一致", back.DisplayName("gt") == "显存温度", back.DisplayName("gt"));
 
             // 4) 清空自定义名要能回到默认（用户把输入框删空时的路径）
@@ -200,6 +205,68 @@ namespace PerfOverlay.Services
             check("清空名字 → 回落默认", back.DisplayName("gt") == "GT", back.DisplayName("gt"));
 
             w(string.Format("  v1.2.0 设置：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
+        /// <summary>
+        /// v1.3 新增「运行时长」显示项（本程序运行会话时长，时:分:秒）：
+        /// 格式、默认开启、老配置迁移、用户关掉后不被重新打开。
+        /// </summary>
+        private static void RunUptimeChecks(Action<string> w)
+        {
+            w("--- 运行时长（v1.3：本程序运行会话时长）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            // 1) 格式：两位时/分/秒；小时不按 24 取模，超 99 小时自然扩位
+            check("0 秒 → 00:00:00",
+                AppRuntime.FormatUptime(TimeSpan.Zero) == "00:00:00", AppRuntime.FormatUptime(TimeSpan.Zero));
+            check("3:25:40 → 03:25:40",
+                AppRuntime.FormatUptime(new TimeSpan(3, 25, 40)) == "03:25:40", AppRuntime.FormatUptime(new TimeSpan(3, 25, 40)));
+            check("1 天 2 小时 → 26:05:09",
+                AppRuntime.FormatUptime(new TimeSpan(26, 5, 9)) == "26:05:09", AppRuntime.FormatUptime(new TimeSpan(26, 5, 9)));
+            check("100 小时 → 100:00:00",
+                AppRuntime.FormatUptime(TimeSpan.FromHours(100)) == "100:00:00", AppRuntime.FormatUptime(TimeSpan.FromHours(100)));
+
+            // 2) 秒表在走：两次读数必须严格前进（休眠 110ms，留出计时器粒度余量）
+            TimeSpan t1 = AppRuntime.Elapsed;
+            Thread.Sleep(110);
+            TimeSpan t2 = AppRuntime.Elapsed;
+            check("秒表在走（110ms 内前进）", t2 > t1 && (t2 - t1).TotalMilliseconds >= 80,
+                (t2 - t1).TotalMilliseconds.ToString("0") + " ms");
+
+            // 3) 默认开启 + 老配置迁移 + 用户关掉后不再被迁移覆盖
+            var fresh = new AppSettings();
+            check("新用户默认开启", fresh.ShowUptime, "ShowUptime=" + fresh.ShowUptime);
+
+            var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
+            Func<string, AppSettings> read = text =>
+            {
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+                    return (AppSettings)ser.ReadObject(ms);
+            };
+            var migrated = AppSettings.Migrate(read("{\"ShowFps\":true}"));
+            check("老配置升级后默认开启", migrated.ShowUptime && migrated.SchemaVersion == 2,
+                "ShowUptime=" + migrated.ShowUptime + " SchemaVersion=" + migrated.SchemaVersion);
+            var offAgain = AppSettings.Migrate(read("{\"ShowFps\":true,\"ShowUptime\":false,\"SchemaVersion\":2}"));
+            check("用户关掉后保存不再被打开", !offAgain.ShowUptime, "ShowUptime=" + offAgain.ShowUptime);
+
+            // 4) 与其它显示项同权：可参与拖动排序白名单、可改显示名
+            var s = new AppSettings();
+            s.SetOrder(new[] { "uptime", "clock" });
+            check("可拖动排序（uptime 排第一且全员在场）",
+                s.OrderedKeys()[0] == "uptime" && s.OrderedKeys().Count == AppSettings.MetricKeys.Length
+                && s.OrderedKeys().IndexOf("clock") == 1,
+                string.Join(",", s.OrderedKeys().ToArray()));
+            s.SetDisplayName("uptime", "已运行");
+            check("可自定义显示名", s.DisplayName("uptime") == "已运行", s.DisplayName("uptime"));
+
+            w(string.Format("  运行时长：通过 {0} 项，失败 {1} 项", pass, fail));
             w("");
         }
 
@@ -323,13 +390,14 @@ namespace PerfOverlay.Services
             var cfg = SettingsStore.Load();
             w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}  （旧字段 ShowTemp={3}）",
                 cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp, cfg.ShowTemp));
-            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9}",
+            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
-                OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock)));
+                OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime)));
             w("配置来源: " + (File.Exists(SettingsStore.FilePath) ? SettingsStore.FilePath : "无配置文件（首启默认值）"));
             RunSettingsMigrationChecks(w);
             RunV12SettingsChecks(w);
+            RunUptimeChecks(w);
             w(string.Format("界面主题: 设置={0}  实际生效={1}  系统偏好深色={2}",
                 string.IsNullOrEmpty(cfg.Theme) ? "(未设置)" : cfg.Theme,
                 ThemeManager.Effective,

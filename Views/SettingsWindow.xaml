@@ -275,6 +275,10 @@
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.Clock}"
                                       ToolTip="{DynamicResource L.ClockTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+                            <CheckBox x:Name="ChkUptime"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.Uptime}"
+                                      ToolTip="{DynamicResource L.UptimeTip}"
+                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
                             <CheckBox x:Name="ChkGpu"
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.GpuUsage}"
                                       ToolTip="{DynamicResource L.GpuUsageTip}"

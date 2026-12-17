@@ -12,9 +12,9 @@ namespace PerfOverlay.Services
     public class AppSettings
     {
         // ---- 显示项 ----
-        // 首次启动只开「帧数」两项，其余一律关。理由：这两个是核心诉求，而且
-        // 不需要驱动 / 管理员权限之外的东西就能拿到；CPU、内存、显存这些想看
-        // 自己去设置里勾，浮窗因此默认只占很短一条。
+        // 首次启动只开「帧数」两项，其余一律关（v1.3 起「运行时长」也默认开启，见下方 ShowUptime）。
+        // 理由：这两项是核心诉求，而且不需要驱动 / 管理员权限之外的东西就能拿到；
+        // CPU、内存、显存这些想看自己去设置里勾，浮窗因此默认只占很短一条。
         // 注意：仅影响「没有配置文件」的首启。反序列化不走初始化器，老配置原样保留。
         [DataMember(Order = 1)] public bool ShowCpu = false;
         [DataMember(Order = 2)] public bool ShowMemory = false;
@@ -48,8 +48,16 @@ namespace PerfOverlay.Services
         /// </summary>
         [DataMember(Name = "ShowDisplayLatency", Order = 29)] public bool ShowFrameTime = false;
 
-        /// <summary>配置结构版本。1 = CT/GT 已拆分。新对象直接是 1，旧文件读出来是 0。</summary>
-        [DataMember(Order = 27)] public int SchemaVersion = 1;
+        /// <summary>
+        /// 运行时长：本程序本次启动至今的时长，时:分:秒。
+        /// 默认开启（与 FPS / 1% Low 一样属于首启就要看到的一项），且默认排在「时间」之后。
+        /// 注意：老配置里没有这个字段，反序列化不走初始化器只会得到 false ——
+        /// 升级用户的「默认开启」靠 SchemaVersion 迁移补回，见 Migrate。
+        /// </summary>
+        [DataMember(Order = 51)] public bool ShowUptime = true;
+
+        /// <summary>配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（ShowUptime 默认开启）。新对象直接是 2，旧文件读出来是 0 或 1。</summary>
+        [DataMember(Order = 27)] public int SchemaVersion = 2;
 
         // ---- 外观 ----
         /// <summary>
@@ -138,11 +146,12 @@ namespace PerfOverlay.Services
         [DataMember(Order = 48)] public string NameCpuTemp = "";
         [DataMember(Order = 49)] public string NameGpuTemp = "";
         [DataMember(Order = 50)] public string NameClock = "";
+        [DataMember(Order = 52)] public string NameUptime = "";
 
         /// <summary>显示项 key 的白名单与默认顺序（也是默认名称的索引）。</summary>
         public static readonly string[] MetricKeys =
         {
-            "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock"
+            "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime"
         };
 
         /// <summary>浮窗上的默认标签。时间块没有标签，给空串。</summary>
@@ -159,6 +168,7 @@ namespace PerfOverlay.Services
                 case "gpu": return "GPU";
                 case "ct": return "CT";
                 case "gt": return "GT";
+                case "uptime": return "UP";
                 default: return "";
             }
         }
@@ -214,6 +224,7 @@ namespace PerfOverlay.Services
                 case "ct": v = NameCpuTemp; break;
                 case "gt": v = NameGpuTemp; break;
                 case "clock": v = NameClock; break;
+                case "uptime": v = NameUptime; break;
             }
             if (string.IsNullOrEmpty(v)) return DefaultMetricName(key);
             return v;
@@ -237,6 +248,7 @@ namespace PerfOverlay.Services
                 case "ct": return NameCpuTemp ?? "";
                 case "gt": return NameGpuTemp ?? "";
                 case "clock": return NameClock ?? "";
+                case "uptime": return NameUptime ?? "";
                 default: return "";
             }
         }
@@ -256,6 +268,7 @@ namespace PerfOverlay.Services
                 case "ct": NameCpuTemp = v; break;
                 case "gt": NameGpuTemp = v; break;
                 case "clock": NameClock = v; break;
+                case "uptime": NameUptime = v; break;
             }
         }
 
@@ -301,7 +314,7 @@ namespace PerfOverlay.Services
         public bool AnyMetricVisible()
         {
             return ShowCpu || ShowMemory || ShowFps || ShowLowFps || ShowVram
-                || ShowClock || ShowGpu || ShowCpuTemp || ShowGpuTemp || ShowFrameTime;
+                || ShowClock || ShowGpu || ShowCpuTemp || ShowGpuTemp || ShowFrameTime || ShowUptime;
         }
 
         /// <summary>是否需要向 nvml.dll 要数据（GPU 温度与 GPU 利用率共用一份句柄）。</summary>
@@ -323,6 +336,15 @@ namespace PerfOverlay.Services
                 s.ShowCpuTemp = s.ShowTemp;
                 s.ShowGpuTemp = s.ShowTemp;
                 s.SchemaVersion = 1;
+            }
+
+            // 1.3 起新增「运行时长」显示项且默认开启。老配置里没有这个字段，
+            // 反序列化得到 false；这里按版本补回 true，升级用户不用去面板里手动勾。
+            // 用户自己关掉后保存，SchemaVersion 已是 2，下次启动不会再被这里打开。
+            if (s.SchemaVersion < 2)
+            {
+                s.ShowUptime = true;
+                s.SchemaVersion = 2;
             }
 
             // 0.9.6 起有主题了。老配置里没有这个字段，反序列化得到 null，

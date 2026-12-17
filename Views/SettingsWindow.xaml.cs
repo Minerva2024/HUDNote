@@ -304,6 +304,7 @@ namespace PerfOverlay.Views
             units["ct"] = ChkCpuTemp;
             units["gt"] = ChkGpuTemp;
             units["clock"] = ChkClock;
+            units["uptime"] = ChkUptime;
 
             // 感叹号要被单独安置，先把它从池子里那个 StackPanel 上摘下来 ——
             // 一个元素只能有一个父级，留在原处就没法加进模块的 Grid。
@@ -494,7 +495,8 @@ namespace PerfOverlay.Views
                 "[{0}] host dip={1:0.0}x{2:0.0} screenTL=({3:0},{4:0}) dpi={5:0.00}x{6:0.00} n={7} cell={8:0.0}x{9:0.0}",
                 stage, MetricHost.ActualWidth, MetricHost.ActualHeight, hs.X, hs.Y,
                 dpi.DpiScaleX, dpi.DpiScaleY, MetricHost.Children.Count,
-                MetricHost.ActualWidth / 2.0, MetricHost.ActualHeight / 5.0));
+                MetricHost.ActualWidth / 2.0,
+                MetricHost.ActualHeight / MetricRows(MetricHost.Children.Count)));
             foreach (var kv in _modules)
             {
                 var fe = kv.Value;
@@ -1010,12 +1012,13 @@ namespace PerfOverlay.Views
             int n = MetricHost.Children.Count;
             if (n == 0) return 0;
             double cellW = MetricHost.ActualWidth / 2.0;
-            double cellH = MetricHost.ActualHeight / 5.0;
+            int rows = MetricRows(n);
+            double cellH = MetricHost.ActualHeight / rows;
             if (cellW <= 0 || cellH <= 0) return n;
             int col = p.X < cellW ? 0 : 1;
             int row = (int)System.Math.Floor(p.Y / cellH);
             if (row < 0) row = 0;
-            if (row > 4) row = 4;
+            if (row > rows - 1) row = rows - 1;
             int physical = row * 2 + col;
             if (physical >= n) physical = n - 1;
             return PhysicalToLogical(physical);
@@ -1038,12 +1041,13 @@ namespace PerfOverlay.Views
             int n = MetricHost.Children.Count;
             if (n == 0) return 0;
             double cellW = MetricHost.ActualWidth / 2.0;
-            double cellH = MetricHost.ActualHeight / 5.0;
+            int rows = MetricRows(n);
+            double cellH = MetricHost.ActualHeight / rows;
             if (cellW <= 0 || cellH <= 0) return _dragTarget < 0 ? 0 : _dragTarget;
 
             int row = (int)System.Math.Floor(p.Y / cellH);
             if (row < 0) row = 0;
-            if (row > 4) row = 4;
+            if (row > rows - 1) row = rows - 1;
             int col = p.X < cellW ? 0 : 1;
 
             if (_dragTarget < 0) return PhysicalToLogical(Math_Clamp(row * 2 + col, n));
@@ -1076,6 +1080,13 @@ namespace PerfOverlay.Views
             if (physical >= n) return n - 1;
             return physical;
         }
+
+        /// <summary>
+        /// 两列模块网格的行数：UniformGrid 行优先补位，左列 (n+1)/2 项即行数。
+        /// 不能写死 5 —— 那只在 10 项时成立；v1.3 加到 11 项后是 6 行，
+        /// 格高、行钳制、落点换算都必须跟着 n 走（写死 5 会让底部一行永远判成第 4 行）。
+        /// </summary>
+        private static int MetricRows(int n) { return n <= 0 ? 1 : (n + 1) / 2; }
 
         /// <summary>自检也走这个入口；与实时拖动共用 Reordered。</summary>
         private void ApplyMetricDrop(string key, int target)
@@ -1257,7 +1268,8 @@ namespace PerfOverlay.Views
             _dragArmed = false;
             _grabOffset = grabOffset;
 
-            double cellW = MetricHost.ActualWidth / 2.0, cellH = MetricHost.ActualHeight / 5.0;
+            double cellW = MetricHost.ActualWidth / 2.0,
+                   cellH = MetricHost.ActualHeight / MetricRows(MetricHost.Children.Count);
             var sb = new System.Text.StringBuilder();
             sb.AppendFormat("cell={0:0.0}x{1:0.0} host={2:0.0}x{3:0.0} ",
                 cellW, cellH, MetricHost.ActualWidth, MetricHost.ActualHeight);
@@ -1828,6 +1840,7 @@ namespace PerfOverlay.Views
             ChkFrameTime.IsChecked = _s.ShowFrameTime;
             ChkVram.IsChecked = _s.ShowVram;
             ChkClock.IsChecked = _s.ShowClock;
+            ChkUptime.IsChecked = _s.ShowUptime;
             ChkGpu.IsChecked = _s.ShowGpu;
             ChkCpuTemp.IsChecked = _s.ShowCpuTemp;
             ChkGpuTemp.IsChecked = _s.ShowGpuTemp;
@@ -2102,6 +2115,7 @@ namespace PerfOverlay.Views
             _s.ShowFrameTime = ChkFrameTime.IsChecked == true;
             _s.ShowVram = ChkVram.IsChecked == true;
             _s.ShowClock = ChkClock.IsChecked == true;
+            _s.ShowUptime = ChkUptime.IsChecked == true;
             _s.ShowGpu = ChkGpu.IsChecked == true;
             _s.ShowCpuTemp = ChkCpuTemp.IsChecked == true;
             _s.ShowGpuTemp = ChkGpuTemp.IsChecked == true;
