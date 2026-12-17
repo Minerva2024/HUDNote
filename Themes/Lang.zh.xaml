@@ -36,7 +36,7 @@
     <sys:String x:Key="L.Clock">时间</sys:String>
     <sys:String x:Key="L.ClockTip">时:分:秒；和其余指标一样参与排序，可拖到任意位置；点气泡可改前缀名（默认「时」）</sys:String>
     <sys:String x:Key="L.Uptime">运行时长</sys:String>
-    <sys:String x:Key="L.UptimeTip">本程序本次启动至今的时长（时:分:秒）；和其余指标一样参与排序，可拖到任意位置</sys:String>
+    <sys:String x:Key="L.UptimeTip">当前采集程序的采集时长（时:分:秒）；切换采集目标或暂停采集后归零重计；和其余指标一样参与排序，可拖到任意位置</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
     <sys:String x:Key="L.GpuUsageTip">整卡利用率（WDDM 引擎计数器，与任务管理器同源，NVIDIA / AMD / Intel 通用）</sys:String>
     <sys:String x:Key="L.CpuTemp">CPU 温度</sys:String>
@@ -84,6 +84,15 @@
     <sys:String x:Key="L.WhitelistLabel">白名单程序</sys:String>
     <sys:String x:Key="L.WhitelistTip">进程名，多个用逗号分隔，如 game.exe, msedge.exe；写 game 或 game.exe 均可，忽略大小写</sys:String>
     <sys:String x:Key="L.WhitelistHint">仅名单内的程序在前台时采集帧数并显示浮窗；空白名单 = 不采集、不显示</sys:String>
+    <sys:String x:Key="L.WhitelistPickBtn">添加程序</sys:String>
+    <sys:String x:Key="L.WhitelistPickTip">从当前运行的程序中选择，确认后加入白名单</sys:String>
+    <sys:String x:Key="L.WhitelistPickTitle">添加白名单程序</sys:String>
+    <sys:String x:Key="L.WhitelistPickHint">勾选当前正在运行的前台程序，确认后加入白名单（已在名单内的置灰）</sys:String>
+    <sys:String x:Key="L.WhitelistPickEmpty">没有发现正在运行的前台程序</sys:String>
+    <sys:String x:Key="L.WhitelistPickConfirm">确认添加</sys:String>
+    <sys:String x:Key="L.WhitelistPickSelected">已选 {0} 项</sys:String>
+    <sys:String x:Key="L.WhitelistAlready">已在白名单</sys:String>
+    <sys:String x:Key="L.WhitelistDeleteTip">从白名单移除 {0}</sys:String>
     <sys:String x:Key="L.KeepOneVisible">浮窗与托盘图标不能同时关闭，已恢复托盘图标；否则将没有任何可操作的入口</sys:String>
     <sys:String x:Key="L.TrayIconLocked">浮窗已隐藏：托盘图标是唯一入口，先显示浮窗再关闭</sys:String>
     <sys:String x:Key="L.PosLabel">浮窗位置</sys:String>
@@ -195,7 +204,7 @@
     <sys:String x:Key="L.TipForeground">前台：{0}</sys:String>
     <sys:String x:Key="L.TipLowFps">最近 10 秒最差 1% 帧</sys:String>
     <sys:String x:Key="L.TipUsedTotal">已用 {0:0.0} GB / 共 {1:0.0} GB</sys:String>
-    <sys:String x:Key="L.TipUptime">本次运行时长（时:分:秒）</sys:String>
+    <sys:String x:Key="L.TipUptime">当前采集程序的采集时长（时:分:秒）</sys:String>
     <sys:String x:Key="L.TipVramNA">显存不可用</sys:String>
     <sys:String x:Key="L.TipGpuNA">GPU 利用率不可用</sys:String>
     <sys:String x:Key="L.TipCpuTempNA">CPU 温度不可用</sys:String>

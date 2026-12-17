@@ -42,6 +42,64 @@ namespace PerfOverlay.Services
             return list.ToArray();
         }
 
+        /// <summary>展示用名称：归一化名 + .exe（例：msedge → msedge.exe）。</summary>
+        public static string DisplayName(string name)
+        {
+            string n = Normalize(name);
+            return n.Length == 0 ? "" : n + ".exe";
+        }
+
+        /// <summary>
+        /// 名单解析结果按首字母正序（不区分大小写）排好 —— 管理列表与写回文本都走这里。
+        /// </summary>
+        public static string[] Sorted(string raw)
+        {
+            string[] names = Parse(raw);
+            Array.Sort(names, StringComparer.OrdinalIgnoreCase);
+            return names;
+        }
+
+        /// <summary>把名单数组拼回配置文件里的文本（逗号 + 空格）。</summary>
+        public static string Join(IEnumerable<string> names)
+        {
+            if (names == null) return "";
+            var list = new List<string>();
+            foreach (string n in names)
+            {
+                string v = Normalize(n);
+                if (v.Length > 0 && !list.Contains(v)) list.Add(v);
+            }
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            return string.Join(", ", list.ToArray());
+        }
+
+        /// <summary>
+        /// 往名单里追加若干个进程名：归一化、去重、按首字母正序后写回文本。
+        /// 快捷添加按钮走这里，保证名单始终有序。
+        /// </summary>
+        public static string Merge(string raw, IEnumerable<string> adds)
+        {
+            var list = new List<string>(Parse(raw));
+            if (adds != null)
+            {
+                foreach (string a in adds)
+                {
+                    string n = Normalize(a);
+                    if (n.Length > 0 && !list.Contains(n)) list.Add(n);
+                }
+            }
+            return Join(list);
+        }
+
+        /// <summary>从名单里删掉一个进程名（按归一化名匹配），返回排序后的新文本。</summary>
+        public static string Remove(string raw, string name)
+        {
+            string want = Normalize(name);
+            var list = new List<string>(Parse(raw));
+            if (want.Length > 0) list.RemoveAll(x => string.Equals(x, want, StringComparison.OrdinalIgnoreCase));
+            return Join(list);
+        }
+
         /// <summary>判定某个进程当前是否放行。</summary>
         public static bool IsAllowed(bool enabled, string rawList, string processName)
         {

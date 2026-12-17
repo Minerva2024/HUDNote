@@ -36,7 +36,7 @@
     <sys:String x:Key="L.Clock">Time</sys:String>
     <sys:String x:Key="L.ClockTip">Hour:minute:second; reorderable like any other metric; click the bubble to rename its prefix (default: 时)</sys:String>
     <sys:String x:Key="L.Uptime">Uptime</sys:String>
-    <sys:String x:Key="L.UptimeTip">Time since this app was started (hh:mm:ss); reorderable like any other metric</sys:String>
+    <sys:String x:Key="L.UptimeTip">Capture duration of the current capture target (hh:mm:ss); resets when the target changes or capture pauses; reorderable like any other metric</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
     <sys:String x:Key="L.GpuUsageTip">Whole-GPU utilization (WDDM engine counters, same source as Task Manager, works on NVIDIA / AMD / Intel)</sys:String>
     <sys:String x:Key="L.CpuTemp">CPU temp</sys:String>
@@ -84,6 +84,15 @@
     <sys:String x:Key="L.WhitelistLabel">Processes</sys:String>
     <sys:String x:Key="L.WhitelistTip">Process names, comma separated (e.g. game.exe, msedge.exe); with or without .exe, case-insensitive</sys:String>
     <sys:String x:Key="L.WhitelistHint">Only listed programs are captured and shown; an empty list captures and shows nothing</sys:String>
+    <sys:String x:Key="L.WhitelistPickBtn">Add app</sys:String>
+    <sys:String x:Key="L.WhitelistPickTip">Pick from running apps and add them to the whitelist</sys:String>
+    <sys:String x:Key="L.WhitelistPickTitle">Add whitelist apps</sys:String>
+    <sys:String x:Key="L.WhitelistPickHint">Select running foreground apps and confirm to add them (already listed apps are greyed out)</sys:String>
+    <sys:String x:Key="L.WhitelistPickEmpty">No running foreground apps found</sys:String>
+    <sys:String x:Key="L.WhitelistPickConfirm">Add selected</sys:String>
+    <sys:String x:Key="L.WhitelistPickSelected">{0} selected</sys:String>
+    <sys:String x:Key="L.WhitelistAlready">already listed</sys:String>
+    <sys:String x:Key="L.WhitelistDeleteTip">Remove {0} from the whitelist</sys:String>
     <sys:String x:Key="L.KeepOneVisible">Overlay and tray icon cannot both be hidden. The tray icon was restored — otherwise no entry point would remain.</sys:String>
     <sys:String x:Key="L.TrayIconLocked">Overlay is hidden: the tray icon is the only way back. Show the overlay first.</sys:String>
     <sys:String x:Key="L.PosLabel">Position</sys:String>
@@ -195,7 +204,7 @@
     <sys:String x:Key="L.TipForeground">Foreground: {0}</sys:String>
     <sys:String x:Key="L.TipLowFps">Worst 1% of frames over the last 10 s</sys:String>
     <sys:String x:Key="L.TipUsedTotal">{0:0.0} GB used / {1:0.0} GB total</sys:String>
-    <sys:String x:Key="L.TipUptime">Session uptime (hh:mm:ss)</sys:String>
+    <sys:String x:Key="L.TipUptime">Capture duration of the current target (hh:mm:ss)</sys:String>
     <sys:String x:Key="L.TipVramNA">VRAM unavailable</sys:String>
     <sys:String x:Key="L.TipGpuNA">GPU usage unavailable</sys:String>
     <sys:String x:Key="L.TipCpuTempNA">CPU temp unavailable</sys:String>

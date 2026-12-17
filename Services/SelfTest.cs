@@ -211,12 +211,12 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// v1.3 新增「运行时长」显示项（本程序运行会话时长，时:分:秒）：
-        /// 格式、默认开启、老配置迁移、用户关掉后不被重新打开。
+        /// 「运行时长」显示项（v1.3 起口径 = 当前采集程序的采集时长，时:分:秒）：
+        /// 格式、切换目标归零、暂停归零、默认开启、老配置迁移、用户关掉后不被重新打开。
         /// </summary>
         private static void RunUptimeChecks(Action<string> w)
         {
-            w("--- 运行时长（v1.3：本程序运行会话时长）---");
+            w("--- 运行时长（v1.3：当前采集程序的采集时长）---");
             int pass = 0, fail = 0;
             Action<string, bool, string> check = (name, ok, detail) =>
             {
@@ -235,14 +235,38 @@ namespace PerfOverlay.Services
             check("100 小时 → 100:00:00",
                 AppRuntime.FormatUptime(TimeSpan.FromHours(100)) == "100:00:00", AppRuntime.FormatUptime(TimeSpan.FromHours(100)));
 
-            // 2) 秒表在走：两次读数必须严格前进（休眠 110ms，留出计时器粒度余量）
+            // 2) 采集时长真值表（CaptureTimer）：目标不变累加、换目标归零、暂停归零、恢复重计
+            var ct = new CaptureTimer();
+            var t0 = TimeSpan.FromSeconds(100);
+            check("首次采集 → 00:00:00", ct.Update(100, true, t0) == TimeSpan.Zero, ct.Elapsed.ToString());
+            check("同一目标 5 秒后 → 00:00:05",
+                ct.Update(100, true, t0 + TimeSpan.FromSeconds(5)) == TimeSpan.FromSeconds(5),
+                ct.Elapsed.ToString());
+            check("切换采集目标 → 归零",
+                ct.Update(200, true, t0 + TimeSpan.FromSeconds(7)) == TimeSpan.Zero && ct.TargetPid == 200,
+                ct.Elapsed + " pid=" + ct.TargetPid);
+            check("新目标 2 秒后 → 00:00:02",
+                ct.Update(200, true, t0 + TimeSpan.FromSeconds(9)) == TimeSpan.FromSeconds(2),
+                ct.Elapsed.ToString());
+            check("暂停采集（白名单不放行）→ 归零",
+                ct.Update(200, false, t0 + TimeSpan.FromSeconds(10)) == TimeSpan.Zero && !ct.Running,
+                ct.Elapsed + " running=" + ct.Running);
+            check("恢复采集 → 从 0 重新起算",
+                ct.Update(200, true, t0 + TimeSpan.FromSeconds(11)) == TimeSpan.Zero
+                && ct.Update(200, true, t0 + TimeSpan.FromSeconds(13)) == TimeSpan.FromSeconds(2),
+                ct.Elapsed.ToString());
+            check("没有采集目标（pid=0）→ 归零",
+                ct.Update(0, true, t0 + TimeSpan.FromSeconds(14)) == TimeSpan.Zero,
+                ct.Elapsed.ToString());
+
+            // 3) 秒表在走：两次读数必须严格前进（休眠 110ms，留出计时器粒度余量）
             TimeSpan t1 = AppRuntime.Elapsed;
             Thread.Sleep(110);
             TimeSpan t2 = AppRuntime.Elapsed;
             check("秒表在走（110ms 内前进）", t2 > t1 && (t2 - t1).TotalMilliseconds >= 80,
                 (t2 - t1).TotalMilliseconds.ToString("0") + " ms");
 
-            // 3) 默认开启 + 老配置迁移 + 用户关掉后不再被迁移覆盖
+            // 4) 默认开启 + 老配置迁移 + 用户关掉后不再被迁移覆盖
             var fresh = new AppSettings();
             check("新用户默认开启", fresh.ShowUptime, "ShowUptime=" + fresh.ShowUptime);
 
@@ -445,6 +469,33 @@ namespace PerfOverlay.Services
             check("加入名单后放行（game）", s.AllowsProcess("game"), "game");
             check("加入名单后放行（MSEDGE.EXE）", s.AllowsProcess("MSEDGE.EXE"), "MSEDGE.EXE");
             check("名单外程序仍拒绝", !s.AllowsProcess("notepad"), "notepad");
+
+            // 4) 白名单管理：首字母正序、去重添加、单项删除
+            string sorted = ProcessWhitelist.Join(ProcessWhitelist.Parse("zeta.exe, Alpha, mid; beta"));
+            check("名单按首字母正序整理", sorted == "alpha, beta, mid, zeta", sorted);
+            check("Sorted 同样正序", string.Join(",", ProcessWhitelist.Sorted("zeta, alpha, Mid")) == "alpha,mid,zeta",
+                string.Join(",", ProcessWhitelist.Sorted("zeta, alpha, Mid")));
+            string merged = ProcessWhitelist.Merge("zeta.exe, alpha", new[] { "msedge.exe", "ALPHA", "beta" });
+            check("快捷添加：去重 + 归一并排序", merged == "alpha, beta, msedge, zeta", merged);
+            string removed = ProcessWhitelist.Remove("zeta.exe, alpha, msedge", "MSEDGE.EXE");
+            check("管理删除：按归一化名移除并保持正序", removed == "alpha, zeta", removed);
+            check("删除不存在的项不变", ProcessWhitelist.Remove("alpha, zeta", "nope") == "alpha, zeta",
+                ProcessWhitelist.Remove("alpha, zeta", "nope"));
+            check("展示名带 .exe", ProcessWhitelist.DisplayName("MSEDGE.exe") == "msedge.exe",
+                ProcessWhitelist.DisplayName("MSEDGE.exe"));
+
+            // 5) 快捷添加的候选列表：运行程序枚举结果必须唯一且按首字母正序
+            var running = RunningApps.Enumerate();
+            bool runSorted = true;
+            for (int i = 1; i < running.Count; i++)
+                if (string.Compare(running[i - 1].Key, running[i].Key, StringComparison.OrdinalIgnoreCase) > 0)
+                    runSorted = false;
+            bool runUnique = true;
+            for (int i = 1; i < running.Count; i++)
+                if (string.Equals(running[i - 1].Key, running[i].Key, StringComparison.OrdinalIgnoreCase))
+                    runUnique = false;
+            check("候选程序列表：唯一且首字母正序", runSorted && runUnique,
+                "共 " + running.Count + " 个");
 
             w(string.Format("  进程白名单：通过 {0} 项，失败 {1} 项", pass, fail));
             w("");

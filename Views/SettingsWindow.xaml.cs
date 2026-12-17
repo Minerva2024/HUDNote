@@ -1696,6 +1696,7 @@ namespace PerfOverlay.Views
             add("TxtTextColor", TxtTextColor);
             add("HotkeyBox", HotkeyBox);
             add("TxtWhitelist", TxtWhitelist);
+            add("BtnWhitelistPick", BtnWhitelistPick);
             return sb.ToString();
         }
 
@@ -1877,6 +1878,7 @@ namespace PerfOverlay.Views
             TxtWhitelist.Text = _s.WhitelistProcesses ?? "";
             ShowHotkey(_s.Hotkey, false, null);
             SetPositionMode(-1);
+            RefreshWhitelistChips();
 
             // 显示项：先按配置重排模块，再把自定义名称灌回输入框。
             // 顺序与名称都存在 _s 里，Bind 是唯一能把它们同步到界面的入口。
@@ -2170,7 +2172,87 @@ namespace PerfOverlay.Views
         private void OnAnyOptionChanged(object sender, RoutedEventArgs e) { Emit(); RefreshTempUi(); }
 
         /// <summary>白名单输入框：边输入边写回配置（保存由 App 的防抖计时器负责，Bind 期 _loading 会挡住）。</summary>
-        private void OnWhitelistChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) { Emit(); }
+        private void OnWhitelistChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            RefreshWhitelistChips();
+            Emit();
+        }
+
+        /// <summary>
+        /// 白名单管理列表：按首字母正序展示当前名单，每个胶囊带一个移除小叉。
+        /// 只重建面板里的胶囊，不改输入框文字 —— 输入时不会被打断。
+        /// </summary>
+        private void RefreshWhitelistChips()
+        {
+            if (WhitelistChips == null || TxtWhitelist == null) return;
+            WhitelistChips.Children.Clear();
+
+            string[] names = ProcessWhitelist.Sorted(TxtWhitelist.Text);
+            for (int i = 0; i < names.Length; i++)
+            {
+                string name = names[i];
+                string display = ProcessWhitelist.DisplayName(name);
+
+                var chip = new System.Windows.Controls.Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(8, 2, 4, 2),
+                    Margin = new Thickness(0, 0, 6, 6)
+                };
+                chip.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "InputBg");
+                chip.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "CardBorder");
+
+                var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var txt = new System.Windows.Controls.TextBlock
+                {
+                    Text = display,
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                txt.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextPrimary");
+                row.Children.Add(txt);
+
+                var del = new System.Windows.Controls.Button
+                {
+                    Style = (Style)FindResource("ChipClose"),
+                    Tag = name,
+                    ToolTip = L10n.F("L.WhitelistDeleteTip", display)
+                };
+                del.Click += OnWhitelistChipDelete;
+                row.Children.Add(del);
+
+                chip.Child = row;
+                WhitelistChips.Children.Add(chip);
+            }
+        }
+
+        /// <summary>快捷添加：弹出当前运行程序选择窗，确认后把选中的程序并入白名单（排序去重）。</summary>
+        private void OnWhitelistPickClick(object sender, RoutedEventArgs e)
+        {
+            string[] picked = WhitelistPickerWindow.Pick(this, TxtWhitelist.Text ?? "");
+            if (picked == null || picked.Length == 0) return;
+
+            string current = (TxtWhitelist.Text ?? "").Trim();
+            string merged = ProcessWhitelist.Merge(current, picked);
+            if (merged == current) { RefreshWhitelistChips(); return; }
+            TxtWhitelist.Text = merged;      // TextChanged → Emit
+            RefreshWhitelistChips();
+        }
+
+        /// <summary>白名单管理：删除单个程序（按归一化进程名匹配），重排后写回输入框。</summary>
+        private void OnWhitelistChipDelete(object sender, RoutedEventArgs e)
+        {
+            var fe = sender as System.Windows.FrameworkElement;
+            string name = fe != null ? fe.Tag as string : null;
+            if (string.IsNullOrEmpty(name)) return;
+
+            string current = (TxtWhitelist.Text ?? "").Trim();
+            string next = ProcessWhitelist.Remove(current, name);
+            if (next == current) { RefreshWhitelistChips(); return; }
+            TxtWhitelist.Text = next;        // TextChanged → Emit
+            RefreshWhitelistChips();
+        }
 
         private void OnColorChanged(object sender, RoutedEventArgs e) { Emit(); }
 
@@ -2409,6 +2491,7 @@ namespace PerfOverlay.Views
         private void RefreshDynamicTexts()
         {
             ShowHotkey(_s.Hotkey, false, null);
+            RefreshWhitelistChips();
 
             if (_shotMode)
             {

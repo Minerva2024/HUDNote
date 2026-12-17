@@ -30,7 +30,7 @@ namespace PerfOverlay.Services
         /// <summary>时:分。空串表示不显示时间。</summary>
         public string ClockText = "";
 
-        /// <summary>运行时长（本程序本次启动至今），时:分:秒。空串表示不显示。</summary>
+        /// <summary>运行时长（当前采集程序的采集时长），时:分:秒。空串表示不显示。</summary>
         public string UptimeText = "";
 
         /// <summary>帧数采集目标 PID（前台程序，每轮更新；0 = 还没有目标）。</summary>
@@ -134,6 +134,8 @@ namespace PerfOverlay.Services
         private volatile bool _whitelistAllowed;
         /// <summary>帧采集是否被白名单暂停（恢复时据此重启 PresentMon）。</summary>
         private bool _framesPausedByWhitelist;
+        /// <summary>当前采集程序的采集时长（切换采集目标 / 暂停采集时归零）。</summary>
+        private readonly CaptureTimer _captureTimer = new CaptureTimer();
 
         // ==================================================================
         // 采集自恢复（0.9.10）
@@ -385,6 +387,10 @@ namespace PerfOverlay.Services
                     // 白名单（v1.3）：前台不在名单内时不设目标并暂停帧采集；名单内才 SetTarget。
                     ApplyWhitelist(s, fgPid);
 
+                    // 采集时长：目标程序变了或采集被暂停就归零重计。
+                    int capPid = Frames.TargetPid;
+                    _captureTimer.Update(capPid, _whitelistAllowed && capPid > 0, AppRuntime.Elapsed);
+
                     if (tick % 20 == 0) Frames.SweepQueues();
 
                     // 温度 / GPU 利用率：开关关着就什么都不做（连 dll 都不加载）
@@ -539,7 +545,7 @@ namespace PerfOverlay.Services
             };
 
             if (s != null && s.ShowClock) snap.ClockText = FormatClock(DateTime.Now);
-            if (s != null && s.ShowUptime) snap.UptimeText = AppRuntime.FormatUptime();
+            if (s != null && s.ShowUptime) snap.UptimeText = AppRuntime.FormatUptime(_captureTimer.Elapsed);
 
             snap.WhitelistAllowed = _whitelistAllowed;
 
@@ -984,6 +990,7 @@ namespace PerfOverlay.Services
         {
             _framesPausedByWhitelist = true;
             _recoveryRequested = false;
+            _captureTimer.Reset();
             if (Frames.IsRunning)
             {
                 try { Frames.Stop(); }

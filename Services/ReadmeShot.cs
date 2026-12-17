@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -71,6 +72,10 @@ namespace PerfOverlay.Services
                     // 只有把它单独渲染出来才能确认它不是系统灰方块。
                     using (var namePopup = RenderNamePopup())
                         Save(namePopup, Path.Combine(outDir, "name-popup.png"), CanvasBackdrop);
+
+                    // 快捷添加白名单的选择窗（样例程序，不读本机进程）
+                    using (var picker = RenderWhitelistPicker())
+                        Save(picker, Path.Combine(outDir, "whitelist-picker.png"), CanvasBackdrop);
 
                     return heroPath;
                 }
@@ -215,6 +220,9 @@ namespace PerfOverlay.Services
             {
                 ShowCpu = true, ShowMemory = true, ShowFps = true, ShowLowFps = true, ShowVram = true,
                 ShowClock = true, ShowGpu = true, ShowCpuTemp = true, ShowGpuTemp = true, ShowUptime = true,
+                // 白名单示例：配图上展示管理胶囊（按首字母正序）与快捷添加按钮
+                WhitelistEnabled = true,
+                WhitelistProcesses = "game.exe, msedge.exe",
                 Hotkey = "",
                 StartWithWindows = false,
                 SizeMode = "S",
@@ -231,6 +239,24 @@ namespace PerfOverlay.Services
                 Theme = theme,
                 FirstRunDone = true
             };
+        }
+
+        private static Bitmap RenderWhitelistPicker()
+        {
+            var apps = new List<RunningApp>
+            {
+                new RunningApp { ProcessName = "chrome", Title = "新标签页 - Google Chrome" },
+                new RunningApp { ProcessName = "cs2", Title = "Counter-Strike 2" },
+                new RunningApp { ProcessName = "msedge", Title = "新标签页 - Microsoft Edge" },
+                new RunningApp { ProcessName = "notepad", Title = "无标题 - 记事本" }
+            };
+            var w = WhitelistPickerWindow.CreateForAudit("msedge", apps);
+            w.Show();
+            w.UpdateLayout();
+            Settle(200);
+            var bmp = Snap(w.Content as Visual);
+            w.Close();
+            return bmp;
         }
 
         private static Bitmap RenderNamePopup()
