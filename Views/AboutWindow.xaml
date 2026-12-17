@@ -21,7 +21,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- 标题栏：与主控制面板同高同字重，两扇窗叠在一起时不会错位 -->
+            <!-- 标题栏：与主控制面板同高同字重 -->
             <Grid Grid.Row="0" Height="40" Background="{DynamicResource TitleBarBg}" MouseLeftButtonDown="OnTitleBarMouseDown">
                 <StackPanel Orientation="Horizontal" Margin="18,0" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource L.VersionUpdates}" FontSize="13.5" FontWeight="SemiBold"
@@ -31,7 +31,7 @@
                                Margin="8,1,0,0" VerticalAlignment="Center" />
                 </StackPanel>
 
-                <Button x:Name="BtnClose" Width="28" Height="28" HorizontalAlignment="Right"
+                <Button Width="28" Height="28" HorizontalAlignment="Right"
                         Margin="0,0,12,0" Background="Transparent" BorderThickness="0"
                         Cursor="Hand" Click="OnCloseClick" ToolTip="{DynamicResource L.Close}">
                     <Button.Template>
@@ -61,48 +61,14 @@
                            FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
                            TextWrapping="Wrap" Margin="0,6,0,0" />
 
-                <!-- 状态条：检查结果都落在这里，避免弹对话框打断操作 -->
-                <Border Background="{DynamicResource SoftBox}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
-                        CornerRadius="9" Padding="12,10" Margin="0,14,0,0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <Ellipse x:Name="DotStatus" Grid.Column="0" Width="8" Height="8"
-                                 Fill="{DynamicResource DotIdle}" VerticalAlignment="Top" Margin="0,5,8,0" />
-
-                        <TextBlock x:Name="TxtStatus" Grid.Column="1"
-                                   Text="{DynamicResource L.CheckingLatest}"
-                                   FontSize="12.5" LineHeight="19"
-                                   Foreground="{DynamicResource TextPrimary}"
-                                   TextWrapping="Wrap" />
-                    </Grid>
-                </Border>
-
-                <Grid Margin="0,14,0,0">
+                <Grid Margin="0,18,0,0">
                     <Button x:Name="BtnRepo" Content="{DynamicResource L.OpenGithub}" HorizontalAlignment="Left"
                             Style="{StaticResource GhostButton}" Padding="12,6"
                             Click="OnOpenRepo" />
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <!-- 手动入口常显：程序目录不可写、商店版、或用户就想自己下，都得有条路 -->
-                        <Button x:Name="BtnManual" Content="{DynamicResource L.UpdateManual}"
-                                Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,8,0"
-                                Click="OnManualDownload" ToolTip="{DynamicResource L.UpdateNote}" />
-                        <Button x:Name="BtnDownload" Content="{DynamicResource L.UpdateNow}" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,8,0"
-                                Click="OnApplyUpdate" />
-                        <Button x:Name="BtnCheck" Content="{DynamicResource L.CheckUpdate}"
-                                Style="{StaticResource PrimaryButton}" Padding="12,6"
-                                Click="OnCheckUpdate" />
-                    </StackPanel>
+                    <Button x:Name="BtnDone" Content="{DynamicResource L.Done}" HorizontalAlignment="Right"
+                            Style="{StaticResource PrimaryButton}" Padding="16,6"
+                            Click="OnCloseClick" />
                 </Grid>
-
-                <TextBlock Text="{DynamicResource L.UpdateNote}"
-                           FontSize="10.5" Foreground="{DynamicResource TextHint}"
-                           TextWrapping="Wrap" Margin="0,12,0,0" />
             </StackPanel>
         </Grid>
     </Border>

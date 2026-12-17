@@ -37,34 +37,6 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 白名单管理：每项胶囊右侧的移除小叉 -->
-        <Style x:Key="ChipClose" TargetType="Button">
-            <Setter Property="Width" Value="16" />
-            <Setter Property="Height" Value="16" />
-            <Setter Property="Margin" Value="4,0,0,0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8">
-                            <Path Data="M0,0 L7,7 M7,0 L0,7"
-                                  Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.3"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CloseHoverBg}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- 温度项旁边的感叹号：只在「该装驱动」或「缺管理员」时出现，
              14 DIP 的小圆点，不抢布局、不改变行的基线。 -->
         <Style x:Key="TempWarn" TargetType="Button">
@@ -167,7 +139,7 @@
                            IsHitTestVisible="False" />
                     <TextBlock x:Name="TxtTitle" Text="{DynamicResource L.AppTitle}" FontSize="13.5" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
-                    <!-- 版本号由代码填（UpdateChecker.CurrentVersion），避免 XAML 里写死一份 -->
+                    <!-- 版本号由代码填（AppInfo.CurrentVersion），避免 XAML 里写死一份 -->
                     <TextBlock x:Name="TxtProduct" Text="PerfOverlay" FontSize="11"
                                Foreground="{DynamicResource TextSecondary}"
                                Margin="8,1,0,0" VerticalAlignment="Center" />
@@ -689,9 +661,15 @@
                                     ToolTip="{DynamicResource L.WhitelistPickTip}"
                                     Click="OnWhitelistPickClick" />
                         </Grid>
-                        <!-- 白名单管理：按首字母正序展示已加入的程序，每项可单独删除 -->
-                        <WrapPanel x:Name="WhitelistChips" Margin="96,7,0,0" />
-                        <TextBlock x:Name="TxtWhitelistHint" Margin="96,5,0,0" FontSize="11" TextWrapping="Wrap"
+                        <!-- 白名单管理：不再平铺胶囊列表，改为一个按钮打开管理窗（按首字母正序、可删除）。
+                             固定宽度，切换语言时不位移。 -->
+                        <Button x:Name="BtnWhitelistManage" Margin="96,7,0,0" Width="144" Height="26"
+                                HorizontalAlignment="Left" Style="{StaticResource GhostButton}"
+                                FontSize="11.5" Padding="0" Focusable="False"
+                                Content="{DynamicResource L.WhitelistManage}"
+                                ToolTip="{DynamicResource L.WhitelistManageTip}"
+                                Click="OnWhitelistManageClick" />
+                        <TextBlock x:Name="TxtWhitelistHint" Margin="96,5,0,0" Height="58" FontSize="11" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextHint}"
                                    Text="{DynamicResource L.WhitelistHint}" />
 

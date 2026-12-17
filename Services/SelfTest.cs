@@ -259,6 +259,31 @@ namespace PerfOverlay.Services
                 ct.Update(0, true, t0 + TimeSpan.FromSeconds(14)) == TimeSpan.Zero,
                 ct.Elapsed.ToString());
 
+            // 2b) 多目标（白名单后台持续计时）：两个白名单程序同时在跑时各自累计；
+            //     其中一个窗口切到后台不受影响；只有目标退出/消失才清零。
+            var mt = new CaptureTimer();
+            mt.Sync(new[] { 100, 200 }, t0);
+            mt.Sync(new[] { 100, 200 }, t0 + TimeSpan.FromSeconds(5));
+            check("多目标：两目标同时累计 5 秒",
+                mt.ElapsedFor(100) == TimeSpan.FromSeconds(5) && mt.ElapsedFor(200) == TimeSpan.FromSeconds(5),
+                mt.ElapsedFor(100) + " / " + mt.ElapsedFor(200));
+            mt.Sync(new[] { 100, 200 }, t0 + TimeSpan.FromSeconds(8));
+            check("窗口不在前台但仍在运行 → 计时不归零",
+                mt.ElapsedFor(100) == TimeSpan.FromSeconds(8), mt.ElapsedFor(100).ToString());
+            mt.Sync(new[] { 100 }, t0 + TimeSpan.FromSeconds(10));
+            check("目标退出 → 该目标清零，其它目标不受影响",
+                mt.ElapsedFor(200) == TimeSpan.Zero && mt.ElapsedFor(100) == TimeSpan.FromSeconds(10),
+                mt.ElapsedFor(200) + " / " + mt.ElapsedFor(100));
+            mt.Sync(new[] { 100, 300 }, t0 + TimeSpan.FromSeconds(12));
+            check("新目标从 0 起算，旧目标继续累计",
+                mt.ElapsedFor(300) == TimeSpan.Zero && mt.ElapsedFor(100) == TimeSpan.FromSeconds(12),
+                mt.ElapsedFor(300) + " / " + mt.ElapsedFor(100));
+            mt.Sync(new int[0], t0 + TimeSpan.FromSeconds(13));
+            check("目标集合清空（采集暂停）→ 全部清零",
+                mt.ElapsedFor(100) == TimeSpan.Zero && mt.ElapsedFor(300) == TimeSpan.Zero, "0 / 0");
+            mt.Sync(new[] { 100 }, t0 + TimeSpan.FromSeconds(15));
+            check("重新出现 → 从 0 重新起算", mt.ElapsedFor(100) == TimeSpan.Zero, mt.ElapsedFor(100).ToString());
+
             // 3) 秒表在走：两次读数必须严格前进（休眠 110ms，留出计时器粒度余量）
             TimeSpan t1 = AppRuntime.Elapsed;
             Thread.Sleep(110);
@@ -496,9 +521,86 @@ namespace PerfOverlay.Services
                     runUnique = false;
             check("候选程序列表：唯一且首字母正序", runSorted && runUnique,
                 "共 " + running.Count + " 个");
+            var procs = RunningApps.EnumerateProcesses();
+            bool procsOk = true;
+            for (int i = 0; i < procs.Count; i++)
+                if (procs[i].Pid <= 0 || procs[i].Key.Length == 0) procsOk = false;
+            for (int i = 1; i < procs.Count; i++)
+                if (procs[i - 1].Pid == procs[i].Pid) procsOk = false;
+            check("多目标进程列表：PID 有效、按 PID 去重", procsOk, "共 " + procs.Count + " 个进程");
 
             w(string.Format("  进程白名单：通过 {0} 项，失败 {1} 项", pass, fail));
             w("");
+        }
+
+        /// <summary>
+        /// v1.4 多目标采集：两个白名单进程同时出帧时，引擎同时保留它们的队列；
+        /// 主显示目标切到谁，Snapshot 就返回谁的成绩（不需要重新喂数据）。
+        /// </summary>
+        private static void RunMultiTargetEngineChecks(Action<string> w)
+        {
+            w("--- 多目标采集（v1.4：多个白名单窗口同时采集）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            var engine = new PresentMonEngine("__none__");
+            engine.FeedLine("Application,ProcessID,SwapChainAddress,Runtime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,msInPresentAPI,msBetweenPresents,msUntilRenderComplete,msUntilDisplayed,msBetweenDisplayChange,msUntilNextPresent,TimeInSeconds");
+            // 进程 111：60fps；进程 222：30fps，各喂 10 秒
+            for (int i = 0; i < 600; i++)
+                engine.FeedLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "game.exe,111,0x0000000000001111,Other,0,0,0,Hardware: Legacy Flip,0.4,16.666667,1.0,8.0,16.666667,0.1,{0:0.000000}", i / 60.0));
+            for (int i = 0; i < 300; i++)
+                engine.FeedLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "other.exe,222,0x0000000000002222,Other,0,0,0,Hardware: Legacy Flip,0.4,33.333333,1.0,8.0,33.333333,0.1,{0:0.000000}", i / 30.0));
+
+            engine.SetTargets(new[]
+            {
+                new CaptureTarget { Pid = 111, Name = "game" },
+                new CaptureTarget { Pid = 222, Name = "other" }
+            });
+            check("设置两个采集目标", engine.TargetCount == 2 && engine.TargetPid == 111,
+                "count=" + engine.TargetCount + " pid=" + engine.TargetPid);
+
+            var a = engine.Snapshot();
+            check("主目标 60fps 进程有数",
+                mathNear(a.Fps, 60.0, 1.5) && a.TargetProcess == "game",
+                "fps=" + a.Fps.ToString("0.00") + " target=" + a.TargetProcess);
+
+            // 切主目标（等同前台换到另一个白名单窗口）：数据仍在同一批队列里
+            engine.SetTargets(new[]
+            {
+                new CaptureTarget { Pid = 222, Name = "other" },
+                new CaptureTarget { Pid = 111, Name = "game" }
+            });
+            var b = engine.Snapshot();
+            check("切换主目标到 30fps 进程，同时采集不丢数据",
+                mathNear(b.Fps, 30.0, 1.5) && b.TargetProcess == "other",
+                "fps=" + b.Fps.ToString("0.00") + " target=" + b.TargetProcess);
+
+            // 切回原主目标仍能出数（队列被多目标保护，没被清理）
+            engine.SweepQueues();
+            engine.SetTargets(new[]
+            {
+                new CaptureTarget { Pid = 111, Name = "game" },
+                new CaptureTarget { Pid = 222, Name = "other" }
+            });
+            var c = engine.Snapshot();
+            check("切回原目标仍可出数（队列未被清理）",
+                mathNear(c.Fps, 60.0, 1.5) && c.TargetProcess == "game",
+                "fps=" + c.Fps.ToString("0.00") + " target=" + c.TargetProcess);
+
+            w(string.Format("  多目标采集：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
+        private static bool mathNear(double a, double b, double tol)
+        {
+            return Math.Abs(a - b) <= tol;
         }
 
         private static void RunEtwKeepChecks(Action<string> w)
@@ -633,6 +735,7 @@ namespace PerfOverlay.Services
             RunFollowTargetChecks(w);
             RunClockChecks(w);
             RunWhitelistChecks(w);
+            RunMultiTargetEngineChecks(w);
             w(string.Format("界面主题: 设置={0}  实际生效={1}  系统偏好深色={2}",
                 string.IsNullOrEmpty(cfg.Theme) ? "(未设置)" : cfg.Theme,
                 ThemeManager.Effective,

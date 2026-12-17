@@ -36,7 +36,7 @@
     <sys:String x:Key="L.Clock">Time</sys:String>
     <sys:String x:Key="L.ClockTip">Hour:minute:second; reorderable like any other metric; click the bubble to rename its prefix (default: 时)</sys:String>
     <sys:String x:Key="L.Uptime">Uptime</sys:String>
-    <sys:String x:Key="L.UptimeTip">Capture duration of the current capture target (hh:mm:ss); resets when the target changes or capture pauses; reorderable like any other metric</sys:String>
+    <sys:String x:Key="L.UptimeTip">Capture duration of the current target (hh:mm:ss); keeps counting while the window is in the background and resets when the target exits or capture pauses; reorderable like any other metric</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
     <sys:String x:Key="L.GpuUsageTip">Whole-GPU utilization (WDDM engine counters, same source as Task Manager, works on NVIDIA / AMD / Intel)</sys:String>
     <sys:String x:Key="L.CpuTemp">CPU temp</sys:String>
@@ -80,10 +80,10 @@
     <sys:String x:Key="L.FollowTarget">Follow target</sys:String>
     <sys:String x:Key="L.FollowTargetTip">Pins the overlay inside the frame-capture target window (the foreground app); position presets and drag offsets are relative to that window. Hides when the target is covered, minimized, too small or capture fails; falls back to the screen position when there is no capture target</sys:String>
     <sys:String x:Key="L.WhitelistEnabled">Whitelist</sys:String>
-    <sys:String x:Key="L.WhitelistEnabledTip">When on, only programs in the whitelist are frame-captured and shown; an empty list captures and shows nothing</sys:String>
+    <sys:String x:Key="L.WhitelistEnabledTip">When on, only whitelisted programs are captured and shown; multiple listed programs are captured simultaneously and keep capturing/counting in the background; an empty list captures and shows nothing</sys:String>
     <sys:String x:Key="L.WhitelistLabel">Processes</sys:String>
     <sys:String x:Key="L.WhitelistTip">Process names, comma separated (e.g. game.exe, msedge.exe); with or without .exe, case-insensitive</sys:String>
-    <sys:String x:Key="L.WhitelistHint">Only listed programs are captured and shown; an empty list captures and shows nothing</sys:String>
+    <sys:String x:Key="L.WhitelistHint">Only listed apps are captured and shown; multiple listed apps are captured at once and keep capturing in the background</sys:String>
     <sys:String x:Key="L.WhitelistPickBtn">Add app</sys:String>
     <sys:String x:Key="L.WhitelistPickTip">Pick from running apps and add them to the whitelist</sys:String>
     <sys:String x:Key="L.WhitelistPickTitle">Add whitelist apps</sys:String>
@@ -93,6 +93,13 @@
     <sys:String x:Key="L.WhitelistPickSelected">{0} selected</sys:String>
     <sys:String x:Key="L.WhitelistAlready">already listed</sys:String>
     <sys:String x:Key="L.WhitelistDeleteTip">Remove {0} from the whitelist</sys:String>
+    <sys:String x:Key="L.WhitelistManage">Manage whitelist ({0})</sys:String>
+    <sys:String x:Key="L.WhitelistManageTip">View and manage the whitelist alphabetically, remove items one by one</sys:String>
+    <sys:String x:Key="L.WhitelistManageTitle">Manage whitelist</sys:String>
+    <sys:String x:Key="L.WhitelistManageHint">Whitelisted programs are sorted alphabetically; click Remove to delete one</sys:String>
+    <sys:String x:Key="L.WhitelistManageCount">{0} program(s)</sys:String>
+    <sys:String x:Key="L.WhitelistEmpty">The whitelist is empty</sys:String>
+    <sys:String x:Key="L.WhitelistRemove">Remove</sys:String>
     <sys:String x:Key="L.KeepOneVisible">Overlay and tray icon cannot both be hidden. The tray icon was restored — otherwise no entry point would remain.</sys:String>
     <sys:String x:Key="L.TrayIconLocked">Overlay is hidden: the tray icon is the only way back. Show the overlay first.</sys:String>
     <sys:String x:Key="L.PosLabel">Position</sys:String>
@@ -112,7 +119,7 @@
     <sys:String x:Key="L.RecoverTip">Rebuild frame capture: stop the current session, clear leftover ETW sessions and start over</sys:String>
     <sys:String x:Key="L.Elevate">Run as administrator</sys:String>
     <sys:String x:Key="L.AutoSave">Auto-save</sys:String>
-    <sys:String x:Key="L.VersionUpdates">Version &amp; updates</sys:String>
+    <sys:String x:Key="L.VersionUpdates">About</sys:String>
     <sys:String x:Key="L.AboutBtn">About</sys:String>
     <sys:String x:Key="L.ResetDefaults">Reset</sys:String>
     <sys:String x:Key="L.Done">Done</sys:String>
@@ -122,7 +129,7 @@
     <sys:String x:Key="L.StCapturing">Capturing (foreground window)</sys:String>
     <sys:String x:Key="L.StStarting">Starting capture…</sys:String>
     <sys:String x:Key="L.StRecovering">Recovering capture…</sys:String>
-    <sys:String x:Key="L.StWhitelistPaused">Whitelist: current app is not listed — frame capture paused</sys:String>
+    <sys:String x:Key="L.StWhitelistPaused">Whitelist: no whitelisted program is running — frame capture paused</sys:String>
     <sys:String x:Key="L.StNoOutput">Capture produced no output</sys:String>
     <sys:String x:Key="L.StAutoRecover">{0} — recovering automatically…</sys:String>
     <sys:String x:Key="L.StExhausted">Capture failed</sys:String>

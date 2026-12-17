@@ -127,6 +127,7 @@ namespace PerfOverlay.Services
 
         private int _targetPid;
         private string _targetName = "";
+        private readonly List<CaptureTarget> _targets = new List<CaptureTarget>();
         private int _lastSeenPid;
 
         // PID → PresentMon 报的进程名（Application 列，如 "msedge.exe"）。
@@ -271,11 +272,14 @@ namespace PerfOverlay.Services
             }
         }
 
-        /// <summary>当前目标 PID（诊断用）。</summary>
+        /// <summary>当前目标 PID（诊断用；多目标时是主显示目标）。</summary>
         public int TargetPid { get { lock (_gate) { return _targetPid; } } }
 
         /// <summary>正在采集的进程名（空串 = 还没有目标）。给面板显示「在测谁」用。</summary>
         public string TargetName { get { lock (_gate) { return _targetName; } } }
+
+        /// <summary>当前采集目标数量（诊断用）。</summary>
+        public int TargetCount { get { lock (_gate) { return _targets.Count; } } }
 
         public PresentMonEngine(string exePath, bool excludeSelf = true)
         {
@@ -290,20 +294,57 @@ namespace PerfOverlay.Services
         /// </summary>
         public bool ExcludeSelf { get; set; }
 
-        /// <summary>前台进程变化时调用。只统计该进程的 present，避免把浮窗自己也算进去。</summary>
+        /// <summary>单目标入口（回放 / 旧调用）：等同于只含一个目标的 SetTargets。</summary>
         public void SetTarget(int pid, string name)
+        {
+            SetTargets(new[] { new CaptureTarget { Pid = pid, Name = name } });
+        }
+
+        /// <summary>
+        /// 设置多目标采集列表。第一个元素是「主显示目标」（Snapshot 返回它的统计），
+        /// 其余目标的帧队列也会保留、参与清理保护，实现多个白名单窗口同时采集。
+        /// 传空列表表示当前没有采集目标。
+        /// </summary>
+        public void SetTargets(IList<CaptureTarget> targets)
         {
             lock (_gate)
             {
-                string n = name ?? "";
-                // 名字也要参与判断：只按 pid 判断会出现「pid 没变、名字从空变成可读」
-                // 时永远不更新 —— 而空名字会让同名进程回落整条失效，帧数就永远 N/A。
-                if (pid != _targetPid || n.Length > 0 && n != _targetName)
+                _targets.Clear();
+                if (targets != null)
                 {
-                    _targetPid = pid;
-                    _targetName = n;
+                    for (int i = 0; i < targets.Count; i++)
+                    {
+                        var t = targets[i];
+                        if (t.Pid <= 0) continue;
+                        _targets.Add(new CaptureTarget { Pid = t.Pid, Name = t.Name ?? "" });
+                    }
+                }
+                if (_targets.Count > 0)
+                {
+                    _targetPid = _targets[0].Pid;
+                    _targetName = _targets[0].Name;
+                }
+                else
+                {
+                    _targetPid = 0;
+                    _targetName = "";
                 }
             }
+        }
+
+        /// <summary>某个 PID 是否属于当前采集目标（含同进程名的兄弟进程，用于队列清理保护）。</summary>
+        private bool IsKeptQueue(int pid, string app)
+        {
+            string norm = NormalizeAppName(app);
+            for (int i = 0; i < _targets.Count; i++)
+            {
+                var t = _targets[i];
+                if (pid == t.Pid) return true;
+                string want = NormalizeAppName(t.Name);
+                if (want.Length > 0 && norm.Length > 0
+                    && string.Equals(want, norm, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
 
         public bool Start()
@@ -604,13 +645,26 @@ namespace PerfOverlay.Services
                     string app = TrimQuotes(line, appStart, appLen);
                     if (app.Length > 0) _appNameOf[pid] = app;
                 }
-                // 目标进程名自带兜底：系统接口读不到名字时（进程刚起来、权限瞬态不足），
-                // 用 CSV 的 Application 列补上 —— 这是唯一可靠的来源，缺了它
-                // 「同名进程回落」整条失效，Chromium 系应用的帧数会一直是 N/A。
-                if (pid == _targetPid && _targetName.Length == 0 && appLen > 0)
+                if (appLen > 0)
                 {
                     string app2 = TrimQuotes(line, appStart, appLen);
-                    if (app2.Length > 0) _targetName = app2;
+                    if (app2.Length > 0)
+                    {
+                        // 目标进程名自带兜底：系统接口读不到名字时（进程刚起来、权限瞬态不足），
+                        // 用 CSV 的 Application 列补上 —— 缺了它「同名进程回落」整条失效，
+                        // Chromium 系应用的帧数会一直是 N/A。多目标时每个目标都要补。
+                        for (int ti = 0; ti < _targets.Count; ti++)
+                        {
+                            var tt = _targets[ti];
+                            if (tt.Pid == pid && string.IsNullOrEmpty(tt.Name))
+                            {
+                                tt.Name = app2;
+                                _targets[ti] = tt;
+                                if (pid == _targetPid) _targetName = app2;
+                            }
+                        }
+                        if (pid == _targetPid && _targetName.Length == 0) _targetName = app2;
+                    }
                 }
                 _lastWallOf[pid] = _lastFrameWall;
 
@@ -762,14 +816,20 @@ namespace PerfOverlay.Services
                     return snap;
                 }
 
-                // 队列里的旧帧不能一直当作实时值显示（切窗口、画面静止、进程退出）
-                if (_lastFrameWall > 0 && NowSeconds() - _lastFrameWall > StaleSeconds)
+                // 多目标下每个目标各有自己的队列与最后出帧时刻：按选中队列所属 PID 判断新鲜度，
+                // 避免「后台目标有帧」把已停摆的主目标伪装成有数（反之亦然）。
+                int qpid;
+                FrameQueue q = PickBestChain(out qpid);
+                if (q != null && q.Count > 0)
                 {
-                    snap.Message = L10n.T("L.PmNoNewFrames");
-                    return snap;
+                    double lastWallOfTarget;
+                    if (qpid > 0 && _lastWallOf.TryGetValue(qpid, out lastWallOfTarget)
+                        && lastWallOfTarget > 0 && NowSeconds() - lastWallOfTarget > StaleSeconds)
+                    {
+                        snap.Message = L10n.T("L.PmNoNewFrames");
+                        return snap;
+                    }
                 }
-
-                FrameQueue q = PickBestChain();
                 if (q == null || q.Count == 0)
                 {
                     string blocked = BlockedHint();
@@ -901,13 +961,21 @@ namespace PerfOverlay.Services
         ///      同名的 GPU 进程，PID 完全不同。按 PID 精确匹配会让这些应用永远拿不到帧。
         /// 多链时只取记录数最多的一条，避免帧生成/覆盖层把帧数算两遍。
         /// </summary>
-        private FrameQueue PickBestChain()        {
+        private FrameQueue PickBestChain()
+        {
+            int qpid;
+            return PickBestChain(out qpid);
+        }
+
+        private FrameQueue PickBestChain(out int qpid)
+        {
+            qpid = 0;
             // 1) PID 精确命中
             Dictionary<ulong, FrameQueue> perChain;
             if (_targetPid > 0 && _queues.TryGetValue(_targetPid, out perChain))
             {
                 var exact = Densest(perChain);
-                if (exact != null && exact.Count > 0) return exact;
+                if (exact != null && exact.Count > 0) { qpid = _targetPid; return exact; }
             }
 
             // 2) 同名进程回落（PresentMon 的 "msedge.exe" vs 系统的 "msedge"）
@@ -922,7 +990,11 @@ namespace PerfOverlay.Services
                 if (!string.Equals(NormalizeAppName(app), want, StringComparison.OrdinalIgnoreCase)) continue;
 
                 var cand = Densest(kv.Value);
-                if (cand != null && cand.Count > 0 && (best == null || cand.Count > best.Count)) best = cand;
+                if (cand != null && cand.Count > 0 && (best == null || cand.Count > best.Count))
+                {
+                    best = cand;
+                    qpid = kv.Key;
+                }
             }
             return best;
         }
@@ -965,24 +1037,19 @@ namespace PerfOverlay.Services
             catch (Exception) { return ""; }
         }
 
-        /// <summary>清理超过 30 秒没有新帧的进程队列。</summary>
+        /// <summary>清理超过 30 秒没有新帧的非目标进程队列；所有采集目标（含同名兄弟进程）都保留。</summary>
         public void SweepQueues()
         {
             lock (_gate)
             {
                 if (_queues.Count <= 2) return;
                 double now = NowSeconds();
-                string want = NormalizeAppName(_targetName);
                 var dead = new List<int>();
                 foreach (var kv in _queues)
                 {
-                    if (kv.Key == _targetPid) continue;
-
-                    // 同名的兄弟进程（Chromium 的 GPU 进程）就是当前目标，不能清
                     string app;
-                    if (want.Length > 0 && _appNameOf.TryGetValue(kv.Key, out app)
-                        && string.Equals(NormalizeAppName(app), want, StringComparison.OrdinalIgnoreCase))
-                        continue;
+                    _appNameOf.TryGetValue(kv.Key, out app);
+                    if (IsKeptQueue(kv.Key, app)) continue;
 
                     double last;
                     if (!_lastWallOf.TryGetValue(kv.Key, out last) || last <= 0 || now - last > 30.0)

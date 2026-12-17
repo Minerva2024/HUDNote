@@ -77,6 +77,10 @@ namespace PerfOverlay.Services
                     using (var picker = RenderWhitelistPicker())
                         Save(picker, Path.Combine(outDir, "whitelist-picker.png"), CanvasBackdrop);
 
+                    // 白名单管理窗（样例程序，按首字母正序）
+                    using (var manage = RenderWhitelistManage())
+                        Save(manage, Path.Combine(outDir, "whitelist-manage.png"), CanvasBackdrop);
+
                     return heroPath;
                 }
             }
@@ -239,6 +243,17 @@ namespace PerfOverlay.Services
                 Theme = theme,
                 FirstRunDone = true
             };
+        }
+
+        private static Bitmap RenderWhitelistManage()
+        {
+            var w = WhitelistManageWindow.CreateForAudit("msedge.exe, game.exe, notepad.exe");
+            w.Show();
+            w.UpdateLayout();
+            Settle(160);
+            var bmp = Snap(w.Content as Visual);
+            w.Close();
+            return bmp;
         }
 
         private static Bitmap RenderWhitelistPicker()

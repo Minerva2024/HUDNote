@@ -36,7 +36,7 @@
     <sys:String x:Key="L.Clock">时间</sys:String>
     <sys:String x:Key="L.ClockTip">时:分:秒；和其余指标一样参与排序，可拖到任意位置；点气泡可改前缀名（默认「时」）</sys:String>
     <sys:String x:Key="L.Uptime">运行时长</sys:String>
-    <sys:String x:Key="L.UptimeTip">当前采集程序的采集时长（时:分:秒）；切换采集目标或暂停采集后归零重计；和其余指标一样参与排序，可拖到任意位置</sys:String>
+    <sys:String x:Key="L.UptimeTip">当前采集程序的采集时长（时:分:秒）；窗口不在前台仍继续计时，目标退出或采集暂停时归零；和其余指标一样参与排序，可拖到任意位置</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
     <sys:String x:Key="L.GpuUsageTip">整卡利用率（WDDM 引擎计数器，与任务管理器同源，NVIDIA / AMD / Intel 通用）</sys:String>
     <sys:String x:Key="L.CpuTemp">CPU 温度</sys:String>
@@ -80,10 +80,10 @@
     <sys:String x:Key="L.FollowTarget">跟随采集目标</sys:String>
     <sys:String x:Key="L.FollowTargetTip">浮窗固定到帧数采集目标（前台程序）的窗口内，位置档位与拖动偏移都相对该窗口；目标被遮挡、最小化、过小或采集失效时隐藏，没有采集目标时回落到屏幕位置</sys:String>
     <sys:String x:Key="L.WhitelistEnabled">启用白名单</sys:String>
-    <sys:String x:Key="L.WhitelistEnabledTip">开启后只有白名单内的程序在前台时才采集帧数并显示浮窗；空白名单 = 不采集、不显示</sys:String>
+    <sys:String x:Key="L.WhitelistEnabledTip">开启后只有白名单内的程序会被采集并显示浮窗；多个白名单程序同时运行时会同时采集，窗口切到后台仍继续采集与计时；空白名单 = 不采集、不显示</sys:String>
     <sys:String x:Key="L.WhitelistLabel">白名单程序</sys:String>
     <sys:String x:Key="L.WhitelistTip">进程名，多个用逗号分隔，如 game.exe, msedge.exe；写 game 或 game.exe 均可，忽略大小写</sys:String>
-    <sys:String x:Key="L.WhitelistHint">仅名单内的程序在前台时采集帧数并显示浮窗；空白名单 = 不采集、不显示</sys:String>
+    <sys:String x:Key="L.WhitelistHint">仅名单内程序会被采集并显示浮窗；多个白名单程序同时运行时同时采集，切到后台仍继续采集与计时</sys:String>
     <sys:String x:Key="L.WhitelistPickBtn">添加程序</sys:String>
     <sys:String x:Key="L.WhitelistPickTip">从当前运行的程序中选择，确认后加入白名单</sys:String>
     <sys:String x:Key="L.WhitelistPickTitle">添加白名单程序</sys:String>
@@ -93,6 +93,13 @@
     <sys:String x:Key="L.WhitelistPickSelected">已选 {0} 项</sys:String>
     <sys:String x:Key="L.WhitelistAlready">已在白名单</sys:String>
     <sys:String x:Key="L.WhitelistDeleteTip">从白名单移除 {0}</sys:String>
+    <sys:String x:Key="L.WhitelistManage">管理白名单 ({0})</sys:String>
+    <sys:String x:Key="L.WhitelistManageTip">查看并按首字母排序管理白名单，可逐项删除</sys:String>
+    <sys:String x:Key="L.WhitelistManageTitle">管理白名单</sys:String>
+    <sys:String x:Key="L.WhitelistManageHint">白名单程序按首字母正序排列；点右侧「移除」删除</sys:String>
+    <sys:String x:Key="L.WhitelistManageCount">共 {0} 个程序</sys:String>
+    <sys:String x:Key="L.WhitelistEmpty">白名单为空</sys:String>
+    <sys:String x:Key="L.WhitelistRemove">移除</sys:String>
     <sys:String x:Key="L.KeepOneVisible">浮窗与托盘图标不能同时关闭，已恢复托盘图标；否则将没有任何可操作的入口</sys:String>
     <sys:String x:Key="L.TrayIconLocked">浮窗已隐藏：托盘图标是唯一入口，先显示浮窗再关闭</sys:String>
     <sys:String x:Key="L.PosLabel">浮窗位置</sys:String>
@@ -112,8 +119,8 @@
     <sys:String x:Key="L.RecoverTip">重建帧采集：停掉当前采集、清掉残留的 ETW 会话后重新拉起</sys:String>
     <sys:String x:Key="L.Elevate">以管理员身份启动</sys:String>
     <sys:String x:Key="L.AutoSave">自动保存</sys:String>
-    <sys:String x:Key="L.VersionUpdates">版本与更新</sys:String>
-    <sys:String x:Key="L.AboutBtn">版本与更新</sys:String>
+    <sys:String x:Key="L.VersionUpdates">关于</sys:String>
+    <sys:String x:Key="L.AboutBtn">关于</sys:String>
     <sys:String x:Key="L.ResetDefaults">恢复默认</sys:String>
     <sys:String x:Key="L.Done">完成</sys:String>
     <sys:String x:Key="L.DoneTip">关闭面板（改动会自动保存）</sys:String>
@@ -122,7 +129,7 @@
     <sys:String x:Key="L.StCapturing">采集中（前台窗口）</sys:String>
     <sys:String x:Key="L.StStarting">采集启动中…</sys:String>
     <sys:String x:Key="L.StRecovering">正在恢复采集…</sys:String>
-    <sys:String x:Key="L.StWhitelistPaused">白名单：当前程序不在名单内，帧数采集已暂停</sys:String>
+    <sys:String x:Key="L.StWhitelistPaused">白名单：没有正在运行的白名单程序，帧数采集已暂停</sys:String>
     <sys:String x:Key="L.StNoOutput">采集没有输出</sys:String>
     <sys:String x:Key="L.StAutoRecover">{0}，正在自动恢复…</sys:String>
     <sys:String x:Key="L.StExhausted">采集失效</sys:String>

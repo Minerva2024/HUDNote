@@ -192,55 +192,6 @@ namespace PerfOverlay
                 LogInfo("Render", "软件渲染（--sw）");
             }
 
-            // ---- 自更新探针：临时目录里验校验 / 替换 / 回滚 / 清理，不联网也不碰真实 exe ----
-            if (HasArg(e.Args, "--update-probe"))
-            {
-                Shutdown(UpdateProbe.Run());
-                return;
-            }
-
-            // ---- 日志轮转自检：临时目录里造跨天 / 超限 / 超额三种情形，验切分与保留策略 ----
-            if (HasArg(e.Args, "--log-rotate-test"))
-            {
-                Shutdown(LogRotateProbe.Run());
-                return;
-            }
-
-            // ---- 真实下载探针：查 latest、下资产、按发布说明的 sha256 校验，不替换 ----
-            if (HasArg(e.Args, "--update-download-test"))
-            {
-                Shutdown(UpdateProbe.RunDownload());
-                return;
-            }
-
-            // ---- 就地更新实跑：在临时目录的副本上完成 下载→替换→重启（绝不碰开发目录的原件）----
-            if (HasArg(e.Args, "--update-apply-test"))
-            {
-                Shutdown(UpdateProbe.RunApply(HasArg(e.Args, "--local")));
-                return;
-            }
-
-            // ---- 开机启动重指探针：临时写一个指向旧路径的 Run 值，验 RepointIfNeeded 会改到当前 exe ----
-            if (HasArg(e.Args, "--repoint-probe"))
-            {
-                Shutdown(UpdateProbe.RunRepoint());
-                return;
-            }
-
-            // ---- 快捷方式重指探针：临时目录里造 lnk，验只改「指向旧文件」的那一个 ----
-            if (HasArg(e.Args, "--shortcut-probe"))
-            {
-                Shutdown(HasArg(e.Args, "--real") ? UpdateProbe.RunShortcutReal() : UpdateProbe.RunShortcut());
-                return;
-            }
-
-            // ---- 探针辅助：造一个 .lnk（仅端到端测试时手动用）----
-            if (HasArg(e.Args, "--lnk-make"))
-            {
-                Shutdown(UpdateProbe.MakeLnkProbe(ArgValue(e.Args, "--lnk-make"), ArgValue(e.Args, "--to")));
-                return;
-            }
-
             // ---- 自检模式：只采样一次并写报告，不开任何窗口 ----
             if (HasArg(e.Args, "--selftest"))
             {
@@ -283,13 +234,6 @@ namespace PerfOverlay
                 return;
             }
 
-            // ---- 检查更新自检：不开窗口，把 GitHub 返回与版本比较写进报告 ----
-            if (HasArg(e.Args, "--check-update"))
-            {
-                RunUpdateProbe();
-                return;
-            }
-
             // ---- 主题体检：两套主题各开一次面板，量文字与底色的真实对比度 ----
             if (HasArg(e.Args, "--theme-probe"))
             {
@@ -300,14 +244,7 @@ namespace PerfOverlay
                 return;
             }
 
-            // ---- 更新成功弹窗的几何探针：按钮下沿有没有被窗口切掉，只看数值 ----
-            if (HasArg(e.Args, "--updated-geom"))
-            {
-                RunUpdatedProbe();
-                return;
-            }
-
-            // ---- 版本窗口探针：开在屏幕外，自动查一次更新并量几何（截图与断言共用）----
+            // ---- 关于窗口探针：开在屏幕外量几何（截图与断言共用）----
             if (HasArg(e.Args, "--about"))
             {
                 // --about-hold N：窗口多留 N 秒，方便从外部 PrintWindow 抓图核对
@@ -490,12 +427,6 @@ namespace PerfOverlay
                                   + (HasArg(e.Args, "--mem-hide") ? " --mem-hide" : "")
                                   + ((HasArg(e.Args, "--temp-probe") || HasArg(e.Args, "--lhm-probe")) ? " --temp-probe" : "")
                                   + (HasArg(e.Args, "--latency-test") ? " --latency-test " + (ArgValue(e.Args, "--latency-test") ?? "") : "")
-                                  // --updated 必须透传：更新后如果是普通权限，进程会先转交给提权实例，
-                                  // 那一次重启把参数丢掉，「更新成功」的弹窗就永远不会出现。
-                                  // --from / --renamed 同理：丢一个，弹窗就会少一行或说错话。
-                                  + (HasArg(e.Args, "--updated") ? " --updated " + (ArgValue(e.Args, "--updated") ?? "") : "")
-                                  + (HasArg(e.Args, "--from") ? " --from " + (ArgValue(e.Args, "--from") ?? "") : "")
-                                  + (HasArg(e.Args, "--renamed") ? " --renamed " + (ArgValue(e.Args, "--renamed") ?? "") : "")
                                   + (HasArg(e.Args, "--sw") ? " --sw" : "");
                 string elevErr = PrivilegeHelper.RestartElevated(elevArgs);
                 if (elevErr == null)
@@ -562,11 +493,7 @@ namespace PerfOverlay
                 PrivilegeHelper.IsInPerformanceLogUsers,
                 string.Join(" ", e.Args)));
 
-            // 上次更新把旧 exe 改名成了 .old，此刻旧进程已退出、文件解锁，顺手清掉。
-            // 放在互斥体仲裁之后：多开时让先拿到实例的那个去删，避免互相抢。
-            UpdateChecker.CleanupOldFiles();
-
-            // 更新后 exe 换了文件名，开机启动的 Run 值仍指着旧路径 —— 不重指，用户会以为自启还开着。
+            // 开机启动的 Run 值若仍指着旧路径，顺手重指到当前 exe（不替用户新开自启）。
             // 只在值本来就存在时才改，不替用户新开自启。
             //
             // 两个例外（都实测踩过）：
@@ -759,37 +686,6 @@ namespace PerfOverlay
                 Services.HandleWatch.StartBackground(60, 8000);
             }
 
-            // 更新后重启的这一次（旧进程带 --updated <新版本> 拉起的新进程）：
-            // 必须明确告诉用户「已经换成新版了」——更新是自己换掉自己再重启，中间没有任何可见过程，
-            // 不弹这个窗，用户只会觉得程序自己关了一下又开了。
-            string updatedTo = ArgValue(e.Args, "--updated");
-            if (!string.IsNullOrEmpty(updatedTo))
-            {
-                string from = ArgValue(e.Args, "--from");
-                string renamed = ArgValue(e.Args, "--renamed");
-
-                // 文件名换了，桌面/开始菜单/任务栏上的旧快捷方式就指向一个不存在的文件。
-                // 只改目标恰好是「本目录 + 旧文件名」的那些，改不了（要管理员）只计数不阻断。
-                string fixedCount = "";
-                if (!string.IsNullOrEmpty(renamed)
-                    && !string.Equals(renamed, System.IO.Path.GetFileName(UpdateChecker.CurrentExePath),
-                                      StringComparison.OrdinalIgnoreCase))
-                {
-                    try
-                    {
-                        var rep = ShortcutFixer.RepointInstalled(renamed, UpdateChecker.CurrentExePath);
-                        LogInfo("Shortcut", "更新后重指快捷方式：" + rep.Summary());
-                        fixedCount = rep.Changed + "/" + rep.Failed;
-                    }
-                    catch (Exception ex) { LogError("Shortcut", ex); }
-                }
-
-                LogInfo("Updated", "已更新到 v" + updatedTo
-                                   + (string.IsNullOrEmpty(from) ? "" : "（原 v" + from + "）")
-                                   + (string.IsNullOrEmpty(renamed) ? "" : "，旧文件名 " + renamed)
-                                   + "，弹更新成功弹窗");
-                Views.UpdateDoneWindow.ShowDone(from, updatedTo, renamed, fixedCount);
-            }
             // 采集初始化里有三件慢事：Gpu.Initialize（PDH 建查询）、ClearResidualSessions
             // （枚举并删除残留 ETW 会话，内部还要停 200ms 给内核回收）、Frames.Start（起 PresentMon 子进程）。
             // 它们原本同步跑在 UI 线程上，于是浮窗虽然已经画出来了，接下来几秒却既拖不动也点不动 ——
@@ -3419,76 +3315,6 @@ namespace PerfOverlay
         }
 
         /// <summary>
-        /// 检查更新自检：不开窗口，把 GitHub 的返回和版本比较写进报告。
-        /// 网络不通时这里应该给出可读原因（超时 / 403 / 连不上），而不是异常堆栈。
-        /// </summary>
-        private void RunUpdateProbe()
-        {
-            var r = UpdateChecker.Check(8000);
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine("current   = " + r.Current);
-            sb.AppendLine("latest    = " + (r.Latest == "" ? "(none)" : r.Latest));
-            sb.AppendLine("url       = " + r.Url);
-            sb.AppendLine("failed    = " + r.Failed);
-            sb.AppendLine("error     = " + (r.Error == "" ? "(none)" : r.Error));
-            sb.AppendLine("hasUpdate = " + r.HasUpdate);
-            sb.AppendLine("compare v0.9.3 / 0.9.2  = " + UpdateChecker.Compare("v0.9.3", "0.9.2") + "  (期望 1)");
-            sb.AppendLine("compare v0.9   / 0.9.0  = " + UpdateChecker.Compare("v0.9", "0.9.0") + "  (期望 0)");
-            sb.AppendLine("compare 0.9.2  / 0.9.10 = " + UpdateChecker.Compare("0.9.2", "0.9.10") + "  (期望 -1)");
-            sb.AppendLine("compare 0.9.2  / 0.9.2  = " + UpdateChecker.Compare("0.9.2", "0.9.2") + "  (期望 0)");
-            try
-            {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-update.txt"), sb.ToString(), Encoding.UTF8);
-            }
-            catch (Exception) { }
-            Shutdown(r.Failed ? 2 : 0);
-        }
-
-        /// <summary>
-        /// 版本窗口探针：开在屏幕外（不抢焦点、不闪屏），等自动检查跑完后把
-        /// 几何实测（按钮间距 / 是否压宽 / 文字是否越界）与状态写文件。
-        /// 检查本身最多 8 秒，给 11 秒余量。
-        /// </summary>
-        /// <summary>
-        /// 更新成功弹窗的几何探针：不可见地开一次，量出「面板自然高度 / 窗口高度 / 按钮下沿距窗口底」。
-        /// 这几条必须数值化 —— 上一版按钮被切掉 6 像素，光看截图说「还行」就漏了。
-        /// </summary>
-        private void RunUpdatedProbe()
-        {
-            string report;
-            try
-            {
-                var w = Views.UpdateDoneWindow.ForProbe("1.2.0", "1.2.1", "PerfOverlay-1.2.0.exe");
-                w.ShowActivated = false;
-                w.Opacity = 0;
-                w.Left = -20000;
-                w.Top = -20000;
-                w.Show();
-                w.UpdateLayout();
-
-                report = w.GeometryReport();
-                bool bad = report.IndexOf("CROPPED", StringComparison.Ordinal) >= 0
-                        || report.IndexOf("OVERFLOW", StringComparison.Ordinal) >= 0
-                        || report.IndexOf("FAILED", StringComparison.Ordinal) >= 0;
-                report += bad ? "SUMMARY: FAIL" : "SUMMARY: ALL PASS";
-
-                w.Close();
-                try
-                {
-                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-updated.txt"),
-                        report, Encoding.UTF8);
-                }
-                catch (Exception) { }
-                Console.WriteLine(report);
-                Shutdown(bad ? 2 : 0);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("GEOMETRY FAILED: " + ex.Message);
-                Shutdown(2);
-            }
-        }
-
         private void RunAboutProbe(int holdSeconds)
         {
             var w = new AboutWindow { ShowActivated = false, Opacity = 0 };
@@ -4107,14 +3933,8 @@ namespace PerfOverlay
                 || HasArg(args, "--handle-probe")
                 || HasArg(args, "--latency-test")
                 || HasArg(args, "--replay")
-                || HasArg(args, "--update-probe")
                 || HasArg(args, "--log-rotate-test")
                 || HasArg(args, "--band-leak")
-                || HasArg(args, "--update-download-test")
-                || HasArg(args, "--update-apply-test")
-                || HasArg(args, "--repoint-probe")
-                || HasArg(args, "--updated-geom")
-                || HasArg(args, "--shortcut-probe")
                 || HasArg(args, "--selftest")
                 || HasArg(args, "--measure")
                 || HasArg(args, "--measure-settings")
@@ -4493,7 +4313,7 @@ namespace PerfOverlay
             _tray = new Forms.NotifyIcon
             {
                 // 托盘提示里也带版本号：装了两份 exe 时靠这个分清在跑哪一个
-                Text = "PerfOverlay v" + UpdateChecker.CurrentVersion,
+                Text = "PerfOverlay v" + AppInfo.CurrentVersion,
                 Visible = false
             };
             // 先按当前 DPI 选好帧再挂上去（见 ApplyTrayIcon 里的说明），
@@ -5263,7 +5083,7 @@ namespace PerfOverlay
         private static bool IsProbeRun(string[] args)
         {
             if (args == null) return false;
-            string[] real = { "--startup", "--updated", "--takeover", "--force-takeover",
+            string[] real = { "--startup", "--takeover", "--force-takeover",
                               "--noelevate", "--diag", "--local" };
             foreach (var a in args)
             {

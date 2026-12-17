@@ -130,12 +130,20 @@ namespace PerfOverlay.Services
         private string _framesWhy = "";
         private readonly int _selfPid = System.Diagnostics.Process.GetCurrentProcess().Id;
 
-        /// <summary>白名单当前是否放行。默认 false：白名单开启且尚未确认放行前不显示也不采集。</summary>
+        /// <summary>白名单当前是否放行（前台程序在名单内）。false = 浮窗隐藏；v1.4 起不再因此停采集。</summary>
         private volatile bool _whitelistAllowed;
-        /// <summary>帧采集是否被白名单暂停（恢复时据此重启 PresentMon）。</summary>
+        /// <summary>帧采集是否被白名单暂停（仅当白名单内没有任何运行中的程序时暂停）。</summary>
         private bool _framesPausedByWhitelist;
-        /// <summary>当前采集程序的采集时长（切换采集目标 / 暂停采集时归零）。</summary>
+        /// <summary>当前采集程序的采集时长（多目标各自计时；切换目标不再互相干扰）。</summary>
         private readonly CaptureTimer _captureTimer = new CaptureTimer();
+
+        // v1.4 多目标采集：所有正在运行（有可见窗口）的白名单程序都同时采集；
+        // 前台在白名单内时主显示目标是前台程序，否则沿用上一个主目标（后台继续采集与计时）。
+        private int _primaryPid;
+        private string _primaryName = "";
+        private List<RunningApp> _wlTargets = new List<RunningApp>();
+        private string _wlCacheList = null;
+        private double _wlCacheAt = -999;
 
         // ==================================================================
         // 采集自恢复（0.9.10）
@@ -384,12 +392,9 @@ namespace PerfOverlay.Services
                         // 自己在前台时保持上一个目标，避免点开浮窗后数字掉成 "—"
                         fgPid = 0;
                     }
-                    // 白名单（v1.3）：前台不在名单内时不设目标并暂停帧采集；名单内才 SetTarget。
+                    // 白名单（v1.3 / v1.4）：解析所有运行中的白名单窗口作为多目标同时采集；
+                    // 前台不在名单内只隐藏浮窗，不再停止采集。
                     ApplyWhitelist(s, fgPid);
-
-                    // 采集时长：目标程序变了或采集被暂停就归零重计。
-                    int capPid = Frames.TargetPid;
-                    _captureTimer.Update(capPid, _whitelistAllowed && capPid > 0, AppRuntime.Elapsed);
 
                     if (tick % 20 == 0) Frames.SweepQueues();
 
@@ -404,8 +409,9 @@ namespace PerfOverlay.Services
 
                     // 采集自愈：进程掉了、会话没建起来、或建起来却不出数，统一走这一个入口。
                     // 每一轮都过一遍（只是读几个字段），手动恢复按钮才能在最坏 250ms 内生效。
-                    // 白名单暂停期间（PresentMon 是我们主动停的）不能走自愈，否则会马上被重建回来。
-                    if (_whitelistAllowed) TickFramesHealth(snap);
+                    // 白名单「无目标暂停」期间（PresentMon 是我们主动停的）不能走自愈，否则会马上被重建回来。
+                    // 前台不在白名单但后台仍有白名单程序运行时，采集仍在进行，健康监视照常跑。
+                    if (!_framesPausedByWhitelist) TickFramesHealth(snap);
 
                     var h = Updated;
                     if (h != null)
@@ -545,7 +551,8 @@ namespace PerfOverlay.Services
             };
 
             if (s != null && s.ShowClock) snap.ClockText = FormatClock(DateTime.Now);
-            if (s != null && s.ShowUptime) snap.UptimeText = AppRuntime.FormatUptime(_captureTimer.Elapsed);
+            if (s != null && s.ShowUptime)
+                snap.UptimeText = AppRuntime.FormatUptime(_captureTimer.ElapsedFor(_primaryPid));
 
             snap.WhitelistAllowed = _whitelistAllowed;
 
@@ -945,9 +952,14 @@ namespace PerfOverlay.Services
         /// 拿它当故障证据会让人在空闲时反复重建会话（每次重建都要拆一条系统级 ETW 会话）。
         /// </summary>
         /// <summary>
-        /// 进程白名单（v1.3）：只有名单内程序在前台时才把帧采集目标指向它；
-        /// 不在名单内（含空白名单）→ 暂停帧数采集（PresentMon 停止），浮窗由快照标记隐藏。
-        /// 「本程序窗口在前台」（fgPid=0，例如打开设置面板）时保持上一次判定，不折腾采集。
+        /// 进程白名单（v1.3 / v1.4 多目标）：
+        ///   · 关闭：不限制，只采集当前前台程序（旧行为）；
+        ///   · 开启：枚举所有正在运行、有可见窗口的白名单程序作为采集目标 —— 多个白名单窗口
+        ///     同时运行时全部同时采集，且窗口切到后台也不停止采集、采集时长继续计时；
+        ///   · 前台程序在名单内 → 主显示目标是前台程序；前台不在名单 → 浮窗隐藏，但后台
+        ///     白名单程序的采集与计时继续；
+        ///   · 名单内没有任何运行中的程序 → 暂停帧采集（PresentMon 停止），恢复后重启；
+        ///   · 本程序窗口在前台（fgPid=0）时保持上一次的浮窗放行状态。
         /// </summary>
         private void ApplyWhitelist(AppSettings s, int fgPid)
         {
@@ -956,36 +968,126 @@ namespace PerfOverlay.Services
 
             if (!enabled)
             {
-                // 功能关闭：全部放行，并把白名单暂停过的帧采集恢复回来
+                // 功能关闭：全部放行，只跟随前台单目标；把白名单暂停过的帧采集恢复回来
                 _whitelistAllowed = true;
+                _wlCacheAt = -999;          // 下次开启白名单时强制重扫
                 ResumeFramesIfPausedByWhitelist();
-                if (fgPid > 0) Frames.SetTarget(fgPid, ForegroundWatcher.ProcessNameOf(fgPid));
+                if (fgPid > 0)
+                {
+                    string name = ForegroundWatcher.ProcessNameOf(fgPid);
+                    _primaryPid = fgPid;
+                    _primaryName = name;
+                    Frames.SetTargets(new[] { new CaptureTarget { Pid = fgPid, Name = name } });
+                    _captureTimer.Sync(new[] { fgPid }, AppRuntime.Elapsed);
+                }
+                else if (_primaryPid > 0)
+                {
+                    // 自己在前台（设置面板 / 浮窗）：保持上一个采集目标
+                    Frames.SetTargets(new[] { new CaptureTarget { Pid = _primaryPid, Name = _primaryName } });
+                    _captureTimer.Sync(new[] { _primaryPid }, AppRuntime.Elapsed);
+                }
+                else
+                {
+                    Frames.SetTargets(null);
+                    _captureTimer.Sync(new int[0], AppRuntime.Elapsed);
+                }
                 return;
             }
 
-            if (fgPid <= 0)
+            // 白名单开启：每秒重扫一次「正在运行且有窗口的白名单程序」，名单变化立即重扫
+            double now = NowSec();
+            if (_wlCacheList != list || now - _wlCacheAt >= 1.0)
             {
-                // 自己在前台（设置面板/浮窗/托盘菜单）或没有前台：保持上次结果；
-                // 若白名单开启后还没放行过（启动首帧就是自己），按不放行处理。
-                if (!_whitelistAllowed) PauseFramesForWhitelist();
+                _wlCacheAt = now;
+                _wlCacheList = list;
+                var found = new List<RunningApp>();
+                List<RunningApp> all = RunningApps.EnumerateProcesses();
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (ProcessWhitelist.IsAllowed(true, list, all[i].ProcessName)) found.Add(all[i]);
+                }
+                _wlTargets = found;
+            }
+
+            string fgName = "";
+            bool fgAllowed = false;
+            if (fgPid > 0)
+            {
+                fgName = ForegroundWatcher.ProcessNameOf(fgPid);
+                fgAllowed = ProcessWhitelist.IsAllowed(true, list, fgName);
+                _whitelistAllowed = fgAllowed;
+            }
+
+            if (_wlTargets.Count == 0 && !(fgPid > 0 && fgAllowed))
+            {
+                // 白名单内没有任何运行中的程序：暂停采集、隐藏浮窗
+                _whitelistAllowed = false;
+                _primaryPid = 0;
+                _primaryName = "";
+                Frames.SetTargets(null);
+                PauseFramesForWhitelist();
                 return;
             }
 
-            string fgName = ForegroundWatcher.ProcessNameOf(fgPid);
-            bool allow = ProcessWhitelist.IsAllowed(true, list, fgName);
-            _whitelistAllowed = allow;
-            if (allow)
+            // 前台白名单程序可能在 1 秒扫描窗口内刚启动：直接补进目标集合
+            if (fgPid > 0 && fgAllowed)
             {
-                Frames.SetTarget(fgPid, fgName);
-                ResumeFramesIfPausedByWhitelist();
+                bool present = false;
+                for (int i = 0; i < _wlTargets.Count; i++)
+                    if (_wlTargets[i].Pid == fgPid) { present = true; break; }
+                if (!present)
+                    _wlTargets.Add(new RunningApp { Pid = fgPid, ProcessName = fgName, Title = "" });
+            }
+
+            // 主显示目标：前台在名单内用前台；否则沿用还在运行的上一个主目标；再否则取第一个
+            int primaryPid;
+            string primaryName;
+            if (fgPid > 0 && fgAllowed)
+            {
+                primaryPid = fgPid;
+                primaryName = fgName;
+            }
+            else if (_primaryPid > 0 && ContainsPid(_wlTargets, _primaryPid))
+            {
+                primaryPid = _primaryPid;
+                primaryName = _primaryName;
             }
             else
             {
-                PauseFramesForWhitelist();
+                primaryPid = _wlTargets[0].Pid;
+                primaryName = _wlTargets[0].ProcessName;
             }
+            _primaryPid = primaryPid;
+            _primaryName = primaryName;
+
+            // 组装多目标列表：主目标排第一，其余全部同时采集
+            var targets = new List<CaptureTarget>();
+            var pids = new List<int>();
+            targets.Add(new CaptureTarget { Pid = primaryPid, Name = primaryName });
+            pids.Add(primaryPid);
+            for (int i = 0; i < _wlTargets.Count; i++)
+            {
+                var app = _wlTargets[i];
+                if (app.Pid <= 0 || app.Pid == primaryPid) continue;
+                targets.Add(new CaptureTarget { Pid = app.Pid, Name = app.ProcessName });
+                pids.Add(app.Pid);
+            }
+            Frames.SetTargets(targets);
+
+            // 每个运行中的白名单程序各自累计采集时长；不在前台也继续计时
+            _captureTimer.Sync(pids, AppRuntime.Elapsed);
+
+            ResumeFramesIfPausedByWhitelist();
         }
 
-        /// <summary>白名单不放行：停掉帧数采集（PresentMon），并标出状态；幂等。</summary>
+        private static bool ContainsPid(List<RunningApp> list, int pid)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (list[i].Pid == pid) return true;
+            return false;
+        }
+
+        /// <summary>白名单没有任何运行中的程序：停掉帧数采集（PresentMon），并标出状态；幂等。</summary>
         private void PauseFramesForWhitelist()
         {
             _framesPausedByWhitelist = true;
