@@ -1625,13 +1625,13 @@ namespace PerfOverlay.Views
         }
 
         /// <summary>
-        /// 诊断用：「行为」卡里的开关，顺序是行优先（左、右、左、右…）。
-        /// v1.3 起六项，两列三行（第 5 项跟随采集目标在第三行左列，第 6 项白名单在第三行右列）；
+        /// 诊断用：「行为」卡里的开关，顺序是行优先（左、右、左、右）。
+        /// v2.1 起四项，两列两行（开机自启 / 托盘图标、跟随采集目标 / 白名单）；
         /// 两列是否对齐、文字是否被压窄、同一行是否顶对齐都必须能量。
         /// </summary>
         public System.Windows.FrameworkElement[] BehaviorSwitches()
         {
-            return new System.Windows.FrameworkElement[] { ChkLock, ChkThrough, ChkStartup, ChkTray, ChkFollowTarget, ChkWhitelist };
+            return new System.Windows.FrameworkElement[] { ChkStartup, ChkTray, ChkFollowTarget, ChkWhitelist };
         }
 
         /// <summary>诊断用：底栏（语言 / 版本与更新 / 恢复默认 / 完成）。</summary>
@@ -1676,7 +1676,7 @@ namespace PerfOverlay.Views
             var pb = PositionButtons();
             for (int i = 0; i < pb.Length; i++) add(posNames[i], pb[i]);
 
-            string[] behNames = { "ChkLock", "ChkThrough", "ChkStartup", "ChkTray", "ChkFollowTarget", "ChkWhitelist" };
+            string[] behNames = { "ChkStartup", "ChkTray", "ChkFollowTarget", "ChkWhitelist" };
             var bs = BehaviorSwitches();
             for (int i = 0; i < bs.Length; i++) add(behNames[i], bs[i]);
 
@@ -1871,8 +1871,6 @@ namespace PerfOverlay.Views
             _layoutColumn = _s.ColumnLayout;
 
 
-            ChkLock.IsChecked = _s.LockPosition;
-            ChkThrough.IsChecked = _s.ClickThrough;
             ChkTray.IsChecked = _s.ShowTrayIcon;
             ChkFollowTarget.IsChecked = _s.FollowTargetWindow;
             ChkWhitelist.IsChecked = _s.WhitelistEnabled;
@@ -2150,8 +2148,6 @@ namespace PerfOverlay.Views
 
             var picked = CheckedColor();
             if (picked != null) _s.TextColor = picked;
-            _s.LockPosition = ChkLock.IsChecked == true;
-            _s.ClickThrough = ChkThrough.IsChecked == true;
             _s.ShowTrayIcon = ChkTray.IsChecked == true;
             _s.FollowTargetWindow = ChkFollowTarget.IsChecked == true;
             _s.WhitelistEnabled = ChkWhitelist.IsChecked == true;

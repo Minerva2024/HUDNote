@@ -494,8 +494,8 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="TxtTitleBehavior" Text="{DynamicResource L.SecBehavior}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
 
-                        <!-- 两列模块化开关（v1.3 起五项：左/右、左/右、左单列）：括号里的限定说明移到 tooltip，
-                             正文只留动作名。竖排一行一项是这张卡偏高的唯一原因，压成两列后整张卡矮一截。 -->
+                        <!-- 两列模块化开关（v2.1 起四项：左/右、左/右，两列两行）：括号里的限定说明移到 tooltip，
+                             正文只留动作名。v2.1 移除「锁定位置」「鼠标穿透」——浮窗只做展示，恒为点击穿透。 -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -505,18 +505,9 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <CheckBox x:Name="ChkLock" Grid.Row="0" Grid.Column="0"
-                                      Style="{StaticResource Switch}" Content="{DynamicResource L.LockPos}"
-                                      ToolTip="{DynamicResource L.LockPosTip}"
-                                      Margin="0,0,0,10" Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
-                            <CheckBox x:Name="ChkThrough" Grid.Row="0" Grid.Column="2"
-                                      Style="{StaticResource Switch}" Content="{DynamicResource L.ClickThrough}"
-                                      ToolTip="{DynamicResource L.ClickThroughTip}"
-                                      Margin="0,0,0,10" Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
-                            <CheckBox x:Name="ChkStartup" Grid.Row="1" Grid.Column="0"
+                            <CheckBox x:Name="ChkStartup" Grid.Row="0" Grid.Column="0"
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.Startup}"
                                       ToolTip="{DynamicResource L.StartupTip}"
                                       Margin="0,0,0,10" Checked="OnStartupChanged" Unchecked="OnStartupChanged" />
@@ -524,20 +515,20 @@
                                  只给左边写，左边 CheckBox 的高度就比右边矮 10 DIP，
                                  开关在各自控件内垂直居中 → 两个轨道中心差半个 Margin（实测 4.8 DIP），
                                  看起来就是「左右两列开关一高一低」。 -->
-                            <CheckBox x:Name="ChkTray" Grid.Row="1" Grid.Column="2"
+                            <CheckBox x:Name="ChkTray" Grid.Row="0" Grid.Column="2"
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.TrayIcon}"
                                       ToolTip="{DynamicResource L.TrayIconTip}"
                                       Margin="0,0,0,10"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
                             <!-- v1.3：跟随采集目标窗口（默认开启）—— 浮窗贴在帧数采集目标窗口客户区内；
                                  目标被遮挡/最小化/过小/采集失效时隐藏，没有采集目标时回落屏幕定位。 -->
-                            <CheckBox x:Name="ChkFollowTarget" Grid.Row="2" Grid.Column="0"
+                            <CheckBox x:Name="ChkFollowTarget" Grid.Row="1" Grid.Column="0"
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.FollowTarget}"
                                       ToolTip="{DynamicResource L.FollowTargetTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
                             <!-- v1.3：进程白名单（默认开启）—— 只有名单内程序在前台时才采集帧数并显示浮窗；
                                  空白名单 = 不采集、不显示。 -->
-                            <CheckBox x:Name="ChkWhitelist" Grid.Row="2" Grid.Column="2"
+                            <CheckBox x:Name="ChkWhitelist" Grid.Row="1" Grid.Column="2"
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.WhitelistEnabled}"
                                       ToolTip="{DynamicResource L.WhitelistEnabledTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />

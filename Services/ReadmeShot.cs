@@ -235,8 +235,6 @@ namespace PerfOverlay.Services
                 ShowLabels = true,
                 ShowOutline = true,
                 Opacity = 1.0,
-                LockPosition = false,
-                ClickThrough = false,
                 ShowTrayIcon = true,
                 OverlayVisible = true,
                 // 主题分段按钮要跟实际配色一致：深色图里点亮「浅色」会自相矛盾

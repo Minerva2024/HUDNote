@@ -502,13 +502,13 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// v2.0.2 横向定位档位与中心锚点：
-        /// 字段隐藏/恢复导致宽度变化时，档位按锚点重新对齐、自定义位置保持窗口整体居中；
-        /// 老配置（无 HAlign 字段）默认零偏移 → 右上档，自定义偏移 → 自定义中心锚点（待换算）。
+        /// v2.1 固定三档位置与升级归档：
+        /// 浮窗只保留 0 左上 / 1 中上 / 2 右上三档固定位置（纵向贴顶），拖动与自定义位置取消；
+        /// 旧配置里的自定义位置保留待归档信息，首次定位时按最近档位归档（平手/默认右上）。
         /// </summary>
         private static void RunPositionAnchorChecks(Action<string> w)
         {
-            w("--- 定位与整体居中（v2.0.2：字段隐藏/恢复不改中心）---");
+            w("--- 固定位置三档与旧自定义位置归档（v2.1）---");
             int pass = 0, fail = 0;
             Action<string, bool, string> check = (name, ok, detail) =>
             {
@@ -533,16 +533,37 @@ namespace PerfOverlay.Services
             };
 
             var fresh = new AppSettings();
-            check("新配置默认右上档", fresh.HAlign == 2 && fresh.CenterOffsetX == 0, "HAlign=" + fresh.HAlign);
+            check("新配置默认右上档、无旧偏移",
+                fresh.HAlign == 2 && fresh.CenterOffsetX == 0 && fresh.SchemaVersion == 5,
+                "HAlign=" + fresh.HAlign + " SchemaVersion=" + fresh.SchemaVersion);
+            check("锁定位置 / 鼠标穿透字段已从配置移除",
+                typeof(AppSettings).GetField("LockPosition") == null
+                && typeof(AppSettings).GetField("ClickThrough") == null,
+                "反射检查字段存在性");
 
             var oldDefault = read("{\"ShowFps\":true}");
             check("老配置零偏移 → 右上档", oldDefault.HAlign == 2 && !oldDefault.CenterOffsetPending,
                 "HAlign=" + oldDefault.HAlign + " pending=" + oldDefault.CenterOffsetPending);
 
             var oldCustom = read("{\"ShowFps\":true,\"OffsetX\":-611,\"OffsetY\":0}");
-            check("老配置非零偏移 → 自定义中心锚点（待换算）",
+            check("旧配置非零偏移 → 待归档（带旧 OffsetX 换算标记）",
                 oldCustom.HAlign == -1 && oldCustom.CenterOffsetPending,
                 "HAlign=" + oldCustom.HAlign + " pending=" + oldCustom.CenterOffsetPending);
+
+            var v202 = read("{\"ShowFps\":true,\"SchemaVersion\":4,\"HAlign\":-1,\"CenterOffsetX\":-123.5}");
+            check("v2.0 自定义中心偏移读入保留待归档",
+                v202.HAlign == -1 && Math.Abs(v202.CenterOffsetX + 123.5) < 0.001,
+                "HAlign=" + v202.HAlign + " CX=" + v202.CenterOffsetX);
+
+            var migFixed = AppSettings.Migrate(read("{\"ShowFps\":true,\"SchemaVersion\":4,\"HAlign\":1,\"OffsetX\":-611,\"OffsetY\":20}"));
+            check("迁移：三档配置清偏移并升到 v5",
+                migFixed.SchemaVersion == 5 && migFixed.HAlign == 1 && migFixed.OffsetX == 0 && migFixed.OffsetY == 0,
+                "Schema=" + migFixed.SchemaVersion + " HAlign=" + migFixed.HAlign + " OX=" + migFixed.OffsetX);
+
+            var migCustom = AppSettings.Migrate(read("{\"ShowFps\":true,\"SchemaVersion\":4,\"HAlign\":-1,\"CenterOffsetX\":-123.5}"));
+            check("迁移：自定义位置保留待归档信息",
+                migCustom.SchemaVersion == 5 && migCustom.HAlign == -1 && Math.Abs(migCustom.CenterOffsetX + 123.5) < 0.001,
+                "Schema=" + migCustom.SchemaVersion + " HAlign=" + migCustom.HAlign + " CX=" + migCustom.CenterOffsetX);
 
             var c1 = read(write(new AppSettings { HAlign = 1 }));
             check("中上档写入读回保留", c1.HAlign == 1, "HAlign=" + c1.HAlign);
@@ -550,13 +571,34 @@ namespace PerfOverlay.Services
             var c0 = read(write(new AppSettings { HAlign = 0 }));
             check("左上档写入读回保留", c0.HAlign == 0, "HAlign=" + c0.HAlign);
 
-            var cc = new AppSettings { HAlign = -1, CenterOffsetX = -123.5 };
-            var ccBack = read(write(cc));
-            check("自定义中心偏移往返一致", ccBack.HAlign == -1 && Math.Abs(ccBack.CenterOffsetX + 123.5) < 0.001
-                && !ccBack.CenterOffsetPending,
-                "HAlign=" + ccBack.HAlign + " CX=" + ccBack.CenterOffsetX + " pending=" + ccBack.CenterOffsetPending);
+            var badAlign = read("{\"HAlign\":9}");
+            check("越界档位读入归为待归档", badAlign.HAlign == -1, "HAlign=" + badAlign.HAlign);
 
-            w(string.Format("  定位与整体居中：通过 {0} 项，失败 {1} 项", pass, fail));
+            // 归档算法真值表：锚点 0..1920 DIP、浮窗宽 400、边距 8
+            // 三档中心偏移：左上 -752 / 中上 0 / 右上 +752
+            check("固定档左边界（左上/中上/右上）",
+                Math.Abs(PositionPolicy.LeftFor(0, 0, 1920, 400, 8) - 8) < 0.001
+                && Math.Abs(PositionPolicy.LeftFor(1, 0, 1920, 400, 8) - 760) < 0.001
+                && Math.Abs(PositionPolicy.LeftFor(2, 0, 1920, 400, 8) - 1512) < 0.001,
+                "8 / 760 / 1512");
+            check("旧位置靠左(-700) → 左上档", PositionPolicy.NearestFixedAlign(-700, 0, 1920, 400, 8) == 0, "");
+            check("旧位置居中(-120) → 中上档", PositionPolicy.NearestFixedAlign(-120, 0, 1920, 400, 8) == 1, "");
+            check("旧位置靠右(700) → 右上档", PositionPolicy.NearestFixedAlign(700, 0, 1920, 400, 8) == 2, "");
+            check("旧位置超出右缘 → 右上档（默认）", PositionPolicy.NearestFixedAlign(9999, 0, 1920, 400, 8) == 2, "");
+            check("旧位置超出左缘 → 左上档", PositionPolicy.NearestFixedAlign(-9999, 0, 1920, 400, 8) == 0, "");
+
+            double legacy = PositionPolicy.LegacyCenterOffset(0, true, 0, 1000, 400, 0, 1920, 8);
+            check("旧 OffsetX 换算中心偏移（1000 全宽 / 偏移 0）",
+                Math.Abs(legacy - 452) < 0.01, legacy.ToString("0.0"));
+            check("换算结果归档到右上档", PositionPolicy.NearestFixedAlign(legacy, 0, 1920, 400, 8) == 2, "");
+
+            check("非法档位夹紧为默认右上档",
+                PositionPolicy.ClampAlign(-1) == 2 && PositionPolicy.ClampAlign(9) == 2 && PositionPolicy.ClampAlign(1) == 1,
+                "-1→2 / 9→2 / 1→1");
+            int narrow = PositionPolicy.NearestFixedAlign(0, 0, 300, 400, 8);
+            check("浮窗宽于锚点时仍返回合法档位", narrow >= 0 && narrow <= 2, narrow.ToString());
+
+            w(string.Format("  固定位置三档与归档：通过 {0} 项，失败 {1} 项", pass, fail));
             w("");
         }
 

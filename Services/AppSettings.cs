@@ -74,17 +74,18 @@ namespace PerfOverlay.Services
         [DataMember(Order = 55)] public string WhitelistProcesses = "";
 
         /// <summary>
-        /// 横向定位档位（v2.0.2）：0 左上 / 1 中上 / 2 右上 / -1 自定义（保持窗口水平中心不变）。
-        /// 字段隐藏/恢复会让浮窗宽度变化：档位定位始终按锚点（屏幕工作区或目标窗口客户区）重新算，
-        /// 自定义位置按保存的中心偏移保持整体居中，不再因为宽度变化而左右漂移。
+        /// 浮窗横向固定档位（v2.1 收起为三档）：0 左上 / 1 中上 / 2 右上，纵向统一贴锚点顶部。
+        /// 浮窗不再支持拖动、锁定位置与鼠标穿透开关，位置只由这三档决定；
+        /// 字段隐藏/恢复导致宽度变化时，每次都按锚点（屏幕工作区或目标窗口客户区）重新对齐。
+        /// -1 仅作为读入旧配置后的「待按最近档归档」标记，运行期由 OverlayWindow 归一并落盘。
         /// 老配置没有这个字段，反序列化收尾时按 OffsetX/OffsetY 推断。
         /// </summary>
         [DataMember(Order = 60)] public int HAlign = 2;
 
-        /// <summary>HAlign == -1 时有效：窗口水平中心相对锚点中心的偏移（DIP，向右为正）。</summary>
+        /// <summary>旧版自定义位置的中心偏移（DIP）；只用于升级时按最近档位归档，归档后清零。</summary>
         [DataMember(Order = 61)] public double CenterOffsetX = 0;
 
-        /// <summary>老配置从 OffsetX 换算中心锚点的过渡标记；不序列化。</summary>
+        /// <summary>老配置从 OffsetX 换算中心锚点的过渡标记；只用于升级归档，不序列化。</summary>
         [System.Runtime.Serialization.IgnoreDataMember]
         internal bool CenterOffsetPending;
 
@@ -106,8 +107,12 @@ namespace PerfOverlay.Services
             else if (HAlign < -1 || HAlign > 2) HAlign = -1;
         }
 
-        /// <summary>配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（默认开启）；3 = 新增跟随采集目标窗口（默认开启）；4 = 新增进程白名单（默认开启）。新对象直接是 4，旧文件读出来是 0~3。</summary>
-        [DataMember(Order = 27)] public int SchemaVersion = 4;
+        /// <summary>
+        /// 配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（默认开启）；3 = 新增跟随采集目标窗口（默认开启）；
+        /// 4 = 新增进程白名单（默认开启）；5 = 取消浮窗拖动/锁定/穿透，位置收敛为三档固定档位（旧自定义位置待归档）。
+        /// 新对象直接是 5，旧文件读出来是 0~4。
+        /// </summary>
+        [DataMember(Order = 27)] public int SchemaVersion = 5;
 
         // ---- 外观 ----
         /// <summary>
@@ -131,14 +136,16 @@ namespace PerfOverlay.Services
         [DataMember(Order = 10)] public bool ShowLabels = true;   // 是否显示 FPS/CPU 等前缀
 
         // ---- 行为 ----
-        [DataMember(Order = 11)] public bool LockPosition = false;
-        [DataMember(Order = 12)] public bool ClickThrough = false;
+        // v2.1 起移除 LockPosition（锁定位置）与 ClickThrough（鼠标穿透）：
+        // 浮窗只做展示、恒为鼠标穿透，旧配置里的这两个键反序列化时被忽略。
         [DataMember(Order = 13)] public bool StartWithWindows = false;
         [DataMember(Order = 14)] public bool ShowTrayIcon = true;
         [DataMember(Order = 15)] public bool OverlayVisible = true;
 
-        // ---- 位置（相对「当前所在显示器」工作区右上角的偏移，DIP）----
-        [DataMember(Order = 16)] public double OffsetX = 0;   // >0 表示距右边距
+        // ---- 位置（旧版兼容字段，不再参与定位）----
+        // 旧的拖动/贴角偏移：仅用于读入老配置并在升级时把旧自定义位置归档到最近固定档；
+        // 归位后一律清零，新配置不再写入非零值。
+        [DataMember(Order = 16)] public double OffsetX = 0;
         [DataMember(Order = 17)] public double OffsetY = 0;
 
         /// <summary>
@@ -420,6 +427,22 @@ namespace PerfOverlay.Services
                 s.SchemaVersion = 4;
             }
             if (s.WhitelistProcesses == null) s.WhitelistProcesses = "";
+
+            // 2.1 起取消浮窗拖动与自定义位置，只保留左上/中上/右上三档固定位置。
+            // 旧自定义位置无法只凭配置猜档位（需要锚点与窗口宽度），这里保留 -1 与旧偏移，
+            // 由浮窗首次定位时按「最近档位」归档（默认右上）并落盘；三档配置的旧偏移直接清零。
+            if (s.SchemaVersion < 5)
+            {
+                if (s.HAlign < 0 || s.HAlign > 2) s.HAlign = -1;
+                if (s.HAlign >= 0 && s.HAlign <= 2)
+                {
+                    s.CenterOffsetX = 0;
+                    s.CenterOffsetPending = false;
+                    s.OffsetX = 0;
+                    s.OffsetY = 0;
+                }
+                s.SchemaVersion = 5;
+            }
 
             // 0.9.6 起有主题了。老配置里没有这个字段，反序列化得到 null，
             // 这里补成 light 并落盘，避免「null / "light"」两种写法在不同地方各自判空。

@@ -19,14 +19,8 @@ namespace PerfOverlay.Views
     {
         private AppSettings _settings = new AppSettings();
         private readonly Dictionary<string, GroupUi> _groups = new Dictionary<string, GroupUi>();
-        /// <summary>所有启用字段都可见时的完整内容宽度（DIP）；用于旧配置自定义位置换算中心锚点。</summary>
+        /// <summary>所有启用字段都可见时的完整内容宽度（DIP）；只用于带旧 OffsetX 的配置换算中心偏移以归档到固定档位。</summary>
         private double _fullContentWidth;
-
-        private bool _dragging;
-        /// <summary>拖动起点：光标物理坐标（抓的是 GetCursorPos，不是 WPF 的 DIP 点）。</summary>
-        private NativeMethods.POINT _dragCursor;
-        /// <summary>拖动起点：窗口物理矩形。</summary>
-        private System.Drawing.Rectangle _dragRect;
 
         /// <summary>主屏缩放比。浮窗的**物理**尺寸以它为基准（见 SizeRatio）。</summary>
         private double _refScale;
@@ -82,19 +76,6 @@ namespace PerfOverlay.Views
         // 2 DIP 在物理屏上只有 2~3 像素，等于贴边但仍留出描边不被屏幕边缘压住的余地。
         public const double EdgeRight = 8;
         public const double EdgeTop = 2;
-
-        /// <summary>
-        /// 诊断用：把右键菜单在指定屏幕坐标展开，用于核对菜单皮肤的真实渲染。
-        /// 正常运行时不会调用。
-        /// </summary>
-        public void OpenMenuAt(double x, double y)
-        {
-            CtxMenu.PlacementTarget = this;
-            CtxMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Absolute;
-            CtxMenu.HorizontalOffset = x;
-            CtxMenu.VerticalOffset = y;
-            CtxMenu.IsOpen = true;
-        }
 
         /// <summary>
         /// 诊断用：竖排形态下「标签左缘」与「数值左缘」各自的极值。
@@ -266,54 +247,12 @@ namespace PerfOverlay.Views
             return b == null ? "" : b.Color.ToString();
         }
 
-        /// <summary>
-        /// 诊断用：右键菜单三项的文案。
-        /// ContextMenu 是**独立弹出层**，资源查找链和主窗口不一样 ——
-        /// 主面板的文案全对，不代表它也能解析到语言字典，必须单独量。
-        /// </summary>
-        public string[] MenuTexts()
-        {
-            var list = new System.Collections.Generic.List<string>();
-            foreach (object it in CtxMenu.Items)
-            {
-                var mi = it as System.Windows.Controls.MenuItem;
-                if (mi != null) list.Add(mi.Header as string ?? "(非字符串)");
-            }
-            return list.ToArray();
-        }
-
-        /// <summary>
-        /// 诊断用：右键菜单本体（主题体检要遍历它的文字颜色与底色）。
-        /// 正常运行时不会碰。
-        /// </summary>
-        internal System.Windows.Controls.ContextMenu CtxMenuForProbe { get { return CtxMenu; } }
-
-        public event EventHandler SettingsRequested;
-        public event EventHandler HideRequested;
-        public event EventHandler ExitRequested;
-        public event EventHandler<AppSettings> PositionChanged;
-
         public OverlayWindow()
         {
             InitializeComponent();
 
-            // 玻璃试验版：只给右键菜单换玻璃皮肤。浮窗本身永远是裸描边字，
-            // 这里不碰 RowsHost / OutlineText，几何与探针零回归。
-            if (GlassUi.Enabled)
-            {
-                var glassMenu = TryFindResource("FloatingMenuGlass") as Style;
-                if (glassMenu != null) CtxMenu.Style = glassMenu;
-            }
-
-            MouseLeftButtonDown += OnCardMouseDown;
-            MouseMove += OnCardMouseMove;
-            MouseLeftButtonUp += OnCardMouseUp;
-            MouseRightButtonUp += OnCardRightClick;
-
-            // 鼠标捕获被系统抢走（弹窗、UAC、切换窗口）时不会再收到 MouseUp，
-            // 不把 _dragging 复位就变成「窗口黏在光标上」，只能重启程序。
-            LostMouseCapture += OnCardLostCapture;
-
+            // v2.1：浮窗只做展示 —— 不注册任何鼠标事件（无拖动、无双击、无右键菜单），
+            // 窗口扩展样式固定带 WS_EX_TRANSPARENT，点击直接穿透到下层窗口。
             _followTimer = new System.Windows.Threading.DispatcherTimer();
             _followTimer.Interval = TimeSpan.FromMilliseconds(200);
             _followTimer.Tick += (s, e) => FollowTick();
@@ -323,7 +262,7 @@ namespace PerfOverlay.Views
             SizeChanged += (s, e) => Reposition();
 
             // 跨到 DPI 不同的屏时 WPF 会按新缩放比重排内容。定位本身走物理坐标，
-            // 这里只需要在布局完成后把位置再钉一次（拖动中会被 Reposition 自己挡掉）。
+            // 这里只需要在布局完成后把位置再钉一次。
             DpiChanged += (s, e) => RefreshForScreen();
 
             // 窗口关掉就停掉层级守护与跟随轮询：定时器跨窗口存活，句柄失效后再
@@ -347,7 +286,7 @@ namespace PerfOverlay.Views
         /// 1.0.1 我误以为「无法显示在任务栏」是指任务栏里缺按钮，于是把这个样式去掉了 ——
         /// 结果任务栏凭空多出一个 PerfOverlay 图标，点它还会把浮窗拉出来，纯属噪音。
         /// 用户要的是「浮窗能拖到任务栏那块区域上面」，不是「浮窗变成任务栏里的一个程序」。
-        /// 这里改回工具窗口，位置问题由 ClampToScreen 单独负责，两者互不相干。
+        /// 这里改回工具窗口，位置由三档固定定位单独负责，两者互不相干。
         /// </summary>
         private void ApplyWindowStyle()
         {
@@ -358,10 +297,10 @@ namespace PerfOverlay.Views
             ex |= WS_EX_TOOLWINDOW;
             ex &= ~WS_EX_NOACTIVATE;
 
-            // 点击穿透只加 WS_EX_TRANSPARENT：TRANSPARENT 本身已经保证鼠标点不到浮窗，
-            // NOACTIVATE 是多余的，而它会让窗口彻底不可激活（连带工具窗口语义更死）。
-            if (_settings.ClickThrough) ex |= WS_EX_TRANSPARENT;
-            else ex &= ~WS_EX_TRANSPARENT;
+            // v2.1：浮窗只做展示 —— 恒定加 WS_EX_TRANSPARENT，鼠标点击直接落到下面的窗口；
+            // 不接收点击 / 拖动 / 双击 / 右键，也不再提供「鼠标穿透」开关。
+            // NOACTIVATE 是多余的，而且会让窗口彻底不可激活（工具窗口语义更死）。
+            ex |= WS_EX_TRANSPARENT;
             NativeMethods.SetWindowLong(hwnd, GWL_EXSTYLE, ex);
 
             // 改扩展样式后要让 shell 重新读一遍窗口属性，否则任务栏按钮可能残留不消失
@@ -381,13 +320,7 @@ namespace PerfOverlay.Views
 
         public void ApplySettings(AppSettings s, bool rebuildRows)
         {
-            // 档位必须在换配置之前读：OffsetX 按「当前宽度 + 当前偏移」编码，
-            // 读的是浮窗此刻的真实位置。放在 _settings = s 之后读，
-            // 一旦 s 里的偏移是旧值（面板克隆滞后），档位就会判错。
-            // -2 = 启动首次应用（窗口还没加载），不做复位，照常还原保存的位置。
-            int mode = -2;
-            if (rebuildRows && IsLoaded) mode = CurrentAlignMode();
-
+            if (s == null) return;
             _settings = s;
             Opacity = Math.Max(0.3, Math.Min(1.0, s.Opacity));
 
@@ -395,92 +328,10 @@ namespace PerfOverlay.Views
             {
                 BuildGroups();
                 UpdateLayout();
-
-                // 落在左上/中上/右上三档之一：重建后按新宽度重新贴一次该档。
-                // 自定义位置（拖过的）不用动：OffsetX 是「相对右边缘的偏移」，
-                // 宽度变了右边缘照样钉在原地，等于「点一下显示项开关就把位置弄丢」那套已经不存在了。
-                if (mode >= 0) AlignHorizontal(mode);
             }
 
             ApplyWindowStyle();
             Reposition();
-
-            // 夹紧后的真实位置要写回偏移，否则旧的越界坐标会一直留在 settings.json 里，
-            // 每次启动都得再夹一次。只在窗口已加载时同步：构造期 Left/Top 还是 NaN；
-            // 跟随隐藏时窗口停在屏幕外，绝不能拿那个坐标去反算偏移。
-            if (IsLoaded && _followMode != FollowMode.Hidden) SyncOffsetFromPosition();
-        }
-
-        /// <summary>把窗口此刻的真实位置反算成 OffsetX/OffsetY。不对外通知（避免递归）。</summary>
-        private void SyncOffsetFromPosition()
-        {
-            EncodePositionFromWindow(false);
-        }
-
-        /// <summary>拖动结束后把窗口的真实位置记进配置（物理 → 目标屏 DIP 偏移）。</summary>
-        private void CommitPositionFromWindow()
-        {
-            EncodePositionFromWindow(true);
-        }
-
-        private void EncodePositionFromWindow(bool notify)
-        {
-            var r = PhysicalRect();
-
-            // 跟随模式：偏移改为相对目标窗口客户区右上角；跟随隐藏（屏幕外）不写偏移 ——
-            // 否则会把屏幕外坐标当成偏移落盘，下次启动浮窗直接飞到天边。
-            System.Drawing.Rectangle anchor;
-            FollowMode fm = EvaluateAnchor(out anchor);
-            if (fm == FollowMode.Hidden) return;
-            if (fm == FollowMode.Target)
-            {
-                double st = WindowScale();
-                _settings.OffsetX = (r.Left - (anchor.Right - r.Width)) / st + EdgeRight;
-                _settings.OffsetY = (r.Top - anchor.Top) / st - EdgeTop;
-                if (_settings.HAlign == -1)
-                {
-                    double aCenter = (anchor.Left + (double)anchor.Right) / 2.0 / st;
-                    double wCenter = (r.Left + r.Width / 2.0) / st;
-                    _settings.CenterOffsetX = wCenter - aCenter;
-                    _settings.CenterOffsetPending = false;
-                }
-                if (!notify) return;
-                var ht = PositionChanged;
-                if (ht != null) ht(this, _settings);
-                return;
-            }
-
-            var sc = ScreenOfRect(r) ?? ResolveScreen();
-            if (sc == null) return;
-
-            // 先记屏幕、再用**这块屏**的缩放比反算偏移 ——
-            // 顺序反了就拿旧屏的坐标编码新屏的位置，下次启动直接跳到别处。
-            _settings.MonitorId = sc.DeviceName;
-
-            // 一律用**窗口自己的**缩放比做 DIP ↔ 物理换算，不用目标屏的缩放。
-            // 浮窗是分层窗口（AllowsTransparency=True），WPF 不会跟随跨屏 DPI：
-            // 实测窗口句柄 DPI 已到 192，WPF 仍停在 125% —— 此时 Left/Top/ActualWidth
-            // 全部活在 125% 的坐标系里，拿 200% 去除就会把落点算到屏幕外（右边距 119 DIP）。
-            // 用 WindowScale() 的好处是不写死：将来换成非分层窗口，它会自己变成屏的缩放。
-            double s = WindowScale();
-            // 公式里那个 +EdgeRight 不是笔误，是 1.1.0 一直在用的 -EdgeRight 把边距减了两遍：
-            // (r.Left - (workRight - w)) / s 得到的是「窗口左边缘离贴右基准的 DIP 距离」，
-            // 这个距离本身就等于 OffsetX - EdgeRight，所以回算要 +EdgeRight。
-            // 用 -EdgeRight 时每次松手/换屏都会额外左移 2×8 = 16 DIP，表现是「拖完自己跳一下」
-            // 且档位从「右上(2)」掉到「自定义(-1)」，下次启动还沿用这个偏移继续往左漂。
-            _settings.OffsetX = (r.Left - (sc.WorkingArea.Right - r.Width)) / s + EdgeRight;
-            _settings.OffsetY = (r.Top - sc.WorkingArea.Top) / s - EdgeTop;
-            if (_settings.HAlign == -1)
-            {
-                double aCenter = (anchor.Left + (double)anchor.Right) / 2.0 / s;
-                double wCenter = (r.Left + r.Width / 2.0) / s;
-                _settings.CenterOffsetX = wCenter - aCenter;
-                _settings.CenterOffsetPending = false;
-            }
-
-            if (!notify) return;
-            var h = PositionChanged;
-            if (h != null) h(this, _settings);
         }
 
         private void BuildGroups()
@@ -919,11 +770,6 @@ namespace PerfOverlay.Views
 
         public void Reposition()
         {
-            // 拖动中一律不动：那段时间窗口位置由「光标物理坐标」驱动，
-            // 任何一次重排（跨屏换 DPI 会触发 SizeChanged）都会拿还没更新的
-            // OffsetX 把它弹回旧位置 —— 这正是「拖到第二块屏会抖/会失败」的根因。
-            if (_dragging) return;
-
             // 先判定定位模式：Target=目标窗口客户区，Screen=屏幕工作区，Hidden=移到屏幕外。
             System.Drawing.Rectangle anchor;
             FollowMode mode = EvaluateAnchor(out anchor);
@@ -944,17 +790,20 @@ namespace PerfOverlay.Views
             double s = WindowScale();
             double w = CurrentWidth();
             double h = WindowHeight();
-            int halign = _settings.HAlign;
+
+            // v2.1：旧版拖出来的自定义位置在首次可定位时按「最近固定档」归档（默认右上）并落盘。
+            NormalizeLegacyPosition(mode, anchor, s, w);
+            int halign = PositionPolicy.ClampAlign(_settings.HAlign);
 
             if (mode == FollowMode.Target)
             {
-                // 目标窗口客户区：位置三档 / 自定义中心都相对客户区计算，并夹紧在客户区内
+                // 目标窗口客户区：三档固定位置相对客户区计算，纵向统一贴顶，并夹紧在客户区内
                 double aLeft = anchor.Left / s;
                 double aTop = anchor.Top / s;
                 double aRight = anchor.Right / s;
                 double aBottom = anchor.Bottom / s;
-                double left = HorizontalLeftFor(halign, aLeft, aRight, w, anchor, s);
-                double top = aTop + EdgeTop + _settings.OffsetY;
+                double left = PositionPolicy.LeftFor(halign, aLeft, aRight, w, EdgeRight);
+                double top = aTop + EdgeTop;
                 if (left < aLeft) left = aLeft;
                 if (left > aRight - w) left = aRight - w;
                 if (top < aTop) top = aTop;
@@ -963,7 +812,7 @@ namespace PerfOverlay.Views
                 return;
             }
 
-            // Screen：原有逻辑（选定屏幕的工作区，夹紧按整块屏）
+            // Screen：选定屏幕的工作区 + 三档固定位置
             var sc = ResolveScreen();
             if (sc == null) return;
 
@@ -973,41 +822,45 @@ namespace PerfOverlay.Views
             double workLeft = sc.WorkingArea.Left / s;
             double workRight = sc.WorkingArea.Right / s;
 
-            // 边界夹紧按整块屏幕算 —— 用户往上拖到任务栏/屏幕底是合法操作。
-            double left2 = HorizontalLeftFor(halign, workLeft, workRight, w, anchor, s);
-            double top2 = workTop + EdgeTop + _settings.OffsetY;
+            double left2 = PositionPolicy.LeftFor(halign, workLeft, workRight, w, EdgeRight);
+            double top2 = workTop + EdgeTop;
 
-            ClampToScreen(ref left2, ref top2, w, h,
-                sc.Bounds.Left / s, sc.Bounds.Top / s, sc.Bounds.Right / s, sc.Bounds.Bottom / s);
+            // 三档固定位置本身落在工作区内；只有浮窗比屏幕还宽时才把左边界收进工作区
+            // （不再用「保留 40 DIP 在屏内」的拖动夹紧：宽度很窄时它会盖掉贴边/居中的正确落点）。
+            if (left2 < workLeft) left2 = workLeft;
+            if (left2 + w > workRight) left2 = Math.Max(workLeft, workRight - w);
 
             SetPositionPhysical(left2 * s, top2 * s);
         }
 
         /// <summary>
-        /// 按横向定位档位算左边界（DIP）：
-        ///   0 左上贴左 / 1 中上始终居中 / 2 右上贴右 —— 每次按锚点当前宽度重算，
-        ///   所以字段隐藏导致宽度变化时中心档仍居中、左右档仍贴边；
-        ///   -1 自定义：按保存的中心偏移保持窗口整体水平中心不动（宽度增减左右对称）。
+        /// 升级归档（v2.1）：旧配置里的自定义位置（HAlign = -1、或带旧 OffsetX 的待换算标记）
+        /// 在可定位时按三档固定位置中「离旧中心最近」的一档归档（平手默认右上），
+        /// 并清掉旧偏移、立即落盘；之后不再有自定义位置路径。
         /// </summary>
-        private double HorizontalLeftFor(int halign, double anchorLeft, double anchorRight, double w,
-                                         System.Drawing.Rectangle anchorPhysical, double s)
+        private void NormalizeLegacyPosition(FollowMode mode, System.Drawing.Rectangle anchor, double s, double w)
         {
-            if (halign == 0) return anchorLeft + EdgeRight;
-            if (halign == 1) return anchorLeft + ((anchorRight - anchorLeft) - w) / 2.0;
-            if (halign == 2) return anchorRight - w - EdgeRight;
+            if (_settings == null) return;
+            bool legacy = _settings.HAlign < 0 || _settings.HAlign > 2 || _settings.CenterOffsetPending;
+            if (!legacy) return;
+            // 必须等窗口加载出真实宽度后再归档：构造期 UpdateLayout 前的宽度不可靠，会把旧位置算错档。
+            if (!IsLoaded || mode == FollowMode.Hidden || anchor.Width <= 0 || anchor.Height <= 0 || w <= 0) return;
 
-            // -1 自定义：先把旧配置的 OffsetX 换算成中心锚点（只做一次）
-            if (_settings.CenterOffsetPending)
-            {
-                double fullW = _fullContentWidth > 0 ? _fullContentWidth : w;
-                double anchorCenterOld = anchorRight;
-                double fullLeft = anchorCenterOld - fullW - EdgeRight + _settings.OffsetX;
-                double anchorCenter = (anchorLeft + anchorRight) / 2.0;
-                _settings.CenterOffsetX = (fullLeft + fullW / 2.0) - anchorCenter;
-                _settings.CenterOffsetPending = false;
-            }
-            double center = (anchorLeft + anchorRight) / 2.0 + _settings.CenterOffsetX;
-            return center - w / 2.0;
+            double aLeft = anchor.Left / s;
+            double aRight = anchor.Right / s;
+
+            // 先换算旧版的「窗口中心相对锚点中心」偏移，再选最近固定档。
+            double oldCenter = PositionPolicy.LegacyCenterOffset(
+                _settings.CenterOffsetX, _settings.CenterOffsetPending, _settings.OffsetX,
+                _fullContentWidth, w, aLeft, aRight, EdgeRight);
+            int chosen = PositionPolicy.NearestFixedAlign(oldCenter, aLeft, aRight, w, EdgeRight);
+
+            _settings.HAlign = chosen;
+            _settings.CenterOffsetX = 0;
+            _settings.CenterOffsetPending = false;
+            _settings.OffsetX = 0;
+            _settings.OffsetY = 0;
+            SettingsStore.Save(_settings);
         }
 
         /// <summary>
@@ -1079,21 +932,13 @@ namespace PerfOverlay.Views
             return FollowMode.Screen;
         }
 
-        /// <summary>立即按当前状态刷新跟随模式与锚点（拖动开始时用它把基准钉在当前目标上）。</summary>
-        private void RefreshFollowState()
-        {
-            System.Drawing.Rectangle a;
-            _followMode = EvaluateAnchor(out a);
-            _followAnchor = a;
-        }
-
         /// <summary>
         /// 跟随轮询：前台切换、目标窗口移动/缩放、最小化都靠它跟上（200ms）。
         /// 只有「模式 / 锚点」真的变了才重定位，窗口静止时不碰 SetWindowPos。
         /// </summary>
         private void FollowTick()
         {
-            if (!IsLoaded || _dragging || !IsVisible) return;
+            if (!IsLoaded || !IsVisible) return;
 
             MetricsSnapshot snap = _lastSnap;
 
@@ -1334,83 +1179,25 @@ namespace PerfOverlay.Views
         }
 
         /// <summary>
-        /// 把窗口矩形夹进**整块屏幕**（不是工作区）。
-        ///
-        /// 1.0.1 在这里犯了个方向性错误：把纵向夹到 <c>workBottom - h</c>，也就是工作区底边
-        /// 往上收一整个窗口高度。而工作区底边 = 任务栏顶边，所以浮窗永远进不了任务栏那一块，
-        /// 表现就是「拖到任务栏就停住 / 拖不上去」。这是把用户的诉求做反了 ——
-        /// 用户要的恰恰是能贴到屏幕最底部、压在任务栏上（右下角那块常年空着，最适合放浮窗）。
-        ///
-        /// 现在基线换成 <c>Screen.Bounds</c>（含任务栏），只保证**至少留 VisibleGrip 能抓住**：
-        /// - 纵向：可以一路拖到屏幕底，最多让窗口底部超出屏幕，但顶部必须留 24 DIP 在屏内；
-        /// - 横向：留 40 DIP 在屏内，避免拖出屏幕后彻底找不回来。
-        ///
-        /// 压在任务栏之上这件事不归几何管 —— 那是 Z 序问题，由 TopmostGuard 负责。
-        /// 位置放开但层级压不上去，视觉上仍然是"被任务栏盖住"，两件事必须一起修。
-        /// </summary>
-        private const double VisibleGrip = 24;
-
-        /// <summary>拖动夹紧留给屏幕内的最小可见量（物理像素）。</summary>
-        private const int KeepVisiblePx = 40;
-
-        private static void ClampToScreen(ref double left, ref double top,
-            double w, double h, double screenLeft, double screenTop, double screenRight, double screenBottom)
-        {
-            if (left < screenLeft - (w - 40)) left = screenLeft - (w - 40);
-            if (left > screenRight - 40) left = screenRight - 40;
-
-            if (top < screenTop) top = screenTop;
-
-            // 允许底部越出屏幕（贴着屏幕最底时必然发生），但顶部别走丢
-            double maxTop = screenBottom - VisibleGrip;
-            if (maxTop < screenTop) maxTop = screenTop;
-            if (top > maxTop) top = maxTop;
-        }
-
-        /// <summary>
-        /// 把浮窗横向贴到 0=左上 / 1=中上 / 2=右上。纵向一律回到顶部。
-        /// 位置仍以 OffsetX 表达，「拖动」那条路径不用改。
-        /// 宽度取**物理矩形**反算：跨屏换缩放比后 ActualWidth 与真实像素宽可能差一帧，
-        /// 用错了这一档就会偏出几像素。
+        /// 把浮窗贴到 0=左上 / 1=中上 / 2=右上固定档位（纵向统一回到顶部）。
+        /// v2.1 起只保留三档：不再接受自定义档位，旧偏移一并清零。
         /// </summary>
         public void AlignHorizontal(int mode)
         {
-            // 基准随跟随模式走：Target = 目标窗口客户区，Screen = 选定屏工作区。
-            System.Drawing.Rectangle anchor;
-            FollowMode fm = EvaluateAnchor(out anchor);
-            if (fm == FollowMode.Hidden || anchor.Width <= 0 || anchor.Height <= 0) return;
-
-            // 一律用**窗口自己的**缩放比做 DIP ↔ 物理换算，不用目标屏的缩放。
-            // 浮窗是分层窗口（AllowsTransparency=True），WPF 不会跟随跨屏 DPI：
-            // 实测窗口句柄 DPI 已到 192，WPF 仍停在 125% —— 此时 Left/Top/ActualWidth
-            // 全部活在 125% 的坐标系里，拿 200% 去除就会把落点算到屏幕外（右边距 119 DIP）。
-            // 用 WindowScale() 的好处是不写死：将来换成非分层窗口，它会自己变成屏的缩放。
-            double s = WindowScale();
-            var r = PhysicalRect();
-            double w = r.Width / s;
-
-            double workLeft = anchor.Left / s;
-            double workRight = anchor.Right / s;
-
-            double baseLeft = workRight - w - EdgeRight;
-            double target;
-            if (mode == 0) target = workLeft + EdgeRight;
-            else if (mode == 1) target = workLeft + (workRight - workLeft - w) / 2.0;
-            else target = baseLeft;
-
-            _settings.OffsetX = target - baseLeft;
-            _settings.OffsetY = 0;
-            _settings.HAlign = mode < 0 || mode > 2 ? -1 : mode;
+            if (_settings == null) return;
+            _settings.HAlign = PositionPolicy.ClampAlign(mode);
+            _settings.CenterOffsetX = 0;
             _settings.CenterOffsetPending = false;
+            _settings.OffsetX = 0;
+            _settings.OffsetY = 0;
             Reposition();
         }
 
-        /// <summary>当前落在哪一档（0/1/2）；拖到别处就是 -1。容差 3 DIP。</summary>
+        /// <summary>当前固定档位（0/1/2）；非法值按默认右上档处理。</summary>
         public int CurrentAlignMode()
         {
-            if (_settings == null) return -1;
-            int h = _settings.HAlign;
-            return (h >= 0 && h <= 2) ? h : -1;
+            if (_settings == null) return PositionPolicy.DefaultAlign;
+            return PositionPolicy.ClampAlign(_settings.HAlign);
         }
 
         /// <summary>诊断用：当前 DPI 缩放（窗口所在屏）。</summary>
@@ -1529,10 +1316,8 @@ namespace PerfOverlay.Views
         }
 
         /// <summary>
-        /// 把浮窗搬到第 N 块屏（0 基）。位置策略：
-        /// - 当前落在左上/中上/右上某一档 → 在新屏上还是那一档（用户选的是「档位」，不是坐标）；
-        /// - 当前是拖出来的自定义位置 → 原样带过去，越界时由 Reposition 夹紧。
-        /// 采集目标不受影响：日志仍然盯前台应用，换屏只挪窗口。
+        /// 把浮窗搬到第 N 块屏（0 基）。位置策略：新屏上沿用当前的左上/中上/右上固定档位
+        /// （v2.1 起没有自定义位置）。采集目标不受影响：日志仍然盯前台应用，换屏只挪窗口。
         /// </summary>
         public void MoveToScreen(int index)
         {
@@ -1548,7 +1333,6 @@ namespace PerfOverlay.Views
             catch (Exception) { return; }
             if (target == null) return;
 
-            int mode = CurrentAlignMode();          // 先量档位，再换 MonitorId
             _settings.MonitorId = target.DeviceName;
 
             // 顺序是这里最容易错的地方：
@@ -1562,15 +1346,10 @@ namespace PerfOverlay.Views
             RefreshForScreen();
             DrainDispatcher(2);
 
-            if (mode >= 0) AlignHorizontal(mode);
-            else
-            {
-                // 自定义位置：把「离右边缘多少」原样搬过去，纵向归零（新屏顶边对不齐旧屏时更安全）
-                _settings.OffsetY = 0;
-                Reposition();
-            }
+            _settings.OffsetX = 0;
+            _settings.OffsetY = 0;
+            Reposition();
             DrainDispatcher(2);
-            CommitPositionFromWindow();
         }
 
         /// <summary>面板上那排「1|2|3」用的屏幕清单（设备名，顺序与 AllScreens 一致）。</summary>
@@ -1584,19 +1363,6 @@ namespace PerfOverlay.Views
             }
             catch (Exception) { }
             return list.ToArray();
-        }
-
-        /// <summary>
-        /// 诊断用：按物理像素平移窗口，并走完「松手」时的记账流程 —— 等价于拖了一次。
-        /// 拖拽本身要真鼠标，探针没法抓；但「跨屏之后位置记对没记对」可以这样验。
-        /// </summary>
-        public void DebugDragBy(int dx, int dy)
-        {
-            var r = PhysicalRect();
-            int x = r.Left + dx, y = r.Top + dy;
-            ClampPhysical(ref x, ref y, r.Width, r.Height);
-            SetPositionPhysical(x, y);
-            CommitPositionFromWindow();
         }
 
         /// <summary>诊断用：窗口的物理矩形（left,top,w,h）。</summary>
@@ -1621,158 +1387,6 @@ namespace PerfOverlay.Views
             }
             catch (Exception) { }
             return list.ToArray();
-        }
-
-        /// <summary>
-        /// 全部显示器拼成的虚拟桌面（**物理像素**，含任务栏）。拖动时用它当边界：
-        /// 单块屏当边界会让窗口在跨屏那一刻「跳」一下。
-        /// 这里不做 DIP 换算 —— 混合 DPI 下虚拟桌面根本没有统一的 DIP 尺寸。
-        /// </summary>
-        private System.Drawing.Rectangle VirtualScreenPhysical()
-        {
-            try { return System.Windows.Forms.SystemInformation.VirtualScreen; }
-            catch (Exception) { }
-            var r = PhysicalRect();
-            return new System.Drawing.Rectangle(r.Left - 4000, r.Top - 4000, r.Width + 8000, r.Height + 8000);
-        }
-
-        // ==================================================================
-        // 交互
-        // ==================================================================
-
-        private void OnCardMouseDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ClickCount == 2)
-            {
-                var h = SettingsRequested;
-                if (h != null) h(this, EventArgs.Empty);
-                e.Handled = true;
-                return;
-            }
-            if (_settings.LockPosition || _settings.ClickThrough) return;
-
-            // 拖动期间 timer 被 _dragging 挡住不重定位，先把当前基准（目标客户区 / 虚拟屏）钉住，
-            // OnCardMouseMove 用它夹紧：跟随模式下浮窗不能拖出目标窗口。
-            RefreshFollowState();
-
-            _dragging = true;
-            // 抓「光标物理坐标 + 窗口物理矩形」当锚点：整段拖动只在物理像素里做加法，
-            // 不碰 DIP，也就不存在「按哪块屏的缩放比换算」这个问题。
-            NativeMethods.POINT pt;
-            if (NativeMethods.GetCursorPos(out pt)) _dragCursor = pt;
-            _dragRect = PhysicalRect();
-            CaptureMouse();
-            e.Handled = true;
-        }
-
-        private void OnCardMouseMove(object sender, MouseEventArgs e)
-        {
-            if (!_dragging) return;
-
-            NativeMethods.POINT cur;
-            if (!NativeMethods.GetCursorPos(out cur)) return;
-
-            int dx = cur.X - _dragCursor.X;
-            int dy = cur.Y - _dragCursor.Y;
-            if (dx == 0 && dy == 0) return;
-
-            // 起点 + 总位移（不是逐帧累加）：逐帧累加在跨屏换 DPI 那一帧会吃到
-            // 一次错误的缩放比，误差会一直留着，表现就是「越拖越偏」。
-            int x = _dragRect.Left + dx;
-            int y = _dragRect.Top + dy;
-
-            // 尺寸用**当前**真实像素尺寸：跨屏后 WPF 会按新 DPI 重排内容，
-            // 沿用拖动开始时的尺寸去夹紧，会把窗口卡在离边缘很远的地方。
-            var now = PhysicalRect();
-            if (_followMode == FollowMode.Target && _followAnchor.Width > 0)
-                ClampToRect(ref x, ref y, now.Width, now.Height, _followAnchor);
-            else
-                ClampPhysical(ref x, ref y, now.Width, now.Height);
-
-            SetPositionPhysical(x, y);
-        }
-
-        private void OnCardMouseUp(object sender, MouseButtonEventArgs e)
-        {
-            if (!_dragging) return;
-            _dragging = false;
-            ReleaseMouseCapture();
-            e.Handled = true;
-
-            _settings.HAlign = -1;              // 拖到自定义位置：之后宽度变化保持窗口整体居中
-            _settings.CenterOffsetPending = false;
-            CommitPositionFromWindow();
-        }
-
-        /// <summary>捕获被系统抢走：按「松手」处理，别让窗口黏在光标上。</summary>
-        private void OnCardLostCapture(object sender, MouseEventArgs e)
-        {
-            if (!_dragging) return;
-            _dragging = false;
-            _settings.HAlign = -1;
-            _settings.CenterOffsetPending = false;
-            CommitPositionFromWindow();
-        }
-
-        /// <summary>
-        /// 物理像素夹紧：边界是整个虚拟桌面（不按单块屏），
-        /// 保证窗口至少留一点在屏内，别拖出去找不回来。
-        /// 纵向允许压到任务栏上/屏幕最底（用户要的正是那个角落）。
-        /// </summary>
-        private void ClampPhysical(ref int x, ref int y, int w, int h)
-        {
-            var v = VirtualScreenPhysical();
-
-            int minX = v.Left - (w - KeepVisiblePx);
-            int maxX = v.Right - KeepVisiblePx;
-            if (minX > maxX) minX = maxX = v.Left;
-
-            if (x < minX) x = minX;
-            if (x > maxX) x = maxX;
-
-            if (y < v.Top) y = v.Top;
-            int maxY = v.Bottom - KeepVisiblePx;
-            if (maxY < v.Top) maxY = v.Top;
-            if (y > maxY) y = maxY;
-        }
-
-        /// <summary>跟随目标窗口时拖动夹紧：整扇浮窗都留在目标窗口客户区内。</summary>
-        private static void ClampToRect(ref int x, ref int y, int w, int h, System.Drawing.Rectangle bounds)
-        {
-            int minX = bounds.Left, minY = bounds.Top;
-            int maxX = bounds.Right - w, maxY = bounds.Bottom - h;
-            if (maxX < minX) maxX = minX;
-            if (maxY < minY) maxY = minY;
-            if (x < minX) x = minX;
-            if (x > maxX) x = maxX;
-            if (y < minY) y = minY;
-            if (y > maxY) y = maxY;
-        }
-
-        private void OnCardRightClick(object sender, MouseButtonEventArgs e)
-        {
-            if (_settings.ClickThrough) return;
-            CtxMenu.PlacementTarget = this;
-            CtxMenu.IsOpen = true;
-            e.Handled = true;
-        }
-
-        private void OnMenuSettings(object sender, RoutedEventArgs e)
-        {
-            var h = SettingsRequested;
-            if (h != null) h(this, EventArgs.Empty);
-        }
-
-        private void OnMenuHide(object sender, RoutedEventArgs e)
-        {
-            var h = HideRequested;
-            if (h != null) h(this, EventArgs.Empty);
-        }
-
-        private void OnMenuExit(object sender, RoutedEventArgs e)
-        {
-            var h = ExitRequested;
-            if (h != null) h(this, EventArgs.Empty);
         }
 
         private sealed class GroupUi

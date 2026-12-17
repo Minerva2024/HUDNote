@@ -69,16 +69,12 @@
     <sys:String x:Key="L.LayoutCol">竖排</sys:String>
     <sys:String x:Key="L.LayoutTip">浮窗布局：横排 = 所有指标挤在一行；竖排 = 每项各占一行</sys:String>
     <sys:String x:Key="L.SecBehavior">行为</sys:String>
-    <sys:String x:Key="L.LockPos">锁定位置</sys:String>
-    <sys:String x:Key="L.LockPosTip">勾选后浮窗固定，不能拖动</sys:String>
-    <sys:String x:Key="L.ClickThrough">鼠标穿透</sys:String>
-    <sys:String x:Key="L.ClickThroughTip">勾选后鼠标点不到浮窗，操作直接落到下面的窗口</sys:String>
     <sys:String x:Key="L.Startup">开机自动启动</sys:String>
     <sys:String x:Key="L.StartupTip">当前用户，登录后自动启动</sys:String>
     <sys:String x:Key="L.TrayIcon">显示托盘图标</sys:String>
     <sys:String x:Key="L.TrayIconTip">关掉浮窗后还能从托盘找回；与浮窗不能同时关闭</sys:String>
     <sys:String x:Key="L.FollowTarget">跟随采集目标</sys:String>
-    <sys:String x:Key="L.FollowTargetTip">浮窗固定到帧数采集目标（前台程序）的窗口内，位置档位与拖动偏移都相对该窗口；目标被遮挡、最小化、过小或采集失效时隐藏，没有采集目标时回落到屏幕位置</sys:String>
+    <sys:String x:Key="L.FollowTargetTip">浮窗贴到帧数采集目标（前台程序）的窗口客户区内，位置由左上/中上/右上三档固定档位决定；目标被遮挡、最小化、过小或采集失效时隐藏，没有采集目标时回落到屏幕位置</sys:String>
     <sys:String x:Key="L.WhitelistEnabled">启用白名单</sys:String>
     <sys:String x:Key="L.WhitelistEnabledTip">开启后只有白名单内的程序会被采集并显示浮窗；多个白名单程序同时运行时会同时采集，窗口切到后台仍继续采集与计时；空白名单 = 不采集、不显示</sys:String>
     <sys:String x:Key="L.WhitelistLabel">白名单程序</sys:String>

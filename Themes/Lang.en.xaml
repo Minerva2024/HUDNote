@@ -69,16 +69,12 @@
     <sys:String x:Key="L.LayoutCol">Col</sys:String>
     <sys:String x:Key="L.LayoutTip">Overlay layout: Row = all metrics on one line; Col = one metric per line</sys:String>
     <sys:String x:Key="L.SecBehavior">Behavior</sys:String>
-    <sys:String x:Key="L.LockPos">Lock position</sys:String>
-    <sys:String x:Key="L.LockPosTip">When on, the overlay stays put and cannot be dragged</sys:String>
-    <sys:String x:Key="L.ClickThrough">Click-through</sys:String>
-    <sys:String x:Key="L.ClickThroughTip">When on, clicks pass through the overlay to the window underneath</sys:String>
     <sys:String x:Key="L.Startup">Start at login</sys:String>
     <sys:String x:Key="L.StartupTip">For the current user, starts after sign-in</sys:String>
     <sys:String x:Key="L.TrayIcon">Tray icon</sys:String>
     <sys:String x:Key="L.TrayIconTip">A way back after the overlay is hidden; cannot be off while the overlay is also off</sys:String>
     <sys:String x:Key="L.FollowTarget">Follow target</sys:String>
-    <sys:String x:Key="L.FollowTargetTip">Pins the overlay inside the frame-capture target window (the foreground app); position presets and drag offsets are relative to that window. Hides when the target is covered, minimized, too small or capture fails; falls back to the screen position when there is no capture target</sys:String>
+    <sys:String x:Key="L.FollowTargetTip">Pins the overlay inside the client area of the frame-capture target window (the foreground app); position is one of the three fixed presets (left / center / right). Hides when the target is covered, minimized, too small or capture fails; falls back to the screen position when there is no capture target</sys:String>
     <sys:String x:Key="L.WhitelistEnabled">Whitelist</sys:String>
     <sys:String x:Key="L.WhitelistEnabledTip">When on, only whitelisted programs are captured and shown; multiple listed programs are captured simultaneously and keep capturing/counting in the background; an empty list captures and shows nothing</sys:String>
     <sys:String x:Key="L.WhitelistLabel">Processes</sys:String>

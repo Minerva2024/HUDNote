@@ -14,20 +14,8 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <!-- 纯文字叠加：无背景、无边框，只有一行白字（带黑色描边）。
-         宽度由子元素的固定宽度决定，窗口随内容自适应，不用手算。 -->
+         宽度由子元素的固定宽度决定，窗口随内容自适应，不用手算。
+         v2.1：浮窗只做展示 —— 没有右键菜单，不响应任何鼠标交互（恒定点击穿透）。 -->
     <StackPanel x:Name="RowsHost" Orientation="Horizontal" VerticalAlignment="Center"
                 Margin="2,0,2,0" />
-
-    <Window.ContextMenu>
-        <!-- 不再用系统默认灰底菜单，走 Themes/Styles.xaml 里的白蓝皮肤 -->
-        <ContextMenu x:Name="CtxMenu" Style="{StaticResource FloatingMenu}">
-            <MenuItem Header="{DynamicResource L.CtxSettings}" Style="{StaticResource FloatingMenuItem}"
-                      Click="OnMenuSettings" />
-            <MenuItem Header="{DynamicResource L.CtxHide}" Style="{StaticResource FloatingMenuItem}"
-                      Click="OnMenuHide" />
-            <Separator Style="{StaticResource FloatingMenuSeparator}" />
-            <MenuItem Header="{DynamicResource L.CtxExit}" Style="{StaticResource FloatingMenuItem}"
-                      Click="OnMenuExit" />
-        </ContextMenu>
-    </Window.ContextMenu>
 </Window>

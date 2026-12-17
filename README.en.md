@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v2.0.1 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v2.1.0 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -43,8 +43,8 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **Appearance**: theme Light / Dark / System (instant) · font size S / M / L · six text colors · text outline · opacity 30–100% · refresh 0.25–2 s · horizontal / vertical layout
 - **Language**: Chinese / English, one click in the footer (instant, no restart); follows the Windows display language on first launch
 - **Items**: drag to reorder (left column top-down, then the right column) · click the name bubble to rename a metric on the overlay, with one-click restore
-- **Interaction**: drag to move (position is remembered) · double-click to open the panel · right-click menu (panel / hide / exit) · tray double-click opens the panel
-- **Behavior**: lock position · click-through · start at login · tray icon · follow capture target (on by default) · process whitelist (on by default) · monitor selection · reset to the top-right corner
+- **Interaction**: the overlay is display-only and accepts no mouse interaction (always click-through; no dragging, double-click or right-click menu); show/hide it via the tray menu or the global hotkey, and open the control panel by double-clicking or right-clicking the tray icon
+- **Behavior**: start at login · tray icon · follow capture target (on by default) · process whitelist (on by default) · monitor selection · three fixed overlay positions (Left / Center / Right)
 - **Color shift**: temperature ≥ 80 °C and memory / VRAM ≥ 90% turn the number red, and it reverts when the reading comes back down
 
 <p align="center">
@@ -69,10 +69,11 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **No built-in update check**: the app never checks for new versions online and does not auto-update; upgrade by downloading the new build manually.
 - **Not visible in exclusive fullscreen**: this is a non-injected overlay, nothing hooks the game's frame. Windows does not compose overlay windows over exclusive fullscreen, so use borderless / windowed fullscreen instead.
 - **Process whitelist** (on by default): only listed programs are captured and shown; an empty list captures and shows nothing. Matching is by process name (`game` and `game.exe` are equivalent, case-insensitive; comma / semicolon / space separated). **Multiple listed programs running at the same time are captured simultaneously**; a whitelisted window losing the foreground no longer stops capture and its capture duration keeps counting. When the foreground program is not listed the overlay is hidden, but background capture and timing of listed programs continue; capture pauses (PresentMon stopped) only when no whitelisted program is running at all. This only affects frame capture and overlay visibility — CPU / memory / GPU / temperature sampling continues. Use "Add app" in the control panel to pick from running programs; the "Manage whitelist" button opens a dialog listing every entry alphabetically with per-item remove.
-- **Follow capture target** (on by default): pins the overlay inside the client area of the frame-capture target (the foreground app) window; position presets and drag offsets are relative to that window. Only active while frame capture is ready — if no frame metric is enabled, elevation was declined or PresentMon is not running, the overlay falls back to the screen position. When the target is covered (no longer foreground), minimized, smaller than the overlay or closed, the overlay is hidden off-screen and returns when the target comes back. Opening the settings panel or clicking the overlay itself does not count as leaving the target.
+- **Follow capture target** (on by default): pins the overlay inside the client area of the frame-capture target (the foreground app) window; the position is one of the three fixed presets relative to that window's client area. Only active while frame capture is ready — if no frame metric is enabled, elevation was declined or PresentMon is not running, the overlay falls back to the screen position. When the target is covered (no longer foreground), minimized, smaller than the overlay or closed, the overlay is hidden off-screen and returns when the target comes back. Opening the settings panel or using the tray does not count as leaving the target.
 - **Frame time is not display latency**: it excludes render queueing, composition, scan-out and panel response. Do not use it as input or end-to-end latency.
 - **Anti-cheat / security software** may block ETW and make FPS unavailable. The panel says "capture blocked" and recovers automatically when you leave the game, or you can press "Recover" to rebuild the session.
-- **Unavailable fields are hidden**: when a metric has no readable value (frame capture not ready, temperature unavailable, etc.) the overlay hides the whole field (label and value) instead of showing `N/A`, and shows it again once data returns. When hiding/showing fields changes the width, the Left/Center/Right presets stay aligned to their anchor and a custom-dragged overlay keeps its horizontal center in place. Hiding frame metrics while the foreground app stops presenting (paused, minimized, static desktop) is expected, not a capture failure.
+- **Unavailable fields are hidden**: when a metric has no readable value (frame capture not ready, temperature unavailable, etc.) the overlay hides the whole field (label and value) instead of showing `N/A`, and shows it again once data returns. When hiding/showing fields changes the width, each preset stays aligned to its anchor (Left/Right stay at the edge, Center stays centered). Hiding frame metrics while the foreground app stops presenting (paused, minimized, static desktop) is expected, not a capture failure.
+- **Display-only overlay (v2.1)**: the overlay accepts no mouse interaction (always click-through; no dragging, double-click or right-click menu) and the "Lock position" / "Click-through" switches are gone. Position is fixed to the Left / Center / Right presets at the top; placing it over the taskbar is no longer supported. Legacy configs that were dragged to a custom position are snapped to the nearest fixed preset on upgrade (default: Right). Open the control panel from the tray.
 - **Multi-GPU**: the adapter with the largest dedicated memory is used, no per-adapter switching.
 - **Multi-monitor**: you pick which display to follow; if that display is unplugged the overlay falls back to the primary one.
 - **CT needs administrator**: the PawnIO device is only granted to SYSTEM and Administrators. If you decline elevation, CT shows `--` and every other metric keeps working.
@@ -82,7 +83,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 
 1. Grab `PerfOverlay-1.2.1.exe` from [Releases](https://github.com/cjx2022/PerfOverlay/releases/latest).
 2. Run it. First launch asks for administrator once (needed for frame capture).
-3. The overlay appears in the top-right corner. Double-click it, or click the tray icon, to open the control panel.
+3. The overlay appears in the top-right corner (the Right preset of the three fixed positions); switch between Left / Center / Right under Position in the control panel. Open the control panel by double-clicking or right-clicking the tray icon.
 4. The process whitelist is on by default and empty: on first use add the program names you want the overlay for (e.g. `game.exe, msedge.exe`) under Behavior → Processes in the control panel, otherwise nothing is captured or shown. While the whitelist is empty the overlay is not visible — right-click the tray icon to open the control panel.
 
 Settings live in `%APPDATA%\PerfOverlay\settings.json`; the capture binaries are unpacked to `%LOCALAPPDATA%\PerfOverlay\bin\{version}\`. A `tools\PresentMon.exe` next to the exe takes priority. To uninstall, delete those two folders and the exe.
@@ -92,6 +93,14 @@ Settings live in `%APPDATA%\PerfOverlay\settings.json`; the capture binaries are
 **Permissions**　Frame capture relies on ETW DXGI events. If elevation is declined the app still runs: CPU / memory / VRAM work, FPS and 1% Low show `N/A`, and nothing is faked. Accounts already in the local **Performance Log Users** group can capture without elevation.
 
 ## Changelog
+
+### v2.1.0 (vs v2.0.1)
+
+**Changed**
+
+- The overlay is display-only: dragging, double-click, the right-click menu and all mouse interaction are removed; clicks always pass through.
+- The "Lock position" and "Click-through" switches are removed; the overlay position is fixed to three presets (Left / Center / Right) at the top. The settings section title stays "Position".
+- Legacy configs dragged to a custom position are snapped to the nearest fixed preset on upgrade (default: Right), and the old offsets are cleared.
 
 ### v2.0.1 (vs v1.2.3)
 

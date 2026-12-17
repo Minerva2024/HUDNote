@@ -414,7 +414,7 @@ namespace PerfOverlay.Services
         /// </summary>
         private static void EnsureTopmost(IntPtr hwnd)
         {
-            // 上一次 ClickThrough 切换或别的代码可能把 TOPMOST 位清掉，补回来
+            // 其他操作可能把 TOPMOST 位清掉，补回来
             int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
             if ((ex & WS_EX_TOPMOST) == 0)
                 SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_TOPMOST);

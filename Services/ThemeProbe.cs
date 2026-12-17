@@ -73,30 +73,6 @@ namespace PerfOverlay.Services
                 if (nodes < MinTextNodes) { fails++; sb.AppendLine("   ✗ 文字节点过少，遍历可能没跑起来（假绿）"); }
                 if (hard > 0) fails++;
 
-                // ---- 浮窗右键菜单（WPF ContextMenu，独立弹窗）----
-                var ov = new OverlayWindow();
-                ov.ApplySettings(new AppSettings(), true);
-                ov.Opacity = 0;
-                ov.Show();
-                ov.UpdateLayout();
-                ov.OpenMenuAt(20, 20);
-                ov.UpdateLayout();
-
-                int menuNodes = 0, menuHard = 0;
-                double menuWorst = 99;
-                foreach (var t in CollectText(ov.CtxMenuForProbe))
-                {
-                    menuNodes++;
-                    double ratio = Contrast(t.Item1, t.Item2);
-                    if (ratio < menuWorst) menuWorst = ratio;
-                    if (ratio < HardMin) menuHard++;
-                }
-                sb.AppendLine(string.Format("   浮窗菜单文字 {0} 项：硬性不足 {1}，最低 {2:0.00}",
-                    menuNodes, menuHard, menuWorst));
-                if (menuNodes == 0 || menuHard > 0) fails++;
-
-                ov.Close();
-
                 // ---- 托盘菜单调色板（WinForms 自绘，颜色来自同一份主题字典）----
                 var p = ThemeManager.MenuPalette.Current();
                 double trayRatio = Contrast(Wpf(p.Text), Wpf(p.Back));

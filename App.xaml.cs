@@ -395,7 +395,7 @@ namespace PerfOverlay
             // --elevated-attempt 是防循环的保险丝：万一提权成功但进程仍非管理员，
             // 也只允许重试一次。提权失败（被拒绝/策略禁止）时继续以普通权限运行，
             // CPU / 内存 / 显存照常工作，只有 FPS 显示 N/A。
-            bool uiProbe = HasArg(e.Args, "--open-settings") || HasArg(e.Args, "--open-menu")
+            bool uiProbe = HasArg(e.Args, "--open-settings")
                            || HasArg(e.Args, "--pawnio-status") || HasArg(e.Args, "--pawnio-install")
                            || HasArg(e.Args, "--theme-probe") || HasArg(e.Args, "--tray-menu")
                            || HasArg(e.Args, "--tray-icon-test")
@@ -634,11 +634,6 @@ namespace PerfOverlay
             _host.Updated += OnMetricsUpdated;
 
             _overlay = new OverlayWindow();
-            _overlay.SettingsRequested += (s, a) => ShowSettings();
-            _overlay.HideRequested += (s, a) => SetOverlayVisible(false);
-            _overlay.ExitRequested += (s, a) => ExitApp();
-            _overlay.PositionChanged += (s, cfg) => ApplySettings(cfg, false);
-
             _overlay.ApplySettings(_settings, true);
 
             // 手动启动（双击 / 开始菜单）一律显示浮窗：用户主动打开程序就是要看到它。
@@ -705,7 +700,6 @@ namespace PerfOverlay
 
             // ---- UI 探针：仅供截图核对，正常启动不走这里（静默：窗口放屏幕外，不抢焦点）----
             if (HasArg(e.Args, "--open-settings")) ShowSettings(true);
-            if (HasArg(e.Args, "--open-menu")) _overlay.OpenMenuAt(320, 160);
 
             // ---- 内存体检：在真实常驻态下分三次采样，跑完自己退出 ----
             if (HasArg(e.Args, "--mem")) RunMemProbe();
@@ -752,6 +746,10 @@ namespace PerfOverlay
                     _overlay.Show();
                     _overlay.AlignHorizontal(mode);
                     _overlay.UpdateLayout();
+                    // SetPositionPhysical 走 Win32；等 WPF 把 WM_MOVE 处理完，Left 才是新落点
+                    PumpMessages();
+                    _overlay.UpdateLayout();
+                    PumpMessages();
 
                     var work = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea;
                     double dpi = 1.0;
@@ -759,7 +757,10 @@ namespace PerfOverlay
                     if (dpi <= 0) dpi = 1.0;
 
                     double wl = work.Left / dpi, wr = work.Right / dpi;
-                    double left = _overlay.Left, right = left + _overlay.ActualWidth;
+                    // 位置以物理矩形为准：SetPositionPhysical 走 Win32，WPF 的 Left 属性可能还没跟上
+                    var pr = _overlay.PhysicalRect();
+                    double left = pr.Left / dpi, right = pr.Right / dpi;
+                    double wDip = (pr.Right - pr.Left) / dpi;
                     double lGap = left - wl, rGap = wr - right;
 
                     bool inside = left >= wl - 1 && right <= wr + 1;
@@ -770,7 +771,7 @@ namespace PerfOverlay
 
                     sb.AppendLine("mode       = " + mode);
                     sb.AppendLine(string.Format("work       = {0:0.0}..{1:0.0} DIP（DPI {2:0.00}）", wl, wr, dpi));
-                    sb.AppendLine(string.Format("window     = {0:0.0}..{1:0.0}（宽 {2:0.0}）", left, right, _overlay.ActualWidth));
+                    sb.AppendLine(string.Format("window     = {0:0.0}..{1:0.0}（宽 {2:0.0}）", left, right, wDip));
                     sb.AppendLine(string.Format("gaps       = 左 {0:0.0} / 右 {1:0.0}", lGap, rGap));
                     sb.AppendLine("in-screen  = " + (inside ? "OK" : "FAIL（跑出工作区）"));
                     sb.AppendLine("SUMMARY: " + (placed ? "OK" : "FAIL"));
@@ -1114,10 +1115,9 @@ namespace PerfOverlay
         // ==================================================================
         // 多屏探针（v1.2.0）
         //
-        // 拖动这件事没法在探针里模拟真鼠标，但「跨屏之后记没记对」完全可以数值化：
+        // v2.1 起浮窗不可拖动，切屏走设置面板的屏幕按钮 → MoveToScreen；「跨屏之后记没记对」仍可数值化：
         // 1) 依次把浮窗搬到每块屏，量它在**那块屏自己的缩放比**下贴角对不对；
-        // 2) 用物理像素平移一次（等价于拖到另一块屏），看 MonitorId 有没有跟着换；
-        // 3) 平移后再 Reposition 一次，位置不许漂 —— 漂了就是「拖完自己跳一下」。
+        // 2) MoveToScreen 切到第二块屏，看 MonitorId 有没有跟着换、档位是否保持、位置不漂。
         // ==================================================================
 
         /// <summary>把消息泵跑空：换屏时 WM_DPICHANGED 是排队投递的，不泵就看不到新 DPI。</summary>
@@ -1214,41 +1214,27 @@ namespace PerfOverlay
 
             if (screens.Length >= 2)
             {
-                // ---- 跨屏拖动：物理平移过去，等价于拖到第二块屏 ----
+                // ---- 跨屏切换（v2.1：不再支持拖动，切屏走设置面板屏幕按钮 → MoveToScreen）----
                 ov.MoveToScreen(0);
+                PumpMessages();
                 ov.UpdateLayout();
-                var a = ov.PhysicalRect();
+                ov.MoveToScreen(1);
+                PumpMessages();
+                ov.UpdateLayout();
+                PumpMessages();
+
                 var t = screens[1];
-
-                int dx = t.Bounds.Left + (t.Bounds.Width - a.Width) / 2 - a.Left;
-                int dy = t.Bounds.Top + 40 - a.Top;
-                ov.DebugDragBy(dx, dy);
-                PumpMessages();
-                ov.UpdateLayout();
-
                 var b = ov.PhysicalRect();
-                bool moved = Math.Abs(b.Left - (a.Left + dx)) <= 1 && Math.Abs(b.Top - (a.Top + dy)) <= 1;
                 bool onSecond = b.Left >= t.Bounds.Left && b.Right <= t.Bounds.Right;
-
-                // 记账校验：配置里记的屏应当是第二块
-                string want = t.DeviceName;
-                bool recorded = string.Equals(cfg.MonitorId, want, StringComparison.OrdinalIgnoreCase);
-
-                // 平移后再落一次位：位置不许漂（漂了就是「松手之后自己跳」）
-                ov.Reposition();
-                PumpMessages();
-                ov.UpdateLayout();
-                var c = ov.PhysicalRect();
-                bool stable = Math.Abs(c.Left - b.Left) <= 1 && Math.Abs(c.Top - b.Top) <= 1;
-
-                if (!moved || !onSecond || !recorded || !stable) fails++;
-
-                sb.AppendLine(string.Format("跨屏拖动：{0} → {1} / 位移对 {2} / 落在第二屏 {3} / 记屏 {4}（{5}）/ 复位不漂 {6} => {7}",
-                    ov.PhysicalRectText(), "第二屏",
-                    moved ? "OK" : "FAIL", onSecond ? "OK" : "FAIL",
-                    recorded ? "OK" : "FAIL", cfg.MonitorId ?? "(空)",
-                    stable ? "OK" : "FAIL",
-                    moved && onSecond && recorded && stable ? "OK" : "FAIL"));
+                bool recorded = string.Equals(cfg.MonitorId, t.DeviceName, StringComparison.OrdinalIgnoreCase);
+                bool stillRight = ov.CurrentAlignMode() == 2;
+                bool marginsOk = Math.Abs(ov.RightMargin - OverlayWindow.EdgeRight) <= 1.5
+                              && Math.Abs(ov.TopMargin - OverlayWindow.EdgeTop) <= 1.5;
+                if (!onSecond || !recorded || !stillRight || !marginsOk) fails++;
+                sb.AppendLine(string.Format("跨屏切换: 落在第二屏 {0} / 记屏 {1}（{2}）/ 仍为右上档 {3} / 右边距 {4:0.0} 上边距 {5:0.0} => {6}",
+                    onSecond ? "OK" : "FAIL", recorded ? "OK" : "FAIL", cfg.MonitorId ?? "(空)",
+                    stillRight ? "OK" : "FAIL", ov.RightMargin, ov.TopMargin,
+                    (onSecond && recorded && stillRight && marginsOk) ? "OK" : "FAIL"));
 
                 // 换一块缩放比不同的屏时，浮窗的 DIP 尺寸不该被放大到离谱（WPF 二次缩放的典型症状）
                 double dpiA = 1, dpiB = 1;
@@ -3430,8 +3416,7 @@ namespace PerfOverlay
                 s.ShowFrameTime = true;                                           // 九项全开，宽度取最坏情况
                 s.SizeMode = size;
                 s.OffsetX = s.OffsetY = 0;
-                s.HAlign = 2;                  // 探针固定测默认右上档（不继承本机用户的自定义定位）
-                s.CenterOffsetPending = false;
+                s.HAlign = 2;                  // 探针固定测默认右上档
                 // 形态必须在这里钉死：下面量的是横排（墨迹缝、裁切），
                 // 而 settings.json 里可能已经是用户点过的竖排 ——
                 // 继承过来的话，横排的判据会被拿去量竖排，缝直接变成负数（实测 -94.7）。
@@ -3674,18 +3659,15 @@ namespace PerfOverlay
 
                 gv.Close();
 
-                // ---- 切形态不许丢位置 ----
-                // 拖到自定义位置的浮窗，用户点「竖排」只是换形态，位置不该跟着变。
-                // 判据：右边缘在切换前后保持不动（宽度变了，右边缘不动 = 左边缘按需左移/右移）。
+                // ---- 切形态不丢固定档位 ----
+                // 中上档（HAlign=1）的浮窗点「竖排」只是换形态，宽度变了仍应整体居中。
                 var ps = SettingsStore.Load();
                 ps.ShowFps = ps.ShowCpu = ps.ShowMemory = true;
                 ps.ShowClock = false;
                 ps.ColumnLayout = false;
-                ps.HAlign = -1;              // 自定义位置：锁定窗口整体水平中心
-                ps.CenterOffsetX = -220;
-                ps.CenterOffsetPending = false;
-                ps.OffsetX = -180;
-                ps.OffsetY = 40;
+                ps.HAlign = 1;
+                ps.OffsetX = 0; ps.OffsetY = 0;
+                ps.CenterOffsetX = 0; ps.CenterOffsetPending = false;
 
                 var pv = new OverlayWindow();
                 pv.ApplySettings(ps, true);
@@ -3700,7 +3682,7 @@ namespace PerfOverlay
                     UptimeText = "00:01:23"
                 });
                 pv.UpdateLayout();
-                double rightBefore = pv.Left + pv.ActualWidth;
+                PumpMessages();
                 double centerBefore = pv.Left + pv.ActualWidth / 2.0;
 
                 ps.ColumnLayout = true;
@@ -3708,34 +3690,22 @@ namespace PerfOverlay
                 pv.UpdateLayout();
                 PumpMessages();
                 pv.UpdateLayout();
-                double rightAfter = pv.Left + pv.ActualWidth;
+                PumpMessages();
                 double centerAfter = pv.Left + pv.ActualWidth / 2.0;
 
-                // 自定义位置以「整体居中」为锚：形态切换导致宽度变化时中心不动
-                bool keepCenter = Math.Abs(centerBefore - centerAfter) <= 1.0;
+                bool keepCenter = Math.Abs(centerBefore - centerAfter) <= 1.0 && pv.CurrentAlignMode() == 1;
                 if (!keepCenter) fails++;
 
-                sb.AppendLine(string.Format("   切形态保居中: 右边缘 {0:0.0} → {1:0.0} / 中心 {2:0.0} → {3:0.0}（差 {4:0.0}）=> {5}",
-                    rightBefore, rightAfter, centerBefore, centerAfter, centerAfter - centerBefore,
+                sb.AppendLine(string.Format("   切形态保居中(中上档): 中心 {0:0.0} → {1:0.0}（差 {2:0.0}）/ 档位 {3} => {4}",
+                    centerBefore, centerAfter, centerAfter - centerBefore, pv.CurrentAlignMode(),
                     keepCenter ? "OK" : "FAIL"));
                 sb.AppendLine();
 
                 pv.Close();
             }
 
-            // ---- v2.0.2：字段隐藏/恢复时保持浮窗整体居中 ----
-            // 自定义位置（自定义中心锚点）：部分字段隐藏导致宽度收缩，窗口中心不得漂移；
-            // 恢复有数后宽度复原，中心仍一致。
-            var cset = SettingsStore.Load();
-            cset.ShowCpu = cset.ShowFps = cset.ShowLowFps = cset.ShowClock = true;
-            cset.ShowMemory = cset.ShowVram = cset.ShowGpu = false;
-            cset.ShowCpuTemp = cset.ShowGpuTemp = false;
-            cset.ShowFrameTime = false; cset.ShowUptime = false;
-            cset.ColumnLayout = false; cset.SizeMode = "M";
-            cset.FollowTargetWindow = false;
-            cset.HAlign = -1; cset.CenterOffsetX = -160; cset.CenterOffsetPending = false;
-            cset.OffsetX = 0; cset.OffsetY = 0;
-
+            // ---- v2.1：隐藏字段保持整体居中（中上档）----
+            // 字段隐藏导致宽度收缩时，中上档仍以锚点中心对称（左右留白相等）；恢复有数后仍居中。
             var fullCenter = new MetricsSnapshot
             {
                 CpuOk = true, CpuPercent = 23,
@@ -3744,46 +3714,6 @@ namespace PerfOverlay
             };
             var partialCenter = new MetricsSnapshot { CpuOk = true, CpuPercent = 23 };
 
-            var cov = new OverlayWindow();
-            cov.ApplySettings(cset, true);
-            cov.Opacity = 0;
-            cov.Show();
-            cov.UpdateLayout();
-            cov.UpdateMetrics(fullCenter);
-            PumpMessages();
-            cov.UpdateLayout();
-            PumpMessages();
-            var cr1 = cov.PhysicalRect();
-            double center1 = (cr1.Left + cr1.Right) / 2.0;
-
-            cov.UpdateMetrics(partialCenter);   // FPS / 1% Low / 时间 缺失 → 隐藏
-            PumpMessages();
-            cov.UpdateLayout();
-            PumpMessages();
-            var cr2 = cov.PhysicalRect();
-            double center2 = (cr2.Left + cr2.Right) / 2.0;
-            string[] visPartial = cov.VisibleGroupKeysForAudit();
-            bool shrunk = cr2.Width < cr1.Width;
-            bool centerKept = Math.Abs(center2 - center1) <= 1.5;
-            bool partialOk = visPartial.Length == 1 && visPartial[0] == "cpu";
-
-            cov.UpdateMetrics(fullCenter);
-            PumpMessages();
-            cov.UpdateLayout();
-            PumpMessages();
-            var cr3 = cov.PhysicalRect();
-            double center3 = (cr3.Left + cr3.Right) / 2.0;
-            bool restored = Math.Abs(cr3.Width - cr1.Width) <= 1.0;
-            bool centerKept2 = Math.Abs(center3 - center1) <= 1.5;
-            if (!shrunk || !partialOk || !centerKept || !restored || !centerKept2) fails++;
-
-            sb.AppendLine(string.Format("   隐藏字段保持居中(自定义): 宽 {0} → {1} → {2} / 中心 {3:0.0} → {4:0.0} → {5:0.0}（缺省可见 {6} 项）=> {7}",
-                cr1.Width, cr2.Width, cr3.Width, center1, center2, center3, visPartial.Length,
-                (shrunk && partialOk && centerKept && restored && centerKept2) ? "OK" : "FAIL"));
-            sb.AppendLine();
-            cov.Close();
-
-            // 中上档（HAlign=1）：同样收缩后必须仍居中（左右留白相等）
             var pset = SettingsStore.Load();
             pset.ShowCpu = pset.ShowFps = pset.ShowLowFps = pset.ShowClock = true;
             pset.ShowMemory = pset.ShowVram = pset.ShowGpu = false;
@@ -3791,7 +3721,10 @@ namespace PerfOverlay
             pset.ShowFrameTime = false; pset.ShowUptime = false;
             pset.ColumnLayout = false; pset.SizeMode = "M";
             pset.FollowTargetWindow = false;
-            pset.HAlign = 1; pset.OffsetX = 0; pset.OffsetY = 0;
+            pset.HAlign = 1;
+            pset.OffsetX = 0; pset.OffsetY = 0;
+            pset.CenterOffsetX = 0; pset.CenterOffsetPending = false;
+
             var pov = new OverlayWindow();
             pov.ApplySettings(pset, true);
             pov.Opacity = 0;
@@ -3800,22 +3733,73 @@ namespace PerfOverlay
             pov.UpdateMetrics(fullCenter);
             PumpMessages();
             pov.UpdateLayout();
-            pump:
             PumpMessages();
-            pov.UpdateMetrics(partialCenter);
+            var pwork = Forms.Screen.PrimaryScreen.WorkingArea;
+            var pprFull = pov.PhysicalRect();
+            double leftGap = pprFull.Left - pwork.Left;
+            double rightGap = pwork.Right - pprFull.Right;
+            bool fullCentered = Math.Abs(leftGap - rightGap) <= 2.0;
+
+            pov.UpdateMetrics(partialCenter);   // FPS / 1% Low / 时间 缺失 → 隐藏
             PumpMessages();
             pov.UpdateLayout();
             PumpMessages();
-            var pwork = Forms.Screen.PrimaryScreen.WorkingArea;
             var ppr = pov.PhysicalRect();
-            double leftGap = ppr.Left - pwork.Left;
-            double rightGap = pwork.Right - ppr.Right;
-            bool presetCentered = Math.Abs(leftGap - rightGap) <= 2.0;
-            if (!presetCentered) fails++;
-            sb.AppendLine(string.Format("   隐藏字段保持居中(中上档): 左留白 {0:0.0} / 右留白 {1:0.0}（差 {2:0.0}）=> {3}",
-                leftGap, rightGap, leftGap - rightGap, presetCentered ? "OK" : "FAIL"));
+            double leftGap2 = ppr.Left - pwork.Left;
+            double rightGap2 = pwork.Right - ppr.Right;
+            bool shrunk = ppr.Width < pprFull.Width;
+            bool presetCentered = Math.Abs(leftGap2 - rightGap2) <= 2.0;
+
+            pov.UpdateMetrics(fullCenter);
+            PumpMessages();
+            pov.UpdateLayout();
+            PumpMessages();
+            var pprBack = pov.PhysicalRect();
+            bool restored = Math.Abs(pprBack.Width - pprFull.Width) <= 1.0;
+            bool centeredAgain = Math.Abs((pprBack.Left - pwork.Left) - (pwork.Right - pprBack.Right)) <= 2.0;
+            if (!fullCentered || !shrunk || !presetCentered || !restored || !centeredAgain) fails++;
+
+            sb.AppendLine(string.Format("   隐藏字段保持居中(中上档): 宽 {0} → {1} → {2} / 左留白 {3:0.0} → {4:0.0} / 右留白 {5:0.0} → {6:0.0} => {7}",
+                pprFull.Width, ppr.Width, pprBack.Width, leftGap, leftGap2, rightGap, rightGap2,
+                (fullCentered && shrunk && presetCentered && restored && centeredAgain) ? "OK" : "FAIL"));
             sb.AppendLine();
             pov.Close();
+
+            // ---- v2.1：旧自定义位置在运行期归档到最近固定档位（默认右上）----
+            // HAlign=-1 + 旧中心偏移：远右 → 右上档，远左 → 左上档；归档后旧偏移清零。
+            var lset = SettingsStore.Load();
+            lset.ShowCpu = lset.ShowFps = true;
+            lset.ShowMemory = lset.ShowLowFps = lset.ShowClock = false;
+            lset.ShowVram = lset.ShowGpu = false;
+            lset.ShowCpuTemp = lset.ShowGpuTemp = false;
+            lset.ShowFrameTime = false; lset.ShowUptime = false;
+            lset.ColumnLayout = false; lset.SizeMode = "M";
+            lset.FollowTargetWindow = false;
+            lset.HAlign = -1; lset.CenterOffsetX = 99999; lset.CenterOffsetPending = false;
+            lset.OffsetX = 0; lset.OffsetY = 0;
+
+            var lov = new OverlayWindow();
+            lov.Opacity = 0;
+            lov.Show();
+            lov.ApplySettings(lset, true);
+            PumpMessages();
+            lov.UpdateLayout();
+            PumpMessages();
+            bool legacyRight = lset.HAlign == 2 && lset.CenterOffsetX == 0 && lset.OffsetX == 0 && lset.OffsetY == 0;
+
+            lset.HAlign = -1; lset.CenterOffsetX = -99999; lset.CenterOffsetPending = false;
+            lov.ApplySettings(lset, false);
+            PumpMessages();
+            lov.UpdateLayout();
+            PumpMessages();
+            bool legacyLeft = lset.HAlign == 0 && lset.CenterOffsetX == 0;
+
+            if (!legacyRight || !legacyLeft) fails++;
+            sb.AppendLine(string.Format("   旧自定义位置归档(运行期): 偏右→档位 {0}(偏移清零 {1}) / 偏左→档位 {2} => {3}",
+                legacyRight ? "2" : "FAIL", lset.OffsetX == 0 ? "OK" : "FAIL", legacyLeft ? "0" : "FAIL",
+                (legacyRight && legacyLeft) ? "OK" : "FAIL"));
+            sb.AppendLine();
+            lov.Close();
 
             sb.AppendLine(fails == 0 ? "SUMMARY: ALL PASS" : ("SUMMARY: FAIL " + fails));
             try
@@ -3851,6 +3835,7 @@ namespace PerfOverlay
 
             const int GWL_EXSTYLE = -20;
             const int WS_EX_TOOLWINDOW = 0x00000080;
+            const int WS_EX_TRANSPARENT = 0x00000020;
             const int WS_EX_TOPMOST = 0x00000008;
 
             // 屏幕外 + 全透明：自检要创建真实句柄，但不能在用户眼前闪一下
@@ -3878,6 +3863,10 @@ namespace PerfOverlay
             // 属于把用户的诉求理解错了（人家要的是浮窗能落在任务栏那块区域上，不是要一个程序按钮）。
             check("扩展样式含 WS_EX_TOOLWINDOW（不进任务栏 / Alt+Tab）",
                 (ex & WS_EX_TOOLWINDOW) != 0, "exstyle=0x" + ex.ToString("X8"));
+            // v2.1：浮窗只做展示 —— 恒带 WS_EX_TRANSPARENT（鼠标点击穿透、不拦截下层窗口），
+            // 不再有锁定位置/鼠标穿透开关，也不接收拖动 / 双击 / 右键。
+            check("扩展样式含 WS_EX_TRANSPARENT（纯展示，鼠标点击穿透）",
+                (ex & WS_EX_TRANSPARENT) != 0, "exstyle=0x" + ex.ToString("X8"));
             check("扩展样式含 WS_EX_TOPMOST",
                 (ex & WS_EX_TOPMOST) != 0, "exstyle=0x" + ex.ToString("X8"));
             check("ShowInTaskbar = false", !ov.ShowInTaskbar, "ShowInTaskbar=" + ov.ShowInTaskbar);
@@ -3962,49 +3951,40 @@ namespace PerfOverlay
             int t1 = TopmostGuard.TickCount;
             check("层级守护定时器在转（1.3 秒内至少 2 轮）", t1 - t0 >= 2, t0 + " → " + t1);
 
-            // ---------- 能拖到任务栏上，而且真的压在任务栏之上 ----------
+            // ---------- 层级守护：临时把测试窗摆到任务栏区域上方，验证 Z 序与遮挡自愈 ----------
             //
-            // 这是 1.0.1 做反的地方：位置被夹到 workBottom-h（= 任务栏顶边再往上一个窗口高），
-            // 于是「拖到任务栏」直接被挡住。现在基线是整块屏幕，允许落在任务栏区域。
-            //
-            // 断言分两步，缺一不可：
-            // a) 几何：底部确实越过任务栏顶边（说明位置没被夹回工作区）；
-            // b) Z 序：在真实枚举顺序里浮窗排在 Shell_TrayWnd 前面（说明没被任务栏盖住）。
-            //    只验 a 是假绿 —— 位置到了但被任务栏压着，肉眼依旧看不到。
+            // v2.1 起浮窗固定在顶部三档、不可拖动，也不再承诺放到任务栏区域；
+            // 但 TopmostGuard（任务栏/全屏遮挡时重新置顶）仍需验证，所以这里用 Win32 直接给测试窗摆位，
+            // 不走产品定位逻辑。断言分两步：Z 序在 Shell_TrayWnd 之前；被顶掉后能检测遮挡并重申回来。
             var trayHwnd = OverlayNative.FindWindow("Shell_TrayWnd", null);
             if (trayHwnd == IntPtr.Zero) trayHwnd = OverlayNative.FindWindow("Shell_SecondaryTrayWnd", null);
 
-            var sb2 = new AppSettings { OffsetY = 9999 };   // 离谱的偏移，逼它一路贴到屏幕最底
-            ov.ApplySettings(sb2, false);
-            ov.UpdateLayout();
-
-            OverlayNative.RECT wr2;
-            OverlayNative.GetWindowRect(ovHwnd, out wr2);
-
             if (trayHwnd != IntPtr.Zero)
             {
-                OverlayNative.RECT tr;
+                OverlayNative.RECT tr, wr2;
                 OverlayNative.GetWindowRect(trayHwnd, out tr);
+                OverlayNative.GetWindowRect(ovHwnd, out wr2);
+                int tW = wr2.Right - wr2.Left, tH = wr2.Bottom - wr2.Top;
+                int testX = tr.Left + 16, testY = tr.Top - Math.Max(8, tH / 2);
 
-                check("浮窗能落进任务栏区域（位置不再被夹回工作区）",
-                    wr2.Bottom > tr.Top,
-                    "浮窗底 " + wr2.Bottom + " / 任务栏顶 " + tr.Top);
+                OverlayNative.SetWindowPos(ovHwnd, IntPtr.Zero, testX, testY, tW, tH,
+                    OverlayNative.SWP_NOZORDER | OverlayNative.SWP_NOACTIVATE);
+                sb.AppendLine("[信息] 测试摆位：浮窗临时移到任务栏区域以验证层级守护（非产品定位）");
 
                 // 重申一次再比 Z 序：这一轮就是 Tick 在遮挡时做的事
                 TopmostGuard.ForceReassert();
 
                 int zi = TopmostGuard.ZOrderIndex(ovHwnd);
                 int zt = TopmostGuard.ZOrderIndex(trayHwnd);
-                check("浮窗在 Z 序上高于任务栏（枚举顺序更靠前）",
+                check("测试摆位下浮窗在 Z 序上高于任务栏（枚举顺序更靠前）",
                     zi >= 0 && zt >= 0 && zi < zt, "浮窗 #" + zi + " / 任务栏 #" + zt);
 
                 // 确定性构造「被盖住」：把浮窗退出 topmost 组（HWND_NOTOPMOST），
                 // 此刻 topmost 的任务栏必然压在它上面 —— 这正是用户看到的现象。
-                // 造一个假窗口去压它反而不可靠（同 band 内的提升序列对非分层窗口不稳）。
                 TopmostGuard.Suspend();
-                OverlayNative.SetWindowPos(ovHwnd, new IntPtr(-2) /* HWND_NOTOPMOST */,
-                    0, 0, 0, 0,
-                    OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE);
+                // 这里不能带 SWP_NOZORDER：HWND_NOTOPMOST 会被忽略，浮窗仍留在 topmost 组里。
+                OverlayNative.SetWindowPos(ovHwnd, new IntPtr(-2) /* HWND_NOTOPMOST */, testX, testY, tW, tH,
+                    OverlayNative.SWP_NOACTIVATE);
                 Thread.Sleep(100);
 
                 bool occ = TopmostGuard.CheckOcclusionNow();
@@ -4024,17 +4004,12 @@ namespace PerfOverlay
             }
             else
             {
-                sb.AppendLine("[信息] 找不到 Shell_TrayWnd，跳过任务栏断言");
+                sb.AppendLine("[信息] 找不到 Shell_TrayWnd，跳过任务栏层级断言");
             }
 
-            // 右键菜单文案必须跟着语言走。ContextMenu 是独立弹出层，资源查找链和主窗口
-            // 不是同一条 —— 主面板文案全对，不代表它也能解析到语言字典，这里单独量。
-            var menuTexts = ov.MenuTexts();
-            bool menuOk = menuTexts.Length == 3
-                          && Array.IndexOf(menuTexts, L10n.T("L.CtxSettings")) >= 0
-                          && Array.IndexOf(menuTexts, L10n.T("L.CtxHide")) >= 0
-                          && Array.IndexOf(menuTexts, L10n.T("L.CtxExit")) >= 0;
-            check("右键菜单文案随语言（" + L10n.Current + "）", menuOk, string.Join(" / ", menuTexts));
+            // v2.1：浮窗只做展示 —— 不再有右键菜单，也没有任何浮窗鼠标交互。
+            check("浮窗没有右键菜单（纯展示、从托盘打开面板）", ov.ContextMenu == null,
+                ov.ContextMenu == null ? "ContextMenu=null" : "仍有菜单");
 
             ov.Close();
 
@@ -4179,16 +4154,11 @@ namespace PerfOverlay
             string oldHotkey = _settings != null ? (_settings.Hotkey ?? "") : "";
             string oldTheme = _settings != null ? (_settings.Theme ?? "") : "";
             string oldLang = _settings != null ? (_settings.Language ?? "") : "";
-            // OffsetX/OffsetY 是浮窗的拖动/贴角状态，面板 Bind 时的克隆里不会更新它；
-            // 不带回的话，第二次开关会用 Bind 时的旧偏移覆盖浮窗当前位置，
-            // 既让复位判错档位，又会在存盘时把旧偏移写进 settings.json。
+            // 固定档位 / 记屏状态由浮窗侧维护，面板 Bind 时的克隆是打开那一刻的快照；
+            // 不带回的话，点一下设置项就会把浮窗弹回旧档位或旧屏幕。
             if (_settings != null)
             {
-                cfg.OffsetX = _settings.OffsetX;
-                cfg.OffsetY = _settings.OffsetY;
                 cfg.HAlign = _settings.HAlign;
-                cfg.CenterOffsetX = _settings.CenterOffsetX;
-                cfg.CenterOffsetPending = _settings.CenterOffsetPending;
                 // MonitorId 同理：面板克隆是打开那一刻的快照，
                 // 不带回的话点一下「显示项」开关就会把浮窗弹回上次那块屏。
                 cfg.MonitorId = _settings.MonitorId;
