@@ -223,7 +223,6 @@ STRINGS = [
     ("CheckFailed",     "检查失败，请稍后重试",              "Check failed, please try again later"),
     ("NewVersion",      "发现新版本 v{0}，当前 v{1}",        "New version v{0} available — you have v{1}"),
     ("UpToDate",        "已是最新版本（v{0}）",             "You are up to date (v{0})"),
-    ("OpenGithub",      "打开 GitHub",                   "GitHub"),
     ("GoDownload",      "前往下载",                       "Download"),
     ("CheckUpdate",     "检查更新",                       "Check"),
     # 两个入口要能一眼分清：自动＝下载替换重启，手动＝只打开下载页。

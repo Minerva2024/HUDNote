@@ -152,7 +152,6 @@
     <sys:String x:Key="L.CheckFailed">Check failed, please try again later</sys:String>
     <sys:String x:Key="L.NewVersion">New version v{0} available — you have v{1}</sys:String>
     <sys:String x:Key="L.UpToDate">You are up to date (v{0})</sys:String>
-    <sys:String x:Key="L.OpenGithub">GitHub</sys:String>
     <sys:String x:Key="L.GoDownload">Download</sys:String>
     <sys:String x:Key="L.CheckUpdate">Check</sys:String>
     <sys:String x:Key="L.UpdateNow">Auto update</sys:String>

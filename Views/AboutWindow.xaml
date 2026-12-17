@@ -65,14 +65,9 @@
                            FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
                            TextWrapping="Wrap" Margin="0,6,0,0" />
 
-                <Grid Margin="0,18,0,0">
-                    <Button x:Name="BtnRepo" Content="{DynamicResource L.OpenGithub}" HorizontalAlignment="Left"
-                            Style="{StaticResource GhostButton}" Padding="12,6"
-                            Click="OnOpenRepo" />
-                    <Button x:Name="BtnDone" Content="{DynamicResource L.Done}" HorizontalAlignment="Right"
-                            Style="{StaticResource PrimaryButton}" Padding="16,6"
-                            Click="OnCloseClick" />
-                </Grid>
+                <Button x:Name="BtnDone" Content="{DynamicResource L.Done}" HorizontalAlignment="Right"
+                        Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,18,0,0"
+                        Click="OnCloseClick" />
             </StackPanel>
         </Grid>
     </Border>

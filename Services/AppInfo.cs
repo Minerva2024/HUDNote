@@ -4,11 +4,9 @@ using System.Reflection;
 
 namespace PerfOverlay.Services
 {
-    /// <summary>程序自身信息（版本号 / 当前 exe 路径 / 仓库地址）。</summary>
+    /// <summary>程序自身信息（版本号 / 当前 exe 路径）。</summary>
     public static class AppInfo
     {
-        public const string RepoUrl = "https://github.com/cjx2022/PerfOverlay";
-
         /// <summary>当前版本，如 "2.0.1"。取程序集版本，改版本号只改 csproj。</summary>
         public static string CurrentVersion
         {
