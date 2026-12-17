@@ -42,6 +42,12 @@ namespace PerfOverlay.Services
         /// </summary>
         public bool FollowCaptureReady;
 
+        /// <summary>
+        /// 进程白名单是否放行（false = 当前前台程序不在白名单内，浮窗不显示、帧数采集已暂停）。
+        /// 默认 true：探针/构造快照不以白名单为由隐藏浮窗；MonitorHost.Build 会按实际状态覆盖。
+        /// </summary>
+        public bool WhitelistAllowed = true;
+
         public double GpuPercent;
         public bool GpuOk;
         public string GpuDetail = "";
@@ -123,6 +129,11 @@ namespace PerfOverlay.Services
         private bool _framesStarted;
         private string _framesWhy = "";
         private readonly int _selfPid = System.Diagnostics.Process.GetCurrentProcess().Id;
+
+        /// <summary>白名单当前是否放行。默认 false：白名单开启且尚未确认放行前不显示也不采集。</summary>
+        private volatile bool _whitelistAllowed;
+        /// <summary>帧采集是否被白名单暂停（恢复时据此重启 PresentMon）。</summary>
+        private bool _framesPausedByWhitelist;
 
         // ==================================================================
         // 采集自恢复（0.9.10）
@@ -247,6 +258,9 @@ namespace PerfOverlay.Services
 
         public bool FramesRunning { get { return Frames.IsRunning; } }
 
+        /// <summary>白名单当前是否放行（false = 浮窗隐藏且帧数采集已暂停）。</summary>
+        public bool WhitelistAllowed { get { return _whitelistAllowed; } }
+
         /// <summary>正在采集的进程名，面板上显示「采集目标」用。空串表示还没有目标。</summary>
         public string FramesTarget { get { return Frames.TargetName; } }
 
@@ -368,10 +382,8 @@ namespace PerfOverlay.Services
                         // 自己在前台时保持上一个目标，避免点开浮窗后数字掉成 "—"
                         fgPid = 0;
                     }
-                    if (fgPid > 0)
-                    {
-                        Frames.SetTarget(fgPid, ForegroundWatcher.ProcessNameOf(fgPid));
-                    }
+                    // 白名单（v1.3）：前台不在名单内时不设目标并暂停帧采集；名单内才 SetTarget。
+                    ApplyWhitelist(s, fgPid);
 
                     if (tick % 20 == 0) Frames.SweepQueues();
 
@@ -386,7 +398,8 @@ namespace PerfOverlay.Services
 
                     // 采集自愈：进程掉了、会话没建起来、或建起来却不出数，统一走这一个入口。
                     // 每一轮都过一遍（只是读几个字段），手动恢复按钮才能在最坏 250ms 内生效。
-                    TickFramesHealth(snap);
+                    // 白名单暂停期间（PresentMon 是我们主动停的）不能走自愈，否则会马上被重建回来。
+                    if (_whitelistAllowed) TickFramesHealth(snap);
 
                     var h = Updated;
                     if (h != null)
@@ -527,6 +540,8 @@ namespace PerfOverlay.Services
 
             if (s != null && s.ShowClock) snap.ClockText = FormatClock(DateTime.Now);
             if (s != null && s.ShowUptime) snap.UptimeText = AppRuntime.FormatUptime();
+
+            snap.WhitelistAllowed = _whitelistAllowed;
 
             // 跟随采集目标窗口：目标 PID 随前台切换而变，必须每轮填。
             // 「就绪」要求确实在采帧数（开了任一帧数项 + PresentMon 进程活着 + 健康状态不是失败）——
@@ -923,6 +938,91 @@ namespace PerfOverlay.Services
         /// **不**看「用户当前画面有没有帧」—— 桌面静止时那个值本来就该是 0，
         /// 拿它当故障证据会让人在空闲时反复重建会话（每次重建都要拆一条系统级 ETW 会话）。
         /// </summary>
+        /// <summary>
+        /// 进程白名单（v1.3）：只有名单内程序在前台时才把帧采集目标指向它；
+        /// 不在名单内（含空白名单）→ 暂停帧数采集（PresentMon 停止），浮窗由快照标记隐藏。
+        /// 「本程序窗口在前台」（fgPid=0，例如打开设置面板）时保持上一次判定，不折腾采集。
+        /// </summary>
+        private void ApplyWhitelist(AppSettings s, int fgPid)
+        {
+            bool enabled = s != null && s.WhitelistEnabled;
+            string list = s != null ? (s.WhitelistProcesses ?? "") : "";
+
+            if (!enabled)
+            {
+                // 功能关闭：全部放行，并把白名单暂停过的帧采集恢复回来
+                _whitelistAllowed = true;
+                ResumeFramesIfPausedByWhitelist();
+                if (fgPid > 0) Frames.SetTarget(fgPid, ForegroundWatcher.ProcessNameOf(fgPid));
+                return;
+            }
+
+            if (fgPid <= 0)
+            {
+                // 自己在前台（设置面板/浮窗/托盘菜单）或没有前台：保持上次结果；
+                // 若白名单开启后还没放行过（启动首帧就是自己），按不放行处理。
+                if (!_whitelistAllowed) PauseFramesForWhitelist();
+                return;
+            }
+
+            string fgName = ForegroundWatcher.ProcessNameOf(fgPid);
+            bool allow = ProcessWhitelist.IsAllowed(true, list, fgName);
+            _whitelistAllowed = allow;
+            if (allow)
+            {
+                Frames.SetTarget(fgPid, fgName);
+                ResumeFramesIfPausedByWhitelist();
+            }
+            else
+            {
+                PauseFramesForWhitelist();
+            }
+        }
+
+        /// <summary>白名单不放行：停掉帧数采集（PresentMon），并标出状态；幂等。</summary>
+        private void PauseFramesForWhitelist()
+        {
+            _framesPausedByWhitelist = true;
+            _recoveryRequested = false;
+            if (Frames.IsRunning)
+            {
+                try { Frames.Stop(); }
+                catch (Exception) { }
+            }
+            _framesStarted = false;
+            _pendingAt = double.NaN;
+            _hadFramesThisRun = false;
+            SetHealth("whitelist", L10n.T("L.StWhitelistPaused"));
+        }
+
+        /// <summary>白名单重新放行：如果之前是被白名单停掉的，重启 PresentMon 并重置健康状态。</summary>
+        private void ResumeFramesIfPausedByWhitelist()
+        {
+            if (!_framesPausedByWhitelist) return;
+            _framesPausedByWhitelist = false;
+            if (!Frames.PresentMonFound || !PrivilegeHelper.CanCaptureFrames)
+            {
+                // 没权限 / 没 PresentMon：让 TickFramesHealth 的 missing / nopriv 分支去报状态
+                return;
+            }
+            _recoveryRequested = false;     // 白名单暂停期间的「手动恢复」请求不用再补一次重建
+            try
+            {
+                ClearResidualSessions("白名单恢复前");
+                Frames.CaptureLatency = false;
+                _framesStarted = Frames.Start();
+                if (!_framesStarted && Frames.LastError.Length > 0) _framesWhy = Frames.LastError;
+            }
+            catch (Exception) { }
+            _linesSeen = 0;
+            _linesChangedAt = NowSec();
+            _pendingAt = double.NaN;
+            _hadFramesThisRun = false;
+            _recoverFails = 0;
+            _lastRecoverAt = -999;
+            SetHealth("starting", "");
+        }
+
         private void TickFramesHealth(MetricsSnapshot snap)
         {
             if (!Frames.PresentMonFound)

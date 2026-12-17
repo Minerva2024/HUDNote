@@ -535,6 +535,12 @@
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.FollowTarget}"
                                       ToolTip="{DynamicResource L.FollowTargetTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+                            <!-- v1.3：进程白名单（默认开启）—— 只有名单内程序在前台时才采集帧数并显示浮窗；
+                                 空白名单 = 不采集、不显示。 -->
+                            <CheckBox x:Name="ChkWhitelist" Grid.Row="2" Grid.Column="2"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.WhitelistEnabled}"
+                                      ToolTip="{DynamicResource L.WhitelistEnabledTip}"
+                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
                         </Grid>
 
                         <!-- 两行两列：左列标签、右列控件，两行的控件左边缘必须落在同一竖线，
@@ -628,6 +634,28 @@
                                 </Grid>
                             </Grid>
                         </Grid>
+
+                        <!-- v1.3 进程白名单输入：进程名，多个用逗号分隔（写 game 或 game.exe 都行）。
+                             左侧标签列固定 84 + 12 间距，切换语言时输入框位置不漂（零位移体检会量）。 -->
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="84" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="TxtWhitelistLabel" Grid.Column="0" Text="{DynamicResource L.WhitelistLabel}" FontSize="12"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
+                            <Border Grid.Column="1" Height="28" Margin="12,0,0,0" Background="{DynamicResource InputBg}"
+                                    BorderBrush="{DynamicResource WindowBorder}" BorderThickness="1" CornerRadius="6">
+                                <TextBox x:Name="TxtWhitelist" Background="Transparent" BorderThickness="0"
+                                         Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"
+                                         FontSize="12" Padding="6,0" VerticalContentAlignment="Center"
+                                         MaxLength="1000" TextChanged="OnWhitelistChanged"
+                                         ToolTip="{DynamicResource L.WhitelistTip}" />
+                            </Border>
+                        </Grid>
+                        <TextBlock x:Name="TxtWhitelistHint" Margin="96,5,0,0" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextHint}"
+                                   Text="{DynamicResource L.WhitelistHint}" />
 
                     </StackPanel>
                 </Border>

@@ -393,6 +393,63 @@ namespace PerfOverlay.Services
             w("");
         }
 
+        /// <summary>
+        /// v1.3 进程白名单：只有名单内程序才采集/显示（用户确认的规则：
+        /// 默认开启；按进程名匹配（game 与 game.exe 等价、忽略大小写）；空白名单 = 全部不采集不显示）。
+        /// </summary>
+        private static void RunWhitelistChecks(Action<string> w)
+        {
+            w("--- 进程白名单（v1.3：仅名单内程序采集并显示）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            // 1) 匹配规则真值表：IsAllowed(enabled, list, processName)
+            check("功能关闭 → 全部放行", ProcessWhitelist.IsAllowed(false, "", "anything"), "enabled=false");
+            check("开启 + 空白名单 → 拒绝", !ProcessWhitelist.IsAllowed(true, "", "game"), "空名单");
+            check("开启 + 只有分隔符 → 拒绝", !ProcessWhitelist.IsAllowed(true, " , ; ，；  ", "game"), "空名单");
+            check("开启 + 名单命中（带 .exe）", ProcessWhitelist.IsAllowed(true, "game.exe, msedge.exe", "game"), "game.exe → game");
+            check("开启 + 名单命中（大小写 / 后缀等价）", ProcessWhitelist.IsAllowed(true, "GAME", "game.exe"), "GAME → game.exe");
+            check("开启 + 名单命中（不带后缀）", ProcessWhitelist.IsAllowed(true, "game", "Game.EXE"), "game → Game.EXE");
+            check("开启 + 不在名单 → 拒绝", !ProcessWhitelist.IsAllowed(true, "game.exe, msedge.exe", "chrome"), "chrome");
+            check("中文分隔符也能拆", ProcessWhitelist.Parse("game.exe；msedge.exe，foo、bar").Length == 4,
+                ProcessWhitelist.Parse("game.exe；msedge.exe，foo、bar").Length.ToString());
+            check("去重", ProcessWhitelist.Parse("game.exe, GAME, game").Length == 1,
+                ProcessWhitelist.Parse("game.exe, GAME, game").Length.ToString());
+
+            // 2) 默认开启 + 迁移 + 关掉后不被覆盖
+            var fresh = new AppSettings();
+            check("新用户默认开启白名单", fresh.WhitelistEnabled, "WhitelistEnabled=" + fresh.WhitelistEnabled);
+            check("新用户空白名单默认不放行任何程序", !fresh.AllowsProcess("game"),
+                "AllowsProcess(game)=" + fresh.AllowsProcess("game"));
+
+            var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
+            Func<string, AppSettings> read = text =>
+            {
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+                    return (AppSettings)ser.ReadObject(ms);
+            };
+            var migrated = AppSettings.Migrate(read("{\"ShowFps\":true}"));
+            check("老配置升级后默认开启", migrated.WhitelistEnabled && migrated.SchemaVersion >= 4,
+                "WhitelistEnabled=" + migrated.WhitelistEnabled + " SchemaVersion=" + migrated.SchemaVersion);
+            var offAgain = AppSettings.Migrate(read("{\"ShowFps\":true,\"WhitelistEnabled\":false,\"SchemaVersion\":4}"));
+            check("用户关掉后保存不再被打开", !offAgain.WhitelistEnabled, "WhitelistEnabled=" + offAgain.WhitelistEnabled);
+
+            // 3) 名单写回/判定：加入名单后放行，其它程序仍拒
+            var s = new AppSettings();
+            s.WhitelistProcesses = "game.exe, msedge";
+            check("加入名单后放行（game）", s.AllowsProcess("game"), "game");
+            check("加入名单后放行（MSEDGE.EXE）", s.AllowsProcess("MSEDGE.EXE"), "MSEDGE.EXE");
+            check("名单外程序仍拒绝", !s.AllowsProcess("notepad"), "notepad");
+
+            w(string.Format("  进程白名单：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
         private static void RunEtwKeepChecks(Action<string> w)
         {
             int pass = 0, fail = 0;
@@ -513,17 +570,18 @@ namespace PerfOverlay.Services
             var cfg = SettingsStore.Load();
             w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}  （旧字段 ShowTemp={3}）",
                 cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp, cfg.ShowTemp));
-            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 跟随采集目标={11}",
+            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 跟随采集目标={11} 白名单={12}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
                 OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime),
-                OnOff(cfg.FollowTargetWindow)));
+                OnOff(cfg.FollowTargetWindow), OnOff(cfg.WhitelistEnabled)));
             w("配置来源: " + (File.Exists(SettingsStore.FilePath) ? SettingsStore.FilePath : "无配置文件（首启默认值）"));
             RunSettingsMigrationChecks(w);
             RunV12SettingsChecks(w);
             RunUptimeChecks(w);
             RunFollowTargetChecks(w);
             RunClockChecks(w);
+            RunWhitelistChecks(w);
             w(string.Format("界面主题: 设置={0}  实际生效={1}  系统偏好深色={2}",
                 string.IsNullOrEmpty(cfg.Theme) ? "(未设置)" : cfg.Theme,
                 ThemeManager.Effective,

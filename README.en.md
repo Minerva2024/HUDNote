@@ -38,13 +38,13 @@
 | Time | off | Hour:minute:second, with a renameable prefix (default "时"), reorderable |
 | Uptime | **on** | Time since this app session started, hh:mm:ss; after Time by default |
 
-Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default is one short line. Metrics you leave off never open a counter and hold no handles.
+Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default is one short line. Metrics you leave off never open a counter and hold no handles. **The process whitelist is on by default and starts empty: nothing is captured and no overlay is shown until you add process names (e.g. `game.exe`, comma separated) under Behavior → Processes in the control panel; only those programs are captured and shown while they are in the foreground.**
 
 - **Appearance**: theme Light / Dark / System (instant) · font size S / M / L · six text colors · text outline · opacity 30–100% · refresh 0.25–2 s · horizontal / vertical layout
 - **Language**: Chinese / English, one click in the footer (instant, no restart); follows the Windows display language on first launch
 - **Items**: drag to reorder (left column top-down, then the right column) · click the name bubble to rename a metric on the overlay, with one-click restore
 - **Interaction**: drag to move (position is remembered) · double-click to open the panel · right-click menu (panel / hide / exit) · tray double-click opens the panel
-- **Behavior**: lock position · click-through · start at login · tray icon · follow capture target (on by default) · monitor selection · reset to the top-right corner
+- **Behavior**: lock position · click-through · start at login · tray icon · follow capture target (on by default) · process whitelist (on by default) · monitor selection · reset to the top-right corner
 - **Color shift**: temperature ≥ 80 °C and memory / VRAM ≥ 90% turn the number red, and it reverts when the reading comes back down
 
 <p align="center">
@@ -68,6 +68,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **No "auto-hide in games / auto-show on exit"**: Windows exposes no public, reliable way to tell whether the foreground app is a game. Guessing by process name only covers default install paths, guessing by fullscreen cannot separate a game from a video, and windowed games slip through. If it cannot be dependable, the switch is not offered.
 - **In-place update needs a writable folder**: if the exe sits in Program Files without elevation, the app opens the download page instead; MSIX / Store builds update through the Store.
 - **Not visible in exclusive fullscreen**: this is a non-injected overlay, nothing hooks the game's frame. Windows does not compose overlay windows over exclusive fullscreen, so use borderless / windowed fullscreen instead.
+- **Process whitelist** (on by default): only programs on the list are frame-captured and shown while in the foreground; an empty list captures and shows nothing. Matching is by process name (`game` and `game.exe` are equivalent, case-insensitive; comma / semicolon / space separated). When the foreground program is not listed the overlay is hidden and frame capture is paused (PresentMon stopped); it resumes when a listed program returns. This only affects frame capture and overlay visibility — CPU / memory / GPU / temperature sampling continues.
 - **Follow capture target** (on by default): pins the overlay inside the client area of the frame-capture target (the foreground app) window; position presets and drag offsets are relative to that window. Only active while frame capture is ready — if no frame metric is enabled, elevation was declined or PresentMon is not running, the overlay falls back to the screen position. When the target is covered (no longer foreground), minimized, smaller than the overlay or closed, the overlay is hidden off-screen and returns when the target comes back. Opening the settings panel or clicking the overlay itself does not count as leaving the target.
 - **Frame time is not display latency**: it excludes render queueing, composition, scan-out and panel response. Do not use it as input or end-to-end latency.
 - **Anti-cheat / security software** may block ETW and make FPS unavailable. The panel says "capture blocked" and recovers automatically when you leave the game, or you can press "Recover" to rebuild the session.
@@ -82,6 +83,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 1. Grab `PerfOverlay-1.2.1.exe` from [Releases](https://github.com/cjx2022/PerfOverlay/releases/latest).
 2. Run it. First launch asks for administrator once (needed for frame capture).
 3. The overlay appears in the top-right corner. Double-click it, or click the tray icon, to open the control panel.
+4. The process whitelist is on by default and empty: on first use add the program names you want the overlay for (e.g. `game.exe, msedge.exe`) under Behavior → Processes in the control panel, otherwise nothing is captured or shown. While the whitelist is empty the overlay is not visible — right-click the tray icon to open the control panel.
 
 Settings live in `%APPDATA%\PerfOverlay\settings.json`; the capture binaries are unpacked to `%LOCALAPPDATA%\PerfOverlay\bin\{version}\`. A `tools\PresentMon.exe` next to the exe takes priority. To uninstall, delete those two folders and the exe.
 

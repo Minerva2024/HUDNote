@@ -1626,12 +1626,12 @@ namespace PerfOverlay.Views
 
         /// <summary>
         /// 诊断用：「行为」卡里的开关，顺序是行优先（左、右、左、右…）。
-        /// v1.3 起五项，从两列两行扩成两列三行（第 5 项在第三行左列）；
+        /// v1.3 起六项，两列三行（第 5 项跟随采集目标在第三行左列，第 6 项白名单在第三行右列）；
         /// 两列是否对齐、文字是否被压窄、同一行是否顶对齐都必须能量。
         /// </summary>
         public System.Windows.FrameworkElement[] BehaviorSwitches()
         {
-            return new System.Windows.FrameworkElement[] { ChkLock, ChkThrough, ChkStartup, ChkTray, ChkFollowTarget };
+            return new System.Windows.FrameworkElement[] { ChkLock, ChkThrough, ChkStartup, ChkTray, ChkFollowTarget, ChkWhitelist };
         }
 
         /// <summary>诊断用：底栏（语言 / 版本与更新 / 恢复默认 / 完成）。</summary>
@@ -1676,7 +1676,7 @@ namespace PerfOverlay.Views
             var pb = PositionButtons();
             for (int i = 0; i < pb.Length; i++) add(posNames[i], pb[i]);
 
-            string[] behNames = { "ChkLock", "ChkThrough", "ChkStartup", "ChkTray", "ChkFollowTarget" };
+            string[] behNames = { "ChkLock", "ChkThrough", "ChkStartup", "ChkTray", "ChkFollowTarget", "ChkWhitelist" };
             var bs = BehaviorSwitches();
             for (int i = 0; i < bs.Length; i++) add(behNames[i], bs[i]);
 
@@ -1695,6 +1695,7 @@ namespace PerfOverlay.Views
 
             add("TxtTextColor", TxtTextColor);
             add("HotkeyBox", HotkeyBox);
+            add("TxtWhitelist", TxtWhitelist);
             return sb.ToString();
         }
 
@@ -1872,6 +1873,8 @@ namespace PerfOverlay.Views
             ChkThrough.IsChecked = _s.ClickThrough;
             ChkTray.IsChecked = _s.ShowTrayIcon;
             ChkFollowTarget.IsChecked = _s.FollowTargetWindow;
+            ChkWhitelist.IsChecked = _s.WhitelistEnabled;
+            TxtWhitelist.Text = _s.WhitelistProcesses ?? "";
             ShowHotkey(_s.Hotkey, false, null);
             SetPositionMode(-1);
 
@@ -1996,6 +1999,11 @@ namespace PerfOverlay.Views
             else if (health == "recovering")
             {
                 SetStatus(StatusWarn, L10n.T("L.StRecovering"));
+            }
+            else if (health == "whitelist")
+            {
+                // 白名单启用且当前程序不在名单内：帧数采集是程序主动停的，不是故障，不应引导「恢复」。
+                SetStatus(StatusWarn, L10n.T("L.StWhitelistPaused"));
             }
             else if (health == "starved" || health == "stalled")
             {
@@ -2143,6 +2151,8 @@ namespace PerfOverlay.Views
             _s.ClickThrough = ChkThrough.IsChecked == true;
             _s.ShowTrayIcon = ChkTray.IsChecked == true;
             _s.FollowTargetWindow = ChkFollowTarget.IsChecked == true;
+            _s.WhitelistEnabled = ChkWhitelist.IsChecked == true;
+            _s.WhitelistProcesses = (TxtWhitelist.Text ?? "").Trim();
             _s.StartWithWindows = ChkStartup.IsChecked == true;
             // ItemOrder / NameXxx 不在这里读：它们由拖动与改名事件直接写进 _s，
             // 这里再读一遍反而会拿到界面初始化时的旧值。
@@ -2158,6 +2168,9 @@ namespace PerfOverlay.Views
         }
 
         private void OnAnyOptionChanged(object sender, RoutedEventArgs e) { Emit(); RefreshTempUi(); }
+
+        /// <summary>白名单输入框：边输入边写回配置（保存由 App 的防抖计时器负责，Bind 期 _loading 会挡住）。</summary>
+        private void OnWhitelistChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) { Emit(); }
 
         private void OnColorChanged(object sender, RoutedEventArgs e) { Emit(); }
 

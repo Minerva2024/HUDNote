@@ -79,6 +79,11 @@
     <sys:String x:Key="L.TrayIconTip">关掉浮窗后还能从托盘找回；与浮窗不能同时关闭</sys:String>
     <sys:String x:Key="L.FollowTarget">跟随采集目标</sys:String>
     <sys:String x:Key="L.FollowTargetTip">浮窗固定到帧数采集目标（前台程序）的窗口内，位置档位与拖动偏移都相对该窗口；目标被遮挡、最小化、过小或采集失效时隐藏，没有采集目标时回落到屏幕位置</sys:String>
+    <sys:String x:Key="L.WhitelistEnabled">启用白名单</sys:String>
+    <sys:String x:Key="L.WhitelistEnabledTip">开启后只有白名单内的程序在前台时才采集帧数并显示浮窗；空白名单 = 不采集、不显示</sys:String>
+    <sys:String x:Key="L.WhitelistLabel">白名单程序</sys:String>
+    <sys:String x:Key="L.WhitelistTip">进程名，多个用逗号分隔，如 game.exe, msedge.exe；写 game 或 game.exe 均可，忽略大小写</sys:String>
+    <sys:String x:Key="L.WhitelistHint">仅名单内的程序在前台时采集帧数并显示浮窗；空白名单 = 不采集、不显示</sys:String>
     <sys:String x:Key="L.KeepOneVisible">浮窗与托盘图标不能同时关闭，已恢复托盘图标；否则将没有任何可操作的入口</sys:String>
     <sys:String x:Key="L.TrayIconLocked">浮窗已隐藏：托盘图标是唯一入口，先显示浮窗再关闭</sys:String>
     <sys:String x:Key="L.PosLabel">浮窗位置</sys:String>
@@ -108,6 +113,7 @@
     <sys:String x:Key="L.StCapturing">采集中（前台窗口）</sys:String>
     <sys:String x:Key="L.StStarting">采集启动中…</sys:String>
     <sys:String x:Key="L.StRecovering">正在恢复采集…</sys:String>
+    <sys:String x:Key="L.StWhitelistPaused">白名单：当前程序不在名单内，帧数采集已暂停</sys:String>
     <sys:String x:Key="L.StNoOutput">采集没有输出</sys:String>
     <sys:String x:Key="L.StAutoRecover">{0}，正在自动恢复…</sys:String>
     <sys:String x:Key="L.StExhausted">采集失效</sys:String>

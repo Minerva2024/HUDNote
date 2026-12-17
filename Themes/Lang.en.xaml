@@ -79,6 +79,11 @@
     <sys:String x:Key="L.TrayIconTip">A way back after the overlay is hidden; cannot be off while the overlay is also off</sys:String>
     <sys:String x:Key="L.FollowTarget">Follow target</sys:String>
     <sys:String x:Key="L.FollowTargetTip">Pins the overlay inside the frame-capture target window (the foreground app); position presets and drag offsets are relative to that window. Hides when the target is covered, minimized, too small or capture fails; falls back to the screen position when there is no capture target</sys:String>
+    <sys:String x:Key="L.WhitelistEnabled">Whitelist</sys:String>
+    <sys:String x:Key="L.WhitelistEnabledTip">When on, only programs in the whitelist are frame-captured and shown; an empty list captures and shows nothing</sys:String>
+    <sys:String x:Key="L.WhitelistLabel">Processes</sys:String>
+    <sys:String x:Key="L.WhitelistTip">Process names, comma separated (e.g. game.exe, msedge.exe); with or without .exe, case-insensitive</sys:String>
+    <sys:String x:Key="L.WhitelistHint">Only listed programs are captured and shown; an empty list captures and shows nothing</sys:String>
     <sys:String x:Key="L.KeepOneVisible">Overlay and tray icon cannot both be hidden. The tray icon was restored — otherwise no entry point would remain.</sys:String>
     <sys:String x:Key="L.TrayIconLocked">Overlay is hidden: the tray icon is the only way back. Show the overlay first.</sys:String>
     <sys:String x:Key="L.PosLabel">Position</sys:String>
@@ -108,6 +113,7 @@
     <sys:String x:Key="L.StCapturing">Capturing (foreground window)</sys:String>
     <sys:String x:Key="L.StStarting">Starting capture…</sys:String>
     <sys:String x:Key="L.StRecovering">Recovering capture…</sys:String>
+    <sys:String x:Key="L.StWhitelistPaused">Whitelist: current app is not listed — frame capture paused</sys:String>
     <sys:String x:Key="L.StNoOutput">Capture produced no output</sys:String>
     <sys:String x:Key="L.StAutoRecover">{0} — recovering automatically…</sys:String>
     <sys:String x:Key="L.StExhausted">Capture failed</sys:String>

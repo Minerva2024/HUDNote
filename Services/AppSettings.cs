@@ -63,8 +63,18 @@ namespace PerfOverlay.Services
         /// </summary>
         [DataMember(Order = 53)] public bool FollowTargetWindow = true;
 
-        /// <summary>配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（ShowUptime 默认开启）；3 = 新增跟随采集目标窗口（FollowTargetWindow 默认开启）。新对象直接是 3，旧文件读出来是 0/1/2。</summary>
-        [DataMember(Order = 27)] public int SchemaVersion = 3;
+        /// <summary>
+        /// 进程白名单：true = 只有名单内的程序才采集帧数并显示浮窗（默认开启）；
+        /// false = 不限制（旧行为）。空白名单时没有任何程序被允许（不采集、不显示）。
+        /// 老配置缺这个字段读成 false，经 SchemaVersion 4 迁移补回 true。
+        /// </summary>
+        [DataMember(Order = 54)] public bool WhitelistEnabled = true;
+
+        /// <summary>白名单进程名列表（逗号/分号/空白分隔，可带或不带 .exe，忽略大小写）。</summary>
+        [DataMember(Order = 55)] public string WhitelistProcesses = "";
+
+        /// <summary>配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（默认开启）；3 = 新增跟随采集目标窗口（默认开启）；4 = 新增进程白名单（默认开启）。新对象直接是 4，旧文件读出来是 0~3。</summary>
+        [DataMember(Order = 27)] public int SchemaVersion = 4;
 
         // ---- 外观 ----
         /// <summary>
@@ -202,6 +212,12 @@ namespace PerfOverlay.Services
                 if (!result.Contains(MetricKeys[i])) result.Add(MetricKeys[i]);
             }
             return result;
+        }
+
+        /// <summary>进程白名单判定（功能关闭时恒 true；启用时空白名单 = 全部拒绝）。</summary>
+        public bool AllowsProcess(string processName)
+        {
+            return ProcessWhitelist.IsAllowed(WhitelistEnabled, WhitelistProcesses, processName);
         }
 
         public void SetOrder(IList<string> keys)
@@ -362,6 +378,15 @@ namespace PerfOverlay.Services
                 s.FollowTargetWindow = true;
                 s.SchemaVersion = 3;
             }
+
+            // 1.3 起新增进程白名单且默认开启（空白名单 = 不采集不显示）。老配置缺字段读成 false，
+            // 这里按版本补回 true；用户关掉保存后 SchemaVersion 已是 4，不会再被打开。
+            if (s.SchemaVersion < 4)
+            {
+                s.WhitelistEnabled = true;
+                s.SchemaVersion = 4;
+            }
+            if (s.WhitelistProcesses == null) s.WhitelistProcesses = "";
 
             // 0.9.6 起有主题了。老配置里没有这个字段，反序列化得到 null，
             // 这里补成 light 并落盘，避免「null / "light"」两种写法在不同地方各自判空。

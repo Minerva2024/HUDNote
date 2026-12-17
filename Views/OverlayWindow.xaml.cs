@@ -948,11 +948,15 @@ namespace PerfOverlay.Views
         private FollowMode EvaluateAnchor(out System.Drawing.Rectangle anchor)
         {
             anchor = System.Drawing.Rectangle.Empty;
+
+            // 进程白名单：当前程序不在名单内 → 不显示（停到屏幕外），与是否跟随无关。
+            MetricsSnapshot snap = _lastSnap;
+            if (snap != null && !snap.WhitelistAllowed) return FollowMode.Hidden;
+
             if (_settings == null) return FollowMode.Screen;
 
             bool ready = false;
             int targetPid = 0;
-            MetricsSnapshot snap = _lastSnap;
             if (snap != null)
             {
                 ready = snap.FollowCaptureReady;
@@ -1019,13 +1023,23 @@ namespace PerfOverlay.Views
         private void FollowTick()
         {
             if (!IsLoaded || _dragging || !IsVisible) return;
+
+            MetricsSnapshot snap = _lastSnap;
+
+            // 白名单：不放行时浮窗应隐藏（与跟随开关无关）—— 已隐藏就不动，否则重定位一次。
+            bool whiteOk = snap == null || snap.WhitelistAllowed;
+            if (!whiteOk)
+            {
+                if (_followMode != FollowMode.Hidden) Reposition();
+                return;
+            }
+
             if (_settings == null || !_settings.FollowTargetWindow)
             {
                 if (_followMode != FollowMode.Screen) Reposition();
                 return;
             }
             // 没有采集目标且已经在屏幕定位：不用每 200ms 再枚举屏幕（未提权/未开帧数时就是这条路径）。
-            MetricsSnapshot snap = _lastSnap;
             bool ready = snap != null && snap.FollowCaptureReady && snap.TargetPid > 0;
             if (!ready && _followMode == FollowMode.Screen) return;
 
