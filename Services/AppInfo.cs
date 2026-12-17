@@ -9,7 +9,7 @@ namespace PerfOverlay.Services
     {
         public const string RepoUrl = "https://github.com/cjx2022/PerfOverlay";
 
-        /// <summary>当前版本，如 "1.2.3.1"。取程序集版本，改版本号只改 csproj。</summary>
+        /// <summary>当前版本，如 "2.0.1"。取程序集版本，改版本号只改 csproj。</summary>
         public static string CurrentVersion
         {
             get

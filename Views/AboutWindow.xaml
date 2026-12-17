@@ -57,6 +57,10 @@
                            FontSize="21" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimary}" />
 
+                <TextBlock Text="{DynamicResource L.AboutAuthor}"
+                           FontSize="12" Foreground="{DynamicResource TextSecondary}"
+                           Margin="0,4,0,0" />
+
                 <TextBlock Text="{DynamicResource L.AboutMeta}"
                            FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
                            TextWrapping="Wrap" Margin="0,6,0,0" />

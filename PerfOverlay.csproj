@@ -14,16 +14,16 @@
     <Platforms>x64</Platforms>
 
     <!-- 版本与署名 -->
-    <Version>1.2.3.1</Version>
-    <AssemblyVersion>1.2.3.1</AssemblyVersion>
-    <FileVersion>1.2.3.1</FileVersion>
-    <InformationalVersion>1.2.3.1</InformationalVersion>
+    <Version>2.0.1</Version>
+    <AssemblyVersion>2.0.1</AssemblyVersion>
+    <FileVersion>2.0.1</FileVersion>
+    <InformationalVersion>2.0.1</InformationalVersion>
     <AssemblyTitle>PerfOverlay 性能浮窗</AssemblyTitle>
     <Product>PerfOverlay</Product>
     <Description>轻量桌面性能浮窗：CPU / 内存 / 帧数 / 1% Low / 显存 / GPU / 温度 / 时间</Description>
-    <Company>BillChen</Company>
-    <Authors>BillChen</Authors>
-    <Copyright>Copyright (c) 2026 BillChen</Copyright>
+    <Company>Minerva</Company>
+    <Authors>Minerva</Authors>
+    <Copyright>Copyright (c) 2026 Minerva</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
 
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

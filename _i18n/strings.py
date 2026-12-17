@@ -62,8 +62,8 @@ STRINGS = [
     ("ClockTip",        "时:分:秒；和其余指标一样参与排序，可拖到任意位置；点气泡可改前缀名（默认「时」）",
                         "Hour:minute:second; reorderable like any other metric; click the bubble to rename its prefix (default: 时)"),
     ("Uptime",          "运行时长",                       "Uptime"),
-    ("UptimeTip",       "当前采集程序的采集时长（时:分:秒）；窗口不在前台仍继续计时，目标退出或采集暂停时归零；和其余指标一样参与排序，可拖到任意位置",
-                        "Capture duration of the current target (hh:mm:ss); keeps counting while the window is in the background and resets when the target exits or capture pauses; reorderable like any other metric"),
+    ("UptimeTip",       "当前采集目标进程自启动以来的运行时长（按 PID，与任务管理器同口径，时:分:秒）；窗口切到后台仍持续累计；和其余指标一样参与排序，可拖到任意位置",
+                        "Process runtime since launch for the current target PID (same as Task Manager, hh:mm:ss); keeps counting in the background; reorderable like any other metric"),
     ("GpuUsage",        "GPU",                            "GPU"),
     ("GpuUsageTip",     "整卡利用率（WDDM 引擎计数器，与任务管理器同源，NVIDIA / AMD / Intel 通用）",
                         "Whole-GPU utilization (WDDM engine counters, same source as Task Manager, works on NVIDIA / AMD / Intel)"),
@@ -214,6 +214,7 @@ STRINGS = [
                         "{0}\n\nAlternatively, launch this app from a command prompt running as administrator."),
 
     # ---------------- 版本与更新 ----------------
+    ("AboutAuthor",     "作者：Minerva",                    "Author: Minerva"),
     ("AboutMeta",       "单文件免安装 · Windows 10 1809+ / 11 x64 · MIT 许可",
                         "Single portable exe · Windows 10 1809+ / 11 x64 · MIT License"),
     ("Checking",        "检查中…",                      "Checking…"),
@@ -303,7 +304,7 @@ STRINGS = [
     ("TipForeground",   "前台：{0}",                      "Foreground: {0}"),
     ("TipLowFps",       "最近 10 秒最差 1% 帧",             "Worst 1% of frames over the last 10 s"),
     ("TipUsedTotal",    "已用 {0:0.0} GB / 共 {1:0.0} GB",  "{0:0.0} GB used / {1:0.0} GB total"),
-    ("TipUptime",       "当前采集程序的采集时长（时:分:秒）", "Capture duration of the current target (hh:mm:ss)"),
+    ("TipUptime",       "当前采集目标进程的运行时长（时:分:秒）", "Process runtime of the current target (hh:mm:ss)"),
     ("TipVramNA",       "显存不可用",                     "VRAM unavailable"),
     ("TipGpuNA",        "GPU 利用率不可用",                 "GPU usage unavailable"),
     ("TipCpuTempNA",    "CPU 温度不可用",                  "CPU temp unavailable"),

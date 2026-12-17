@@ -211,12 +211,12 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// 「运行时长」显示项（v1.3 起口径 = 当前采集程序的采集时长，时:分:秒）：
-        /// 格式、切换目标归零、暂停归零、默认开启、老配置迁移、用户关掉后不被重新打开。
+        /// 「运行时长」显示项（v1.4 起口径 = 按采集目标 PID 读取进程运行时长，任务管理器同口径）：
+        /// 格式、按 PID 查询、无效 PID 回落、默认开启、老配置迁移、用户关掉后不被重新打开。
         /// </summary>
         private static void RunUptimeChecks(Action<string> w)
         {
-            w("--- 运行时长（v1.3：当前采集程序的采集时长）---");
+            w("--- 运行时长（v1.4：按 PID 读取进程运行时长，任务管理器口径）---");
             int pass = 0, fail = 0;
             Action<string, bool, string> check = (name, ok, detail) =>
             {
@@ -235,61 +235,29 @@ namespace PerfOverlay.Services
             check("100 小时 → 100:00:00",
                 AppRuntime.FormatUptime(TimeSpan.FromHours(100)) == "100:00:00", AppRuntime.FormatUptime(TimeSpan.FromHours(100)));
 
-            // 2) 采集时长真值表（CaptureTimer）：目标不变累加、换目标归零、暂停归零、恢复重计
-            var ct = new CaptureTimer();
-            var t0 = TimeSpan.FromSeconds(100);
-            check("首次采集 → 00:00:00", ct.Update(100, true, t0) == TimeSpan.Zero, ct.Elapsed.ToString());
-            check("同一目标 5 秒后 → 00:00:05",
-                ct.Update(100, true, t0 + TimeSpan.FromSeconds(5)) == TimeSpan.FromSeconds(5),
-                ct.Elapsed.ToString());
-            check("切换采集目标 → 归零",
-                ct.Update(200, true, t0 + TimeSpan.FromSeconds(7)) == TimeSpan.Zero && ct.TargetPid == 200,
-                ct.Elapsed + " pid=" + ct.TargetPid);
-            check("新目标 2 秒后 → 00:00:02",
-                ct.Update(200, true, t0 + TimeSpan.FromSeconds(9)) == TimeSpan.FromSeconds(2),
-                ct.Elapsed.ToString());
-            check("暂停采集（白名单不放行）→ 归零",
-                ct.Update(200, false, t0 + TimeSpan.FromSeconds(10)) == TimeSpan.Zero && !ct.Running,
-                ct.Elapsed + " running=" + ct.Running);
-            check("恢复采集 → 从 0 重新起算",
-                ct.Update(200, true, t0 + TimeSpan.FromSeconds(11)) == TimeSpan.Zero
-                && ct.Update(200, true, t0 + TimeSpan.FromSeconds(13)) == TimeSpan.FromSeconds(2),
-                ct.Elapsed.ToString());
-            check("没有采集目标（pid=0）→ 归零",
-                ct.Update(0, true, t0 + TimeSpan.FromSeconds(14)) == TimeSpan.Zero,
-                ct.Elapsed.ToString());
+            // 2) 进程运行时长（按 PID，任务管理器口径）：当前进程必须能读到正时长；
+            //    无效 PID / 已退出进程返回 0；读取值与 Process.StartTime 基本一致。
+            TimeSpan selfUp;
+            bool selfOk = ProcessUptime.TryGetElapsed(System.Diagnostics.Process.GetCurrentProcess().Id, out selfUp);
+            TimeSpan procUp = TimeSpan.Zero;
+            try { procUp = DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime; } catch (Exception) { }
+            check("当前进程运行时长可读且为正", selfOk && selfUp > TimeSpan.Zero, selfOk ? selfUp.ToString() : "读取失败");
+            check("与 Process.StartTime 口径一致（误差 ≤ 3 秒）",
+                selfOk && Math.Abs((selfUp - procUp).TotalSeconds) <= 3.0,
+                selfOk ? (selfUp - procUp).TotalSeconds.ToString("0.0") + " s" : "n/a");
+            check("格式化与 时:分:秒 一致",
+                selfOk && ProcessUptime.FormatForPid(System.Diagnostics.Process.GetCurrentProcess().Id).Length >= 8,
+                ProcessUptime.FormatForPid(System.Diagnostics.Process.GetCurrentProcess().Id));
+            TimeSpan badUp;
+            check("PID=0 → 读取失败并显示 00:00:00",
+                !ProcessUptime.TryGetElapsed(0, out badUp) && ProcessUptime.FormatForPid(0) == "00:00:00",
+                ProcessUptime.FormatForPid(0));
+            check("不存在的 PID → 读取失败（显示 00:00:00）",
+                !ProcessUptime.TryGetElapsed(2147483000, out badUp)
+                && ProcessUptime.FormatForPid(2147483000) == "00:00:00",
+                ProcessUptime.FormatForPid(2147483000));
 
-            // 2b) 多目标（白名单后台持续计时）：两个白名单程序同时在跑时各自累计；
-            //     其中一个窗口切到后台不受影响；只有目标退出/消失才清零。
-            var mt = new CaptureTimer();
-            mt.Sync(new[] { 100, 200 }, t0);
-            mt.Sync(new[] { 100, 200 }, t0 + TimeSpan.FromSeconds(5));
-            check("多目标：两目标同时累计 5 秒",
-                mt.ElapsedFor(100) == TimeSpan.FromSeconds(5) && mt.ElapsedFor(200) == TimeSpan.FromSeconds(5),
-                mt.ElapsedFor(100) + " / " + mt.ElapsedFor(200));
-            mt.Sync(new[] { 100, 200 }, t0 + TimeSpan.FromSeconds(8));
-            check("窗口不在前台但仍在运行 → 计时不归零",
-                mt.ElapsedFor(100) == TimeSpan.FromSeconds(8), mt.ElapsedFor(100).ToString());
-            mt.Sync(new[] { 100 }, t0 + TimeSpan.FromSeconds(10));
-            check("目标退出 → 该目标清零，其它目标不受影响",
-                mt.ElapsedFor(200) == TimeSpan.Zero && mt.ElapsedFor(100) == TimeSpan.FromSeconds(10),
-                mt.ElapsedFor(200) + " / " + mt.ElapsedFor(100));
-            mt.Sync(new[] { 100, 300 }, t0 + TimeSpan.FromSeconds(12));
-            check("新目标从 0 起算，旧目标继续累计",
-                mt.ElapsedFor(300) == TimeSpan.Zero && mt.ElapsedFor(100) == TimeSpan.FromSeconds(12),
-                mt.ElapsedFor(300) + " / " + mt.ElapsedFor(100));
-            mt.Sync(new int[0], t0 + TimeSpan.FromSeconds(13));
-            check("目标集合清空（采集暂停）→ 全部清零",
-                mt.ElapsedFor(100) == TimeSpan.Zero && mt.ElapsedFor(300) == TimeSpan.Zero, "0 / 0");
-            mt.Sync(new[] { 100 }, t0 + TimeSpan.FromSeconds(15));
-            check("重新出现 → 从 0 重新起算", mt.ElapsedFor(100) == TimeSpan.Zero, mt.ElapsedFor(100).ToString());
-
-            // 3) 秒表在走：两次读数必须严格前进（休眠 110ms，留出计时器粒度余量）
-            TimeSpan t1 = AppRuntime.Elapsed;
-            Thread.Sleep(110);
-            TimeSpan t2 = AppRuntime.Elapsed;
-            check("秒表在走（110ms 内前进）", t2 > t1 && (t2 - t1).TotalMilliseconds >= 80,
-                (t2 - t1).TotalMilliseconds.ToString("0") + " ms");
+            check("负 PID → 读取失败", !ProcessUptime.TryGetElapsed(-5, out badUp), "pid=-5");
 
             // 4) 默认开启 + 老配置迁移 + 用户关掉后不再被迁移覆盖
             var fresh = new AppSettings();

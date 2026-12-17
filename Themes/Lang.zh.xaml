@@ -36,7 +36,7 @@
     <sys:String x:Key="L.Clock">时间</sys:String>
     <sys:String x:Key="L.ClockTip">时:分:秒；和其余指标一样参与排序，可拖到任意位置；点气泡可改前缀名（默认「时」）</sys:String>
     <sys:String x:Key="L.Uptime">运行时长</sys:String>
-    <sys:String x:Key="L.UptimeTip">当前采集程序的采集时长（时:分:秒）；窗口不在前台仍继续计时，目标退出或采集暂停时归零；和其余指标一样参与排序，可拖到任意位置</sys:String>
+    <sys:String x:Key="L.UptimeTip">当前采集目标进程自启动以来的运行时长（按 PID，与任务管理器同口径，时:分:秒）；窗口切到后台仍持续累计；和其余指标一样参与排序，可拖到任意位置</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
     <sys:String x:Key="L.GpuUsageTip">整卡利用率（WDDM 引擎计数器，与任务管理器同源，NVIDIA / AMD / Intel 通用）</sys:String>
     <sys:String x:Key="L.CpuTemp">CPU 温度</sys:String>
@@ -144,6 +144,7 @@
     <sys:String x:Key="L.HotkeySet">已设为 {0}。</sys:String>
     <sys:String x:Key="L.ElevateRestart">已以管理员身份重启，正在接管…</sys:String>
     <sys:String x:Key="L.ElevateManual">{0}&#x0a;&#x0a;可改用在「以管理员身份运行」的命令提示符中启动本程序。</sys:String>
+    <sys:String x:Key="L.AboutAuthor">作者：Minerva</sys:String>
     <sys:String x:Key="L.AboutMeta">单文件免安装 · Windows 10 1809+ / 11 x64 · MIT 许可</sys:String>
     <sys:String x:Key="L.Checking">检查中…</sys:String>
     <sys:String x:Key="L.CheckingLatest">正在查询 GitHub 上的最新版本…</sys:String>
@@ -211,7 +212,7 @@
     <sys:String x:Key="L.TipForeground">前台：{0}</sys:String>
     <sys:String x:Key="L.TipLowFps">最近 10 秒最差 1% 帧</sys:String>
     <sys:String x:Key="L.TipUsedTotal">已用 {0:0.0} GB / 共 {1:0.0} GB</sys:String>
-    <sys:String x:Key="L.TipUptime">当前采集程序的采集时长（时:分:秒）</sys:String>
+    <sys:String x:Key="L.TipUptime">当前采集目标进程的运行时长（时:分:秒）</sys:String>
     <sys:String x:Key="L.TipVramNA">显存不可用</sys:String>
     <sys:String x:Key="L.TipGpuNA">GPU 利用率不可用</sys:String>
     <sys:String x:Key="L.TipCpuTempNA">CPU 温度不可用</sys:String>

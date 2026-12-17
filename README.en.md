@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v1.2.3.1 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v2.0.1 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -36,7 +36,7 @@
 | CT | off | CPU temperature, registers first, ACPI fallback |
 | GT | off | GPU temperature, no driver and no admin needed |
 | Time | off | Hour:minute:second, with a renameable prefix (default "时"), reorderable |
-| Uptime | **on** | Capture duration of the current capture target, hh:mm:ss; resets when the target changes or capture pauses; after Time by default |
+| Uptime | **on** | Runtime of the current capture target process (by PID, same as Task Manager), hh:mm:ss; after Time by default |
 
 Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default is one short line. Metrics you leave off never open a counter and hold no handles. **The process whitelist is on by default and starts empty: nothing is captured and no overlay is shown until you add process names (e.g. `game.exe`, comma separated) under Behavior → Processes in the control panel, or click "Add app" next to it and pick from running programs; only those programs are captured and shown while they are in the foreground.**
 
@@ -59,7 +59,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **VRAM**: `\GPU Adapter Memory(*)\Dedicated Usage` matched to the adapter by LUID, identical to Task Manager.
 - **GPU**: `\GPU Engine`, busiest engine selected, same source as Task Manager.
 - **CT / GT**: CT reads the die registers when the temperature component is installed, otherwise falls back to the firmware ACPI thermal zone; GT uses WDDM adapter performance data.
-- **Uptime**: capture duration of the currently displayed target, formatted `hh:mm:ss`; hours do not wrap at 24 (1 day 2 hours shows `26:05:09`). Each capture target has its own timer: it keeps counting while the window is in the background and does not reset on losing focus; it resets only when the target exits / closes its window / is removed from the whitelist, or when capture pauses because no whitelisted program is running.
+- **Uptime**: runtime of the current capture target process since launch (read from the process start time by PID, same as Task Manager), formatted `hh:mm:ss`; hours do not wrap at 24 (1 day 2 hours shows `26:05:09`). It keeps counting while the window is in the background; switching to another capture target shows that process's own runtime, and it falls back to 00:00:00 once the process exits.
 - **Time**: 24-hour `hh:mm:ss`; the overlay shows a prefix by default ("时") that can be renamed (e.g. to "Now") or reset from the name bubble in the settings panel.
 - Multiple swapchains: only the busiest one counts, a frame is never counted twice. Electron / Chromium apps fall back to the GPU child process by name, so the overlay doesn't go `N/A` just because the main process doesn't present.
 
@@ -93,7 +93,7 @@ Settings live in `%APPDATA%\PerfOverlay\settings.json`; the capture binaries are
 
 ## Changelog
 
-### v1.2.3.1 (vs v1.2.3)
+### v2.0.1 (vs v1.2.3)
 
 **Fixed**
 
@@ -169,4 +169,4 @@ All three ship inside the exe as embedded resources; copyright and full license 
 
 ## License
 
-[MIT](LICENSE) © 2026 BillChen · changelog in [Releases](https://github.com/cjx2022/PerfOverlay/releases)
+[MIT](LICENSE) © 2026 Minerva · changelog in [Releases](https://github.com/cjx2022/PerfOverlay/releases)

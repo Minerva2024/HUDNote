@@ -134,9 +134,6 @@ namespace PerfOverlay.Services
         private volatile bool _whitelistAllowed;
         /// <summary>帧采集是否被白名单暂停（仅当白名单内没有任何运行中的程序时暂停）。</summary>
         private bool _framesPausedByWhitelist;
-        /// <summary>当前采集程序的采集时长（多目标各自计时；切换目标不再互相干扰）。</summary>
-        private readonly CaptureTimer _captureTimer = new CaptureTimer();
-
         // v1.4 多目标采集：所有正在运行（有可见窗口）的白名单程序都同时采集；
         // 前台在白名单内时主显示目标是前台程序，否则沿用上一个主目标（后台继续采集与计时）。
         private int _primaryPid;
@@ -551,8 +548,8 @@ namespace PerfOverlay.Services
             };
 
             if (s != null && s.ShowClock) snap.ClockText = FormatClock(DateTime.Now);
-            if (s != null && s.ShowUptime)
-                snap.UptimeText = AppRuntime.FormatUptime(_captureTimer.ElapsedFor(_primaryPid));
+            // 运行时长：按当前采集目标 PID 读取进程启动至今的时长（任务管理器口径）
+            if (s != null && s.ShowUptime) snap.UptimeText = ProcessUptime.FormatForPid(_primaryPid);
 
             snap.WhitelistAllowed = _whitelistAllowed;
 
@@ -978,18 +975,15 @@ namespace PerfOverlay.Services
                     _primaryPid = fgPid;
                     _primaryName = name;
                     Frames.SetTargets(new[] { new CaptureTarget { Pid = fgPid, Name = name } });
-                    _captureTimer.Sync(new[] { fgPid }, AppRuntime.Elapsed);
                 }
                 else if (_primaryPid > 0)
                 {
                     // 自己在前台（设置面板 / 浮窗）：保持上一个采集目标
                     Frames.SetTargets(new[] { new CaptureTarget { Pid = _primaryPid, Name = _primaryName } });
-                    _captureTimer.Sync(new[] { _primaryPid }, AppRuntime.Elapsed);
                 }
                 else
                 {
                     Frames.SetTargets(null);
-                    _captureTimer.Sync(new int[0], AppRuntime.Elapsed);
                 }
                 return;
             }
@@ -1062,20 +1056,14 @@ namespace PerfOverlay.Services
 
             // 组装多目标列表：主目标排第一，其余全部同时采集
             var targets = new List<CaptureTarget>();
-            var pids = new List<int>();
             targets.Add(new CaptureTarget { Pid = primaryPid, Name = primaryName });
-            pids.Add(primaryPid);
             for (int i = 0; i < _wlTargets.Count; i++)
             {
                 var app = _wlTargets[i];
                 if (app.Pid <= 0 || app.Pid == primaryPid) continue;
                 targets.Add(new CaptureTarget { Pid = app.Pid, Name = app.ProcessName });
-                pids.Add(app.Pid);
             }
             Frames.SetTargets(targets);
-
-            // 每个运行中的白名单程序各自累计采集时长；不在前台也继续计时
-            _captureTimer.Sync(pids, AppRuntime.Elapsed);
 
             ResumeFramesIfPausedByWhitelist();
         }
@@ -1092,7 +1080,6 @@ namespace PerfOverlay.Services
         {
             _framesPausedByWhitelist = true;
             _recoveryRequested = false;
-            _captureTimer.Reset();
             if (Frames.IsRunning)
             {
                 try { Frames.Stop(); }
