@@ -19,6 +19,8 @@ namespace PerfOverlay.Views
     {
         private AppSettings _settings = new AppSettings();
         private readonly Dictionary<string, GroupUi> _groups = new Dictionary<string, GroupUi>();
+        /// <summary>所有启用字段都可见时的完整内容宽度（DIP）；用于旧配置自定义位置换算中心锚点。</summary>
+        private double _fullContentWidth;
 
         private bool _dragging;
         /// <summary>拖动起点：光标物理坐标（抓的是 GetCursorPos，不是 WPF 的 DIP 点）。</summary>
@@ -435,6 +437,13 @@ namespace PerfOverlay.Views
                 double st = WindowScale();
                 _settings.OffsetX = (r.Left - (anchor.Right - r.Width)) / st + EdgeRight;
                 _settings.OffsetY = (r.Top - anchor.Top) / st - EdgeTop;
+                if (_settings.HAlign == -1)
+                {
+                    double aCenter = (anchor.Left + (double)anchor.Right) / 2.0 / st;
+                    double wCenter = (r.Left + r.Width / 2.0) / st;
+                    _settings.CenterOffsetX = wCenter - aCenter;
+                    _settings.CenterOffsetPending = false;
+                }
                 if (!notify) return;
                 var ht = PositionChanged;
                 if (ht != null) ht(this, _settings);
@@ -461,6 +470,13 @@ namespace PerfOverlay.Views
             // 且档位从「右上(2)」掉到「自定义(-1)」，下次启动还沿用这个偏移继续往左漂。
             _settings.OffsetX = (r.Left - (sc.WorkingArea.Right - r.Width)) / s + EdgeRight;
             _settings.OffsetY = (r.Top - sc.WorkingArea.Top) / s - EdgeTop;
+            if (_settings.HAlign == -1)
+            {
+                double aCenter = (anchor.Left + (double)anchor.Right) / 2.0 / s;
+                double wCenter = (r.Left + r.Width / 2.0) / s;
+                _settings.CenterOffsetX = wCenter - aCenter;
+                _settings.CenterOffsetPending = false;
+            }
 
             if (!notify) return;
             var h = PositionChanged;
@@ -570,6 +586,16 @@ namespace PerfOverlay.Views
                     cellWs[i] = cw;
                 }
             }
+
+            // 全量宽度：用于旧版自定义偏移换算「中心锚点」（旧版无论数值是否缺失都保留分组布局）
+            double fullContentW = 0;
+            for (int i = 0; i < items.Count; i++)
+            {
+                double one = labelWs[i] + labelGap + cellWs[i];
+                if (column) { if (one > fullContentW) fullContentW = one; }
+                else fullContentW += one + (i == items.Count - 1 ? 0 : groupGap);
+            }
+            _fullContentWidth = 4.0 + fullContentW;     // RowsHost 左右边距 2+2
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -918,16 +944,16 @@ namespace PerfOverlay.Views
             double s = WindowScale();
             double w = CurrentWidth();
             double h = WindowHeight();
+            int halign = _settings.HAlign;
 
             if (mode == FollowMode.Target)
             {
-                // 目标窗口客户区：默认贴客户区右上角（位置三档 / 拖动偏移都相对客户区右上角），
-                // 并夹紧在客户区内 ——「固定到采集目标内」意味着不越出目标窗口。
+                // 目标窗口客户区：位置三档 / 自定义中心都相对客户区计算，并夹紧在客户区内
                 double aLeft = anchor.Left / s;
                 double aTop = anchor.Top / s;
                 double aRight = anchor.Right / s;
                 double aBottom = anchor.Bottom / s;
-                double left = aRight - w - EdgeRight + _settings.OffsetX;
+                double left = HorizontalLeftFor(halign, aLeft, aRight, w, anchor, s);
                 double top = aTop + EdgeTop + _settings.OffsetY;
                 if (left < aLeft) left = aLeft;
                 if (left > aRight - w) left = aRight - w;
@@ -944,17 +970,44 @@ namespace PerfOverlay.Views
             // 目标屏自己的 DIP 空间：工作区与窗口宽度用同一个缩放比换算，
             // 换屏时基准跟着这块屏走，不会出现「按主屏 125% 算出来的位置落在 100% 屏上」。
             double workTop = sc.WorkingArea.Top / s;
+            double workLeft = sc.WorkingArea.Left / s;
             double workRight = sc.WorkingArea.Right / s;
 
-            // 基准位置仍按工作区算（默认贴右上角，不压任务栏），
-            // 但边界夹紧按整块屏幕算 —— 用户往上拖到任务栏/屏幕底是合法操作。
-            double left2 = workRight - w - EdgeRight + _settings.OffsetX;
+            // 边界夹紧按整块屏幕算 —— 用户往上拖到任务栏/屏幕底是合法操作。
+            double left2 = HorizontalLeftFor(halign, workLeft, workRight, w, anchor, s);
             double top2 = workTop + EdgeTop + _settings.OffsetY;
 
             ClampToScreen(ref left2, ref top2, w, h,
                 sc.Bounds.Left / s, sc.Bounds.Top / s, sc.Bounds.Right / s, sc.Bounds.Bottom / s);
 
             SetPositionPhysical(left2 * s, top2 * s);
+        }
+
+        /// <summary>
+        /// 按横向定位档位算左边界（DIP）：
+        ///   0 左上贴左 / 1 中上始终居中 / 2 右上贴右 —— 每次按锚点当前宽度重算，
+        ///   所以字段隐藏导致宽度变化时中心档仍居中、左右档仍贴边；
+        ///   -1 自定义：按保存的中心偏移保持窗口整体水平中心不动（宽度增减左右对称）。
+        /// </summary>
+        private double HorizontalLeftFor(int halign, double anchorLeft, double anchorRight, double w,
+                                         System.Drawing.Rectangle anchorPhysical, double s)
+        {
+            if (halign == 0) return anchorLeft + EdgeRight;
+            if (halign == 1) return anchorLeft + ((anchorRight - anchorLeft) - w) / 2.0;
+            if (halign == 2) return anchorRight - w - EdgeRight;
+
+            // -1 自定义：先把旧配置的 OffsetX 换算成中心锚点（只做一次）
+            if (_settings.CenterOffsetPending)
+            {
+                double fullW = _fullContentWidth > 0 ? _fullContentWidth : w;
+                double anchorCenterOld = anchorRight;
+                double fullLeft = anchorCenterOld - fullW - EdgeRight + _settings.OffsetX;
+                double anchorCenter = (anchorLeft + anchorRight) / 2.0;
+                _settings.CenterOffsetX = (fullLeft + fullW / 2.0) - anchorCenter;
+                _settings.CenterOffsetPending = false;
+            }
+            double center = (anchorLeft + anchorRight) / 2.0 + _settings.CenterOffsetX;
+            return center - w / 2.0;
         }
 
         /// <summary>
@@ -1347,36 +1400,17 @@ namespace PerfOverlay.Views
 
             _settings.OffsetX = target - baseLeft;
             _settings.OffsetY = 0;
+            _settings.HAlign = mode < 0 || mode > 2 ? -1 : mode;
+            _settings.CenterOffsetPending = false;
             Reposition();
         }
 
         /// <summary>当前落在哪一档（0/1/2）；拖到别处就是 -1。容差 3 DIP。</summary>
         public int CurrentAlignMode()
         {
-            // 基准随跟随模式走：Target = 目标窗口客户区，Screen = 选定屏工作区。
-            System.Drawing.Rectangle anchor;
-            FollowMode fm = EvaluateAnchor(out anchor);
-            if (fm == FollowMode.Hidden || anchor.Width <= 0 || anchor.Height <= 0) return -1;
-
-            // 一律用**窗口自己的**缩放比做 DIP ↔ 物理换算，不用目标屏的缩放。
-            // 浮窗是分层窗口（AllowsTransparency=True），WPF 不会跟随跨屏 DPI：
-            // 实测窗口句柄 DPI 已到 192，WPF 仍停在 125% —— 此时 Left/Top/ActualWidth
-            // 全部活在 125% 的坐标系里，拿 200% 去除就会把落点算到屏幕外（右边距 119 DIP）。
-            // 用 WindowScale() 的好处是不写死：将来换成非分层窗口，它会自己变成屏的缩放。
-            double s = WindowScale();
-            var r = PhysicalRect();
-            double w = r.Width / s;
-
-            double workLeft = anchor.Left / s;
-            double workRight = anchor.Right / s;
-
-            double baseLeft = workRight - w - EdgeRight;
-            double left = baseLeft + _settings.OffsetX;
-
-            if (Math.Abs(left - (workLeft + EdgeRight)) <= 3) return 0;
-            if (Math.Abs(left - (workLeft + (workRight - workLeft - w) / 2.0)) <= 3) return 1;
-            if (Math.Abs(left - baseLeft) <= 3) return 2;
-            return -1;
+            if (_settings == null) return -1;
+            int h = _settings.HAlign;
+            return (h >= 0 && h <= 2) ? h : -1;
         }
 
         /// <summary>诊断用：当前 DPI 缩放（窗口所在屏）。</summary>
@@ -1665,6 +1699,8 @@ namespace PerfOverlay.Views
             ReleaseMouseCapture();
             e.Handled = true;
 
+            _settings.HAlign = -1;              // 拖到自定义位置：之后宽度变化保持窗口整体居中
+            _settings.CenterOffsetPending = false;
             CommitPositionFromWindow();
         }
 
@@ -1673,6 +1709,8 @@ namespace PerfOverlay.Views
         {
             if (!_dragging) return;
             _dragging = false;
+            _settings.HAlign = -1;
+            _settings.CenterOffsetPending = false;
             CommitPositionFromWindow();
         }
 

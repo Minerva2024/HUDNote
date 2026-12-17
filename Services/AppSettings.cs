@@ -73,6 +73,39 @@ namespace PerfOverlay.Services
         /// <summary>白名单进程名列表（逗号/分号/空白分隔，可带或不带 .exe，忽略大小写）。</summary>
         [DataMember(Order = 55)] public string WhitelistProcesses = "";
 
+        /// <summary>
+        /// 横向定位档位（v2.0.2）：0 左上 / 1 中上 / 2 右上 / -1 自定义（保持窗口水平中心不变）。
+        /// 字段隐藏/恢复会让浮窗宽度变化：档位定位始终按锚点（屏幕工作区或目标窗口客户区）重新算，
+        /// 自定义位置按保存的中心偏移保持整体居中，不再因为宽度变化而左右漂移。
+        /// 老配置没有这个字段，反序列化收尾时按 OffsetX/OffsetY 推断。
+        /// </summary>
+        [DataMember(Order = 60)] public int HAlign = 2;
+
+        /// <summary>HAlign == -1 时有效：窗口水平中心相对锚点中心的偏移（DIP，向右为正）。</summary>
+        [DataMember(Order = 61)] public double CenterOffsetX = 0;
+
+        /// <summary>老配置从 OffsetX 换算中心锚点的过渡标记；不序列化。</summary>
+        [System.Runtime.Serialization.IgnoreDataMember]
+        internal bool CenterOffsetPending;
+
+        [OnDeserializing]
+        private void OnDeserializingPos(StreamingContext ctx)
+        {
+            HAlign = -99;      // 哨兵：区分「JSON 里没有这个字段」与真实的 0
+        }
+
+        [OnDeserialized]
+        private void OnDeserializedPos(StreamingContext ctx)
+        {
+            if (HAlign == -99)
+            {
+                bool atDefault = Math.Abs(OffsetX) < 0.001 && Math.Abs(OffsetY) < 0.001;
+                if (atDefault) HAlign = 2;              // 旧版默认右上档
+                else { HAlign = -1; CenterOffsetPending = true; }   // 旧版拖过的位置：按旧完整宽度换算中心
+            }
+            else if (HAlign < -1 || HAlign > 2) HAlign = -1;
+        }
+
         /// <summary>配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（默认开启）；3 = 新增跟随采集目标窗口（默认开启）；4 = 新增进程白名单（默认开启）。新对象直接是 4，旧文件读出来是 0~3。</summary>
         [DataMember(Order = 27)] public int SchemaVersion = 4;
 

@@ -502,6 +502,65 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
+        /// v2.0.2 横向定位档位与中心锚点：
+        /// 字段隐藏/恢复导致宽度变化时，档位按锚点重新对齐、自定义位置保持窗口整体居中；
+        /// 老配置（无 HAlign 字段）默认零偏移 → 右上档，自定义偏移 → 自定义中心锚点（待换算）。
+        /// </summary>
+        private static void RunPositionAnchorChecks(Action<string> w)
+        {
+            w("--- 定位与整体居中（v2.0.2：字段隐藏/恢复不改中心）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
+            Func<string, AppSettings> read = text =>
+            {
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+                    return (AppSettings)ser.ReadObject(ms);
+            };
+            Func<AppSettings, string> write = o =>
+            {
+                using (var ms = new MemoryStream())
+                {
+                    ser.WriteObject(ms, o);
+                    return Encoding.UTF8.GetString(ms.ToArray());
+                }
+            };
+
+            var fresh = new AppSettings();
+            check("新配置默认右上档", fresh.HAlign == 2 && fresh.CenterOffsetX == 0, "HAlign=" + fresh.HAlign);
+
+            var oldDefault = read("{\"ShowFps\":true}");
+            check("老配置零偏移 → 右上档", oldDefault.HAlign == 2 && !oldDefault.CenterOffsetPending,
+                "HAlign=" + oldDefault.HAlign + " pending=" + oldDefault.CenterOffsetPending);
+
+            var oldCustom = read("{\"ShowFps\":true,\"OffsetX\":-611,\"OffsetY\":0}");
+            check("老配置非零偏移 → 自定义中心锚点（待换算）",
+                oldCustom.HAlign == -1 && oldCustom.CenterOffsetPending,
+                "HAlign=" + oldCustom.HAlign + " pending=" + oldCustom.CenterOffsetPending);
+
+            var c1 = read(write(new AppSettings { HAlign = 1 }));
+            check("中上档写入读回保留", c1.HAlign == 1, "HAlign=" + c1.HAlign);
+
+            var c0 = read(write(new AppSettings { HAlign = 0 }));
+            check("左上档写入读回保留", c0.HAlign == 0, "HAlign=" + c0.HAlign);
+
+            var cc = new AppSettings { HAlign = -1, CenterOffsetX = -123.5 };
+            var ccBack = read(write(cc));
+            check("自定义中心偏移往返一致", ccBack.HAlign == -1 && Math.Abs(ccBack.CenterOffsetX + 123.5) < 0.001
+                && !ccBack.CenterOffsetPending,
+                "HAlign=" + ccBack.HAlign + " CX=" + ccBack.CenterOffsetX + " pending=" + ccBack.CenterOffsetPending);
+
+            w(string.Format("  定位与整体居中：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
+        /// <summary>
         /// v1.4 多目标采集：两个白名单进程同时出帧时，引擎同时保留它们的队列；
         /// 主显示目标切到谁，Snapshot 就返回谁的成绩（不需要重新喂数据）。
         /// </summary>
@@ -704,6 +763,7 @@ namespace PerfOverlay.Services
             RunClockChecks(w);
             RunWhitelistChecks(w);
             RunMultiTargetEngineChecks(w);
+            RunPositionAnchorChecks(w);
             w(string.Format("界面主题: 设置={0}  实际生效={1}  系统偏好深色={2}",
                 string.IsNullOrEmpty(cfg.Theme) ? "(未设置)" : cfg.Theme,
                 ThemeManager.Effective,

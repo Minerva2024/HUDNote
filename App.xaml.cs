@@ -3430,6 +3430,8 @@ namespace PerfOverlay
                 s.ShowFrameTime = true;                                           // 九项全开，宽度取最坏情况
                 s.SizeMode = size;
                 s.OffsetX = s.OffsetY = 0;
+                s.HAlign = 2;                  // 探针固定测默认右上档（不继承本机用户的自定义定位）
+                s.CenterOffsetPending = false;
                 // 形态必须在这里钉死：下面量的是横排（墨迹缝、裁切），
                 // 而 settings.json 里可能已经是用户点过的竖排 ——
                 // 继承过来的话，横排的判据会被拿去量竖排，缝直接变成负数（实测 -94.7）。
@@ -3679,7 +3681,10 @@ namespace PerfOverlay
                 ps.ShowFps = ps.ShowCpu = ps.ShowMemory = true;
                 ps.ShowClock = false;
                 ps.ColumnLayout = false;
-                ps.OffsetX = -180;   // 明显不是三档（左上/中上/右上）的自定义位置
+                ps.HAlign = -1;              // 自定义位置：锁定窗口整体水平中心
+                ps.CenterOffsetX = -220;
+                ps.CenterOffsetPending = false;
+                ps.OffsetX = -180;
                 ps.OffsetY = 40;
 
                 var pv = new OverlayWindow();
@@ -3696,21 +3701,121 @@ namespace PerfOverlay
                 });
                 pv.UpdateLayout();
                 double rightBefore = pv.Left + pv.ActualWidth;
+                double centerBefore = pv.Left + pv.ActualWidth / 2.0;
 
                 ps.ColumnLayout = true;
                 pv.ApplySettings(ps, true);
                 pv.UpdateLayout();
+                PumpMessages();
+                pv.UpdateLayout();
                 double rightAfter = pv.Left + pv.ActualWidth;
+                double centerAfter = pv.Left + pv.ActualWidth / 2.0;
 
-                bool keepRight = Math.Abs(rightBefore - rightAfter) <= 1.0;
-                if (!keepRight) fails++;
+                // 自定义位置以「整体居中」为锚：形态切换导致宽度变化时中心不动
+                bool keepCenter = Math.Abs(centerBefore - centerAfter) <= 1.0;
+                if (!keepCenter) fails++;
 
-                sb.AppendLine(string.Format("   切形态保位: 右边缘 {0:0.0} → {1:0.0}（差 {2:0.0}）=> {3}",
-                    rightBefore, rightAfter, rightAfter - rightBefore, keepRight ? "OK" : "FAIL"));
+                sb.AppendLine(string.Format("   切形态保居中: 右边缘 {0:0.0} → {1:0.0} / 中心 {2:0.0} → {3:0.0}（差 {4:0.0}）=> {5}",
+                    rightBefore, rightAfter, centerBefore, centerAfter, centerAfter - centerBefore,
+                    keepCenter ? "OK" : "FAIL"));
                 sb.AppendLine();
 
                 pv.Close();
             }
+
+            // ---- v2.0.2：字段隐藏/恢复时保持浮窗整体居中 ----
+            // 自定义位置（自定义中心锚点）：部分字段隐藏导致宽度收缩，窗口中心不得漂移；
+            // 恢复有数后宽度复原，中心仍一致。
+            var cset = SettingsStore.Load();
+            cset.ShowCpu = cset.ShowFps = cset.ShowLowFps = cset.ShowClock = true;
+            cset.ShowMemory = cset.ShowVram = cset.ShowGpu = false;
+            cset.ShowCpuTemp = cset.ShowGpuTemp = false;
+            cset.ShowFrameTime = false; cset.ShowUptime = false;
+            cset.ColumnLayout = false; cset.SizeMode = "M";
+            cset.FollowTargetWindow = false;
+            cset.HAlign = -1; cset.CenterOffsetX = -160; cset.CenterOffsetPending = false;
+            cset.OffsetX = 0; cset.OffsetY = 0;
+
+            var fullCenter = new MetricsSnapshot
+            {
+                CpuOk = true, CpuPercent = 23,
+                FpsOk = true, Fps = 60, LowFps = 48, TargetProcess = "game",
+                ClockText = "21:45:00"
+            };
+            var partialCenter = new MetricsSnapshot { CpuOk = true, CpuPercent = 23 };
+
+            var cov = new OverlayWindow();
+            cov.ApplySettings(cset, true);
+            cov.Opacity = 0;
+            cov.Show();
+            cov.UpdateLayout();
+            cov.UpdateMetrics(fullCenter);
+            PumpMessages();
+            cov.UpdateLayout();
+            PumpMessages();
+            var cr1 = cov.PhysicalRect();
+            double center1 = (cr1.Left + cr1.Right) / 2.0;
+
+            cov.UpdateMetrics(partialCenter);   // FPS / 1% Low / 时间 缺失 → 隐藏
+            PumpMessages();
+            cov.UpdateLayout();
+            PumpMessages();
+            var cr2 = cov.PhysicalRect();
+            double center2 = (cr2.Left + cr2.Right) / 2.0;
+            string[] visPartial = cov.VisibleGroupKeysForAudit();
+            bool shrunk = cr2.Width < cr1.Width;
+            bool centerKept = Math.Abs(center2 - center1) <= 1.5;
+            bool partialOk = visPartial.Length == 1 && visPartial[0] == "cpu";
+
+            cov.UpdateMetrics(fullCenter);
+            PumpMessages();
+            cov.UpdateLayout();
+            PumpMessages();
+            var cr3 = cov.PhysicalRect();
+            double center3 = (cr3.Left + cr3.Right) / 2.0;
+            bool restored = Math.Abs(cr3.Width - cr1.Width) <= 1.0;
+            bool centerKept2 = Math.Abs(center3 - center1) <= 1.5;
+            if (!shrunk || !partialOk || !centerKept || !restored || !centerKept2) fails++;
+
+            sb.AppendLine(string.Format("   隐藏字段保持居中(自定义): 宽 {0} → {1} → {2} / 中心 {3:0.0} → {4:0.0} → {5:0.0}（缺省可见 {6} 项）=> {7}",
+                cr1.Width, cr2.Width, cr3.Width, center1, center2, center3, visPartial.Length,
+                (shrunk && partialOk && centerKept && restored && centerKept2) ? "OK" : "FAIL"));
+            sb.AppendLine();
+            cov.Close();
+
+            // 中上档（HAlign=1）：同样收缩后必须仍居中（左右留白相等）
+            var pset = SettingsStore.Load();
+            pset.ShowCpu = pset.ShowFps = pset.ShowLowFps = pset.ShowClock = true;
+            pset.ShowMemory = pset.ShowVram = pset.ShowGpu = false;
+            pset.ShowCpuTemp = pset.ShowGpuTemp = false;
+            pset.ShowFrameTime = false; pset.ShowUptime = false;
+            pset.ColumnLayout = false; pset.SizeMode = "M";
+            pset.FollowTargetWindow = false;
+            pset.HAlign = 1; pset.OffsetX = 0; pset.OffsetY = 0;
+            var pov = new OverlayWindow();
+            pov.ApplySettings(pset, true);
+            pov.Opacity = 0;
+            pov.Show();
+            pov.UpdateLayout();
+            pov.UpdateMetrics(fullCenter);
+            PumpMessages();
+            pov.UpdateLayout();
+            pump:
+            PumpMessages();
+            pov.UpdateMetrics(partialCenter);
+            PumpMessages();
+            pov.UpdateLayout();
+            PumpMessages();
+            var pwork = Forms.Screen.PrimaryScreen.WorkingArea;
+            var ppr = pov.PhysicalRect();
+            double leftGap = ppr.Left - pwork.Left;
+            double rightGap = pwork.Right - ppr.Right;
+            bool presetCentered = Math.Abs(leftGap - rightGap) <= 2.0;
+            if (!presetCentered) fails++;
+            sb.AppendLine(string.Format("   隐藏字段保持居中(中上档): 左留白 {0:0.0} / 右留白 {1:0.0}（差 {2:0.0}）=> {3}",
+                leftGap, rightGap, leftGap - rightGap, presetCentered ? "OK" : "FAIL"));
+            sb.AppendLine();
+            pov.Close();
 
             sb.AppendLine(fails == 0 ? "SUMMARY: ALL PASS" : ("SUMMARY: FAIL " + fails));
             try
@@ -4081,6 +4186,9 @@ namespace PerfOverlay
             {
                 cfg.OffsetX = _settings.OffsetX;
                 cfg.OffsetY = _settings.OffsetY;
+                cfg.HAlign = _settings.HAlign;
+                cfg.CenterOffsetX = _settings.CenterOffsetX;
+                cfg.CenterOffsetPending = _settings.CenterOffsetPending;
                 // MonitorId 同理：面板克隆是打开那一刻的快照，
                 // 不带回的话点一下「显示项」开关就会把浮窗弹回上次那块屏。
                 cfg.MonitorId = _settings.MonitorId;
