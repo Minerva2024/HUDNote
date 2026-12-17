@@ -178,8 +178,10 @@ namespace PerfOverlay.Services
                 oldKeys.IndexOf("clock") >= 0 && oldKeys.IndexOf("uptime") == oldKeys.IndexOf("clock") + 1,
                 string.Join(",", oldKeys.ToArray()));
             check("老配置 → 显示名回落默认",
-                old.DisplayName("fps") == "FPS" && old.DisplayName("low") == "low(1%)" && old.DisplayName("uptime") == "UP",
-                old.DisplayName("fps") + " / " + old.DisplayName("low") + " / " + old.DisplayName("uptime"));
+                old.DisplayName("fps") == "FPS" && old.DisplayName("low") == "low(1%)"
+                && old.DisplayName("uptime") == "UP" && old.DisplayName("clock") == "时",
+                old.DisplayName("fps") + " / " + old.DisplayName("low") + " / " + old.DisplayName("uptime")
+                + " / " + old.DisplayName("clock"));
 
             // 2) 脏数据：白名单外的键要丢掉、重复的要去重、缺的项要补到末尾
             var dirty = read("{\"ItemOrder\":\" Foo,gt, ,gt,cpu\"}");
@@ -251,7 +253,7 @@ namespace PerfOverlay.Services
                     return (AppSettings)ser.ReadObject(ms);
             };
             var migrated = AppSettings.Migrate(read("{\"ShowFps\":true}"));
-            check("老配置升级后默认开启", migrated.ShowUptime && migrated.SchemaVersion == 2,
+            check("老配置升级后默认开启", migrated.ShowUptime && migrated.SchemaVersion >= 2,
                 "ShowUptime=" + migrated.ShowUptime + " SchemaVersion=" + migrated.SchemaVersion);
             var offAgain = AppSettings.Migrate(read("{\"ShowFps\":true,\"ShowUptime\":false,\"SchemaVersion\":2}"));
             check("用户关掉后保存不再被打开", !offAgain.ShowUptime, "ShowUptime=" + offAgain.ShowUptime);
@@ -267,6 +269,127 @@ namespace PerfOverlay.Services
             check("可自定义显示名", s.DisplayName("uptime") == "已运行", s.DisplayName("uptime"));
 
             w(string.Format("  运行时长：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
+        /// <summary>
+        /// v1.3 新增「跟随采集目标窗口」定位：
+        /// 真值表（何时贴目标窗口内 / 何时回落到屏幕 / 何时隐藏）+ 默认开启 + 迁移 + 关掉后不被覆盖。
+        /// </summary>
+        private static void RunFollowTargetChecks(Action<string> w)
+        {
+            w("--- 跟随采集目标窗口（v1.3：固定在采集目标窗口内）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+            Action<string, FollowMode, FollowMode> expect = (name, got, want) =>
+                check(name, got == want, got + "（期望 " + want + "）");
+
+            // 1) 真值表：Decide(enabled, captureReady, targetPid, fgPid, selfPid, windowFound, minimized,
+            //              targetW, targetH, overlayW, overlayH)
+            const int self = 100;   // 本程序 PID
+            expect("功能关闭 → 回落屏幕定位",
+                FollowTarget.Decide(false, true, 200, 200, self, true, false, 1920, 1080, 800, 30), FollowMode.Screen);
+            expect("未开帧数/未提权/采集失败 → 回落屏幕定位",
+                FollowTarget.Decide(true, false, 200, 200, self, true, false, 1920, 1080, 800, 30), FollowMode.Screen);
+            expect("没有目标 PID → 回落屏幕定位",
+                FollowTarget.Decide(true, true, 0, 200, self, true, false, 1920, 1080, 800, 30), FollowMode.Screen);
+            expect("目标在前台且够大 → 目标窗口内",
+                FollowTarget.Decide(true, true, 200, 200, self, true, false, 1920, 1080, 800, 30), FollowMode.Target);
+            expect("本程序窗口在前台（设置面板）→ 仍按目标窗口",
+                FollowTarget.Decide(true, true, 200, self, self, true, false, 1920, 1080, 800, 30), FollowMode.Target);
+            expect("前台是别的程序（目标被遮挡/切走）→ 隐藏",
+                FollowTarget.Decide(true, true, 200, 300, self, true, false, 1920, 1080, 800, 30), FollowMode.Hidden);
+            expect("目标窗口找不到 → 隐藏",
+                FollowTarget.Decide(true, true, 200, 200, self, false, false, 0, 0, 800, 30), FollowMode.Hidden);
+            expect("目标最小化 → 隐藏",
+                FollowTarget.Decide(true, true, 200, 200, self, true, true, 1920, 1080, 800, 30), FollowMode.Hidden);
+            expect("目标窗口太窄装不下浮窗 → 隐藏",
+                FollowTarget.Decide(true, true, 200, 200, self, true, false, 799, 1080, 800, 30), FollowMode.Hidden);
+            expect("目标窗口太矮装不下浮窗 → 隐藏",
+                FollowTarget.Decide(true, true, 200, 200, self, true, false, 1920, 29, 800, 30), FollowMode.Hidden);
+            expect("目标窗口刚好放得下 → 目标窗口内",
+                FollowTarget.Decide(true, true, 200, 200, self, true, false, 800, 30, 800, 30), FollowMode.Target);
+
+            // 2) 默认开启 + 老配置迁移 + 用户关掉后不再被迁移覆盖
+            var fresh = new AppSettings();
+            check("新用户默认开启", fresh.FollowTargetWindow, "FollowTargetWindow=" + fresh.FollowTargetWindow);
+
+            var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
+            Func<string, AppSettings> read = text =>
+            {
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+                    return (AppSettings)ser.ReadObject(ms);
+            };
+            var migrated = AppSettings.Migrate(read("{\"ShowFps\":true}"));
+            check("老配置升级后默认开启", migrated.FollowTargetWindow && migrated.SchemaVersion >= 3,
+                "FollowTargetWindow=" + migrated.FollowTargetWindow + " SchemaVersion=" + migrated.SchemaVersion);
+            var offAgain = AppSettings.Migrate(read("{\"ShowFps\":true,\"FollowTargetWindow\":false,\"SchemaVersion\":3}"));
+            check("用户关掉后保存不再被打开", !offAgain.FollowTargetWindow, "FollowTargetWindow=" + offAgain.FollowTargetWindow);
+
+            w(string.Format("  跟随采集目标：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
+        /// <summary>
+        /// v1.3：浮窗「时间」项改为带前缀（默认「时」）、可改名，且显示格式统一为 时:分:秒。
+        /// </summary>
+        private static void RunClockChecks(Action<string> w)
+        {
+            w("--- 时间前缀与改名（v1.3：默认「时」前缀 + 时:分:秒）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            // 1) 默认前缀「时」
+            var s = new AppSettings();
+            check("默认前缀为「时」", s.DisplayName("clock") == "时" && AppSettings.DefaultMetricName("clock") == "时",
+                s.DisplayName("clock"));
+
+            // 2) 老配置（无 NameClock 字段）→ 默认「时」；已有自定义名 → 保留
+            var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
+            Func<string, AppSettings> read = text =>
+            {
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+                    return (AppSettings)ser.ReadObject(ms);
+            };
+            Func<AppSettings, string> write = o =>
+            {
+                using (var ms = new MemoryStream())
+                {
+                    ser.WriteObject(ms, o);
+                    return Encoding.UTF8.GetString(ms.ToArray());
+                }
+            };
+            var old = read("{\"ShowClock\":true}");
+            check("老配置回落默认前缀「时」", old.DisplayName("clock") == "时", old.DisplayName("clock"));
+            var named = read("{\"NameClock\":\"TIME\"}");
+            check("自定义时间前缀保留", named.DisplayName("clock") == "TIME", named.DisplayName("clock"));
+
+            // 3) 改名 → 写盘读回一致 → 清空回落「时」
+            var m = new AppSettings();
+            m.SetDisplayName("clock", "现在");
+            var back = read(write(m));
+            check("时间改名为「现在」并往返一致", m.DisplayName("clock") == "现在" && back.DisplayName("clock") == "现在",
+                back.DisplayName("clock"));
+            m.SetDisplayName("clock", "");
+            check("清空时间前缀回落默认「时」", m.DisplayName("clock") == "时", m.DisplayName("clock"));
+
+            // 4) 显示格式统一 时:分:秒（含补零）
+            DateTime t1 = new DateTime(2026, 12, 17, 21, 47, 5);
+            check("时钟格式 21:47:05 → 21:47:05", MonitorHost.FormatClock(t1) == "21:47:05", MonitorHost.FormatClock(t1));
+            DateTime t2 = new DateTime(2026, 1, 2, 1, 2, 3);
+            check("时钟格式 01:02:03 补零", MonitorHost.FormatClock(t2) == "01:02:03", MonitorHost.FormatClock(t2));
+
+            w(string.Format("  时间前缀与格式：通过 {0} 项，失败 {1} 项", pass, fail));
             w("");
         }
 
@@ -390,14 +513,17 @@ namespace PerfOverlay.Services
             var cfg = SettingsStore.Load();
             w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}  （旧字段 ShowTemp={3}）",
                 cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp, cfg.ShowTemp));
-            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10}",
+            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 跟随采集目标={11}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
-                OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime)));
+                OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime),
+                OnOff(cfg.FollowTargetWindow)));
             w("配置来源: " + (File.Exists(SettingsStore.FilePath) ? SettingsStore.FilePath : "无配置文件（首启默认值）"));
             RunSettingsMigrationChecks(w);
             RunV12SettingsChecks(w);
             RunUptimeChecks(w);
+            RunFollowTargetChecks(w);
+            RunClockChecks(w);
             w(string.Format("界面主题: 设置={0}  实际生效={1}  系统偏好深色={2}",
                 string.IsNullOrEmpty(cfg.Theme) ? "(未设置)" : cfg.Theme,
                 ThemeManager.Effective,

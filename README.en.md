@@ -35,7 +35,7 @@
 | GPU usage | off | Whole-GPU utilization, NVIDIA / AMD / Intel |
 | CT | off | CPU temperature, registers first, ACPI fallback |
 | GT | off | GPU temperature, no driver and no admin needed |
-| Time | off | Hour:minute, reorderable like any other metric |
+| Time | off | Hour:minute:second, with a renameable prefix (default "时"), reorderable |
 | Uptime | **on** | Time since this app session started, hh:mm:ss; after Time by default |
 
 Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default is one short line. Metrics you leave off never open a counter and hold no handles.
@@ -44,7 +44,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **Language**: Chinese / English, one click in the footer (instant, no restart); follows the Windows display language on first launch
 - **Items**: drag to reorder (left column top-down, then the right column) · click the name bubble to rename a metric on the overlay, with one-click restore
 - **Interaction**: drag to move (position is remembered) · double-click to open the panel · right-click menu (panel / hide / exit) · tray double-click opens the panel
-- **Behavior**: lock position · click-through · start at login · tray icon · monitor selection · reset to the top-right corner
+- **Behavior**: lock position · click-through · start at login · tray icon · follow capture target (on by default) · monitor selection · reset to the top-right corner
 - **Color shift**: temperature ≥ 80 °C and memory / VRAM ≥ 90% turn the number red, and it reverts when the reading comes back down
 
 <p align="center">
@@ -60,6 +60,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **GPU**: `\GPU Engine`, busiest engine selected, same source as Task Manager.
 - **CT / GT**: CT reads the die registers when the temperature component is installed, otherwise falls back to the firmware ACPI thermal zone; GT uses WDDM adapter performance data.
 - **Uptime**: time since this app session started, formatted `hh:mm:ss`; hours do not wrap at 24 (1 day 2 hours shows `26:05:09`). It counts from launch, resets on exit, and needs no administrator rights.
+- **Time**: 24-hour `hh:mm:ss`; the overlay shows a prefix by default ("时") that can be renamed (e.g. to "Now") or reset from the name bubble in the settings panel.
 - Multiple swapchains: only the busiest one counts, a frame is never counted twice. Electron / Chromium apps fall back to the GPU child process by name, so the overlay doesn't go `N/A` just because the main process doesn't present.
 
 ## Known limitations
@@ -67,6 +68,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **No "auto-hide in games / auto-show on exit"**: Windows exposes no public, reliable way to tell whether the foreground app is a game. Guessing by process name only covers default install paths, guessing by fullscreen cannot separate a game from a video, and windowed games slip through. If it cannot be dependable, the switch is not offered.
 - **In-place update needs a writable folder**: if the exe sits in Program Files without elevation, the app opens the download page instead; MSIX / Store builds update through the Store.
 - **Not visible in exclusive fullscreen**: this is a non-injected overlay, nothing hooks the game's frame. Windows does not compose overlay windows over exclusive fullscreen, so use borderless / windowed fullscreen instead.
+- **Follow capture target** (on by default): pins the overlay inside the client area of the frame-capture target (the foreground app) window; position presets and drag offsets are relative to that window. Only active while frame capture is ready — if no frame metric is enabled, elevation was declined or PresentMon is not running, the overlay falls back to the screen position. When the target is covered (no longer foreground), minimized, smaller than the overlay or closed, the overlay is hidden off-screen and returns when the target comes back. Opening the settings panel or clicking the overlay itself does not count as leaving the target.
 - **Frame time is not display latency**: it excludes render queueing, composition, scan-out and panel response. Do not use it as input or end-to-end latency.
 - **Anti-cheat / security software** may block ETW and make FPS unavailable. The panel says "capture blocked" and recovers automatically when you leave the game, or you can press "Recover" to rebuild the session.
 - **`N/A` when the foreground app stops presenting**: paused, minimized or a static desktop — expected, not a capture failure.

@@ -368,7 +368,9 @@ namespace PerfOverlay.Views
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    Text = key == "clock" ? L10n.T("L.Clock") : _s.DisplayName(key)
+                    // 气泡里显示的是浮窗上的前缀名：v1.3 起时间也有自己的前缀（默认「时」），
+                    // 所以不再用行名「时间」顶替，而是和其它项一样显示 DisplayName（可改）。
+                    Text = _s.DisplayName(key)
                 };
                 label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextSecondary");
 
@@ -385,7 +387,7 @@ namespace PerfOverlay.Views
                     // 左沿要贴着自己这行的名称，两个方向都要，只有固定宽度 + 靠左能做到。
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = L10n.T(key == "clock" ? "L.MetricDragTip" : "L.MetricNameTip"),
+                    ToolTip = L10n.T("L.MetricNameTip"),
                     Child = label
                 };
                 bubble.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SegBg");
@@ -414,7 +416,8 @@ namespace PerfOverlay.Views
                 _bubbleLabels[key] = label;
                 _units[key] = unit;
 
-                if (key != "clock") BuildNamePopup(key, bubble);
+                // v1.3 起时间与其它项同权：点气泡可改前缀名、恢复默认。
+                BuildNamePopup(key, bubble);
 
                 // 整块都能拖：左侧 CheckBox 的文字区、中间的空隙、右侧气泡都算把手。
                 // 只有那枚 40×22 的开关轨道不能拖 —— 它是用来点开关的，按下去要照常切换。
@@ -875,9 +878,7 @@ namespace PerfOverlay.Views
         private void RefreshMetricLang()
         {
             foreach (var kv in _bubbles)
-                kv.Value.ToolTip = L10n.T(kv.Key == "clock" ? "L.MetricDragTip" : "L.MetricNameTip");
-            System.Windows.Controls.TextBlock clockLabel;
-            if (_bubbleLabels.TryGetValue("clock", out clockLabel)) clockLabel.Text = L10n.T("L.Clock");
+                kv.Value.ToolTip = L10n.T("L.MetricNameTip");
             foreach (var kv in _nameTitles) kv.Value.Text = L10n.T("L.MetricNameEditTitle");
             foreach (var kv in _nameSaveButtons) kv.Value.Content = L10n.T("L.MetricNameSave");
             foreach (var kv in _nameResetButtons) kv.Value.Content = L10n.T("L.MetricNameResetDefault");
@@ -965,10 +966,7 @@ namespace PerfOverlay.Views
         private void RefreshMetricNames()
         {
             foreach (var kv in _bubbleLabels)
-            {
-                if (kv.Key == "clock") continue;
                 kv.Value.Text = _s.DisplayName(kv.Key);
-            }
         }
 
         /// <summary>
@@ -1627,12 +1625,13 @@ namespace PerfOverlay.Views
         }
 
         /// <summary>
-        /// 诊断用：「行为」卡里的四个开关，顺序是「左列 2 个 + 右列 2 个」。
-        /// 它们从竖排四行改成两列两行，两列是否对齐、文字是否被压窄都必须能量。
+        /// 诊断用：「行为」卡里的开关，顺序是行优先（左、右、左、右…）。
+        /// v1.3 起五项，从两列两行扩成两列三行（第 5 项在第三行左列）；
+        /// 两列是否对齐、文字是否被压窄、同一行是否顶对齐都必须能量。
         /// </summary>
         public System.Windows.FrameworkElement[] BehaviorSwitches()
         {
-            return new System.Windows.FrameworkElement[] { ChkLock, ChkThrough, ChkStartup, ChkTray };
+            return new System.Windows.FrameworkElement[] { ChkLock, ChkThrough, ChkStartup, ChkTray, ChkFollowTarget };
         }
 
         /// <summary>诊断用：底栏（语言 / 版本与更新 / 恢复默认 / 完成）。</summary>
@@ -1677,7 +1676,7 @@ namespace PerfOverlay.Views
             var pb = PositionButtons();
             for (int i = 0; i < pb.Length; i++) add(posNames[i], pb[i]);
 
-            string[] behNames = { "ChkLock", "ChkThrough", "ChkStartup", "ChkTray" };
+            string[] behNames = { "ChkLock", "ChkThrough", "ChkStartup", "ChkTray", "ChkFollowTarget" };
             var bs = BehaviorSwitches();
             for (int i = 0; i < bs.Length; i++) add(behNames[i], bs[i]);
 
@@ -1872,6 +1871,7 @@ namespace PerfOverlay.Views
             ChkLock.IsChecked = _s.LockPosition;
             ChkThrough.IsChecked = _s.ClickThrough;
             ChkTray.IsChecked = _s.ShowTrayIcon;
+            ChkFollowTarget.IsChecked = _s.FollowTargetWindow;
             ShowHotkey(_s.Hotkey, false, null);
             SetPositionMode(-1);
 
@@ -2142,6 +2142,7 @@ namespace PerfOverlay.Views
             _s.LockPosition = ChkLock.IsChecked == true;
             _s.ClickThrough = ChkThrough.IsChecked == true;
             _s.ShowTrayIcon = ChkTray.IsChecked == true;
+            _s.FollowTargetWindow = ChkFollowTarget.IsChecked == true;
             _s.StartWithWindows = ChkStartup.IsChecked == true;
             // ItemOrder / NameXxx 不在这里读：它们由拖动与改名事件直接写进 _s，
             // 这里再读一遍反而会拿到界面初始化时的旧值。

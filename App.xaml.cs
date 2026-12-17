@@ -1538,7 +1538,7 @@ namespace PerfOverlay
             double bubGapMin = double.MaxValue, bubGapMax = double.MinValue;
             double bubRightMin = double.MaxValue;
             string gapTight = "", gapLoose = "";
-            foreach (var k in new[] { "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock" })
+            foreach (var k in new[] { "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime" })
             {
                 var lbl = w.MetricNameLabelFor(k);
                 var bub = w.MetricNameBoxFor(k);
@@ -2047,9 +2047,9 @@ namespace PerfOverlay
                              && metTextFits && metInside && logicalGrid && noGrip;
             if (!metricsOk) fails++;
 
-            // 「行为」四项从竖排四行改成两列两行：列内左对齐、同一行顶对齐、列间有缝、
-            // 文字放得下。四个开关里「开机自动启动」「显示托盘图标」都是六个字，
-            // 半栏放不放得下只有量字宽才知道，被压窄只会静默裁字。
+            // 「行为」开关（v1.3 起五项）按行优先两列排布（左/右、左/右、左）：列内左对齐、
+            // 同一行顶对齐、列间有缝、文字放得下。「开机自动启动」「显示托盘图标」「跟随采集目标」
+            // 都是六个字，半栏放不放得下只有量字宽才知道，被压窄只会静默裁字。
             var beh = w.BehaviorSwitches();
             var bhRect = new System.Windows.Rect[beh.Length];
             for (int i = 0; i < beh.Length; i++)
@@ -2061,9 +2061,9 @@ namespace PerfOverlay
             var bhTight = new StringBuilder();
             for (int i = 0; i < bhRect.Length; i++)
             {
-                // 0/2 是左列、1/3 是右列；0/1 是第 1 行、2/3 是第 2 行
-                int colRef = (i % 2 == 0) ? 0 : 1;
-                int rowRef = (i < 2) ? 0 : 2;
+                // 行优先两列：偶数是左列、奇数是右列；同一行取该行左侧那一项（i - i%2）为准。
+                int colRef = i % 2;
+                int rowRef = i - (i % 2);
                 if (Math.Abs(bhRect[i].Left - bhRect[colRef].Left) > 0.5)
                 {
                     if (i % 2 == 0) bhColA = false; else bhColB = false;
@@ -2545,7 +2545,7 @@ namespace PerfOverlay
                     GpuOk = true, GpuPercent = 87,
                     TempCpuOk = true, TempCpuC = 62,
                     TempGpuOk = true, TempGpuC = 71,
-                    ClockText = "21:47",
+                    ClockText = "21:47:00",
                     UptimeText = "03:25:40",
                 });
                 ov.UpdateLayout();
@@ -3620,7 +3620,8 @@ namespace PerfOverlay
                     GpuOk = true, GpuPercent = 37, GpuDetail = "gpu",
                     TempCpuOk = true, TempCpuC = 65,
                     TempGpuOk = true, TempGpuC = 58,
-                    ClockText = "21:45",
+                    ClockText = "21:45:00",
+                    UptimeText = "00:01:23",
                 });
                 ov.UpdateLayout();
 
@@ -4964,7 +4965,7 @@ namespace PerfOverlay
                         TempCpuOk = true, TempCpuC = 60 + (i % 15),
                         TempGpuOk = true, TempGpuC = 65,
                         FrameTimeOk = true, FrameTimeMs = 6.9, FrameTimeP95Ms = 9.4, FrameTimeSamples = 144,
-                        ClockText = "21:47"
+                        ClockText = "21:47:00"
                     });
                     ov.UpdateLayout();
                 }
@@ -5073,7 +5074,7 @@ namespace PerfOverlay
                         TempCpuOk = true, TempCpuC = 60 + (ticks8 % 15),
                         TempGpuOk = true, TempGpuC = 65,
                         FrameTimeOk = true, FrameTimeMs = 6.9, FrameTimeP95Ms = 9.4, FrameTimeSamples = 144,
-                        ClockText = "21:47"
+                        ClockText = "21:47:00"
                     });
                     if (ticks8 >= rounds * 4)
                     {

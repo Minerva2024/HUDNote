@@ -56,8 +56,15 @@ namespace PerfOverlay.Services
         /// </summary>
         [DataMember(Order = 51)] public bool ShowUptime = true;
 
-        /// <summary>配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（ShowUptime 默认开启）。新对象直接是 2，旧文件读出来是 0 或 1。</summary>
-        [DataMember(Order = 27)] public int SchemaVersion = 2;
+        /// <summary>
+        /// 浮窗定位基准：true = 跟随帧数采集目标窗口（贴在目标窗口客户区内），false = 屏幕工作区定位。
+        /// 默认开启。老配置里没有这个字段，反序列化只会得到 false —— 升级用户的「默认开启」
+        /// 靠 SchemaVersion 迁移补回，见 Migrate。
+        /// </summary>
+        [DataMember(Order = 53)] public bool FollowTargetWindow = true;
+
+        /// <summary>配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（ShowUptime 默认开启）；3 = 新增跟随采集目标窗口（FollowTargetWindow 默认开启）。新对象直接是 3，旧文件读出来是 0/1/2。</summary>
+        [DataMember(Order = 27)] public int SchemaVersion = 3;
 
         // ---- 外观 ----
         /// <summary>
@@ -154,7 +161,7 @@ namespace PerfOverlay.Services
             "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime"
         };
 
-        /// <summary>浮窗上的默认标签。时间块没有标签，给空串。</summary>
+        /// <summary>浮窗上的默认标签（前缀）。时间默认带「时」前缀（v1.3 起），与其它项一样可改名。</summary>
         public static string DefaultMetricName(string key)
         {
             switch (key)
@@ -168,6 +175,7 @@ namespace PerfOverlay.Services
                 case "gpu": return "GPU";
                 case "ct": return "CT";
                 case "gt": return "GT";
+                case "clock": return "时";
                 case "uptime": return "UP";
                 default: return "";
             }
@@ -345,6 +353,14 @@ namespace PerfOverlay.Services
             {
                 s.ShowUptime = true;
                 s.SchemaVersion = 2;
+            }
+
+            // 1.3 起新增「跟随采集目标窗口」定位且默认开启。老配置缺字段读成 false，
+            // 这里按版本补回 true；用户关掉保存后 SchemaVersion 已是 3，不会再被打开。
+            if (s.SchemaVersion < 3)
+            {
+                s.FollowTargetWindow = true;
+                s.SchemaVersion = 3;
             }
 
             // 0.9.6 起有主题了。老配置里没有这个字段，反序列化得到 null，

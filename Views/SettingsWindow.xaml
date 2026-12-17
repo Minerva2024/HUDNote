@@ -494,9 +494,8 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="TxtTitleBehavior" Text="{DynamicResource L.SecBehavior}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
 
-                        <!-- 四项两列（两行）：括号里的限定说明移到 tooltip，正文只留动作名。
-                             竖排四行是这张卡偏高的唯一原因，压成两行后整张卡矮一截，
-                             右下「恢复默认 / 完成」也随之抬高。 -->
+                        <!-- 两列模块化开关（v1.3 起五项：左/右、左/右、左单列）：括号里的限定说明移到 tooltip，
+                             正文只留动作名。竖排一行一项是这张卡偏高的唯一原因，压成两列后整张卡矮一截。 -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -504,6 +503,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
@@ -528,6 +528,12 @@
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.TrayIcon}"
                                       ToolTip="{DynamicResource L.TrayIconTip}"
                                       Margin="0,0,0,10"
+                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+                            <!-- v1.3：跟随采集目标窗口（默认开启）—— 浮窗贴在帧数采集目标窗口客户区内；
+                                 目标被遮挡/最小化/过小/采集失效时隐藏，没有采集目标时回落屏幕定位。 -->
+                            <CheckBox x:Name="ChkFollowTarget" Grid.Row="2" Grid.Column="0"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.FollowTarget}"
+                                      ToolTip="{DynamicResource L.FollowTargetTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
                         </Grid>
 

@@ -34,7 +34,7 @@
     <sys:String x:Key="L.Vram">VRAM</sys:String>
     <sys:String x:Key="L.VramTip">VRAM usage</sys:String>
     <sys:String x:Key="L.Clock">Time</sys:String>
-    <sys:String x:Key="L.ClockTip">Hour:minute; reorderable like any other metric</sys:String>
+    <sys:String x:Key="L.ClockTip">Hour:minute:second; reorderable like any other metric; click the bubble to rename its prefix (default: 时)</sys:String>
     <sys:String x:Key="L.Uptime">Uptime</sys:String>
     <sys:String x:Key="L.UptimeTip">Time since this app was started (hh:mm:ss); reorderable like any other metric</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
@@ -77,6 +77,8 @@
     <sys:String x:Key="L.StartupTip">For the current user, starts after sign-in</sys:String>
     <sys:String x:Key="L.TrayIcon">Tray icon</sys:String>
     <sys:String x:Key="L.TrayIconTip">A way back after the overlay is hidden; cannot be off while the overlay is also off</sys:String>
+    <sys:String x:Key="L.FollowTarget">Follow target</sys:String>
+    <sys:String x:Key="L.FollowTargetTip">Pins the overlay inside the frame-capture target window (the foreground app); position presets and drag offsets are relative to that window. Hides when the target is covered, minimized, too small or capture fails; falls back to the screen position when there is no capture target</sys:String>
     <sys:String x:Key="L.KeepOneVisible">Overlay and tray icon cannot both be hidden. The tray icon was restored — otherwise no entry point would remain.</sys:String>
     <sys:String x:Key="L.TrayIconLocked">Overlay is hidden: the tray icon is the only way back. Show the overlay first.</sys:String>
     <sys:String x:Key="L.PosLabel">Position</sys:String>

@@ -33,6 +33,15 @@ namespace PerfOverlay.Services
         /// <summary>运行时长（本程序本次启动至今），时:分:秒。空串表示不显示。</summary>
         public string UptimeText = "";
 
+        /// <summary>帧数采集目标 PID（前台程序，每轮更新；0 = 还没有目标）。</summary>
+        public int TargetPid;
+
+        /// <summary>
+        /// 帧数采集是否就绪：帧数显示项开着 + PresentMon 在运行 + 健康状态不是失败。
+        /// 浮窗「跟随采集目标窗口」用它判断该贴到目标窗口内（true）还是回落屏幕定位（false）。
+        /// </summary>
+        public bool FollowCaptureReady;
+
         public double GpuPercent;
         public bool GpuOk;
         public string GpuDetail = "";
@@ -496,6 +505,15 @@ namespace PerfOverlay.Services
             }
         }
 
+        /// <summary>
+        /// 时钟显示格式：时:分:秒（v1.3 起统一到秒；之前只有时:分）。
+        /// 抽成纯函数，让 --selftest 能直接钉住格式，不必起采集线程。
+        /// </summary>
+        internal static string FormatClock(DateTime t)
+        {
+            return t.ToString("HH:mm:ss");
+        }
+
         private MetricsSnapshot Build(AppSettings s)
         {
             var snap = new MetricsSnapshot
@@ -507,8 +525,17 @@ namespace PerfOverlay.Services
                 MemoryTotal = Sys.MemoryTotalBytes
             };
 
-            if (s != null && s.ShowClock) snap.ClockText = DateTime.Now.ToString("HH:mm");
+            if (s != null && s.ShowClock) snap.ClockText = FormatClock(DateTime.Now);
             if (s != null && s.ShowUptime) snap.UptimeText = AppRuntime.FormatUptime();
+
+            // 跟随采集目标窗口：目标 PID 随前台切换而变，必须每轮填。
+            // 「就绪」要求确实在采帧数（开了任一帧数项 + PresentMon 进程活着 + 健康状态不是失败）——
+            // 未开帧数 / 未提权 / 被拦截 / 采集失败时，浮窗按约定回落到屏幕定位。
+            snap.TargetPid = Frames.TargetPid;
+            bool framesWanted = s != null && (s.ShowFps || s.ShowLowFps || s.ShowFrameTime);
+            snap.FollowCaptureReady = framesWanted && Frames.IsRunning
+                && _health != "starved" && _health != "exhausted"
+                && _health != "missing" && _health != "nopriv";
             if (s != null && s.ShowGpu) FillGpuUsage(snap);
             if (s != null && s.ShowGpuTemp) FillGpuTemp(snap);
             if (s != null && s.ShowCpuTemp) FillCpuTemp(snap);

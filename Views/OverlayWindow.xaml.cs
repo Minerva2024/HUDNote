@@ -32,6 +32,13 @@ namespace PerfOverlay.Views
         /// <summary>最近一次读数：换屏重建会把文字刷回占位符，重建完立刻回填，避免闪一下 N/A。</summary>
         private MetricsSnapshot _lastSnap;
 
+        // ---- 跟随采集目标窗口（v1.3）----
+        /// <summary>200ms 轮询：前台切换 / 目标窗口移动缩放 / 最小化都由它跟上。</summary>
+        private readonly System.Windows.Threading.DispatcherTimer _followTimer;
+        /// <summary>最近一次评估出来的定位模式与锚点（物理像素）。</summary>
+        private FollowMode _followMode = FollowMode.Screen;
+        private System.Drawing.Rectangle _followAnchor = System.Drawing.Rectangle.Empty;
+
         /// <summary>
         /// 竖排模式由 <c>_settings.ColumnLayout</c> 决定，是**用户在面板上点的**，
         /// 不再按可用宽度自动折列 —— 自动折列会在窗口一窄时自己变形态，
@@ -289,17 +296,25 @@ namespace PerfOverlay.Views
             // 不把 _dragging 复位就变成「窗口黏在光标上」，只能重启程序。
             LostMouseCapture += OnCardLostCapture;
 
+            _followTimer = new System.Windows.Threading.DispatcherTimer();
+            _followTimer.Interval = TimeSpan.FromMilliseconds(200);
+            _followTimer.Tick += (s, e) => FollowTick();
+
             // 宽度在 BuildGroups 里按实测文字算定，这里只需定位
-            Loaded += (s, e) => { RefreshWindowSize(); Reposition(); };
+            Loaded += (s, e) => { RefreshWindowSize(); Reposition(); _followTimer.Start(); };
             SizeChanged += (s, e) => Reposition();
 
             // 跨到 DPI 不同的屏时 WPF 会按新缩放比重排内容。定位本身走物理坐标，
             // 这里只需要在布局完成后把位置再钉一次（拖动中会被 Reposition 自己挡掉）。
             DpiChanged += (s, e) => RefreshForScreen();
 
-            // 窗口关掉就停掉层级守护：定时器跨窗口存活，句柄失效后再 SetWindowPos
-            // 只是白费调用，还会让探针的 ReassertCount 继续涨、误导断言。
-            Closed += (s, e) => TopmostGuard.Detach();
+            // 窗口关掉就停掉层级守护与跟随轮询：定时器跨窗口存活，句柄失效后再
+            // SetWindowPos 只是白费调用，还会让探针的 ReassertCount 继续涨、误导断言。
+            Closed += (s, e) =>
+            {
+                _followTimer.Stop();
+                TopmostGuard.Detach();
+            };
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -373,8 +388,9 @@ namespace PerfOverlay.Views
             Reposition();
 
             // 夹紧后的真实位置要写回偏移，否则旧的越界坐标会一直留在 settings.json 里，
-            // 每次启动都得再夹一次。只在窗口已加载时同步：构造期 Left/Top 还是 NaN。
-            if (IsLoaded) SyncOffsetFromPosition();
+            // 每次启动都得再夹一次。只在窗口已加载时同步：构造期 Left/Top 还是 NaN；
+            // 跟随隐藏时窗口停在屏幕外，绝不能拿那个坐标去反算偏移。
+            if (IsLoaded && _followMode != FollowMode.Hidden) SyncOffsetFromPosition();
         }
 
         /// <summary>把窗口此刻的真实位置反算成 OffsetX/OffsetY。不对外通知（避免递归）。</summary>
@@ -392,6 +408,23 @@ namespace PerfOverlay.Views
         private void EncodePositionFromWindow(bool notify)
         {
             var r = PhysicalRect();
+
+            // 跟随模式：偏移改为相对目标窗口客户区右上角；跟随隐藏（屏幕外）不写偏移 ——
+            // 否则会把屏幕外坐标当成偏移落盘，下次启动浮窗直接飞到天边。
+            System.Drawing.Rectangle anchor;
+            FollowMode fm = EvaluateAnchor(out anchor);
+            if (fm == FollowMode.Hidden) return;
+            if (fm == FollowMode.Target)
+            {
+                double st = WindowScale();
+                _settings.OffsetX = (r.Left - (anchor.Right - r.Width)) / st + EdgeRight;
+                _settings.OffsetY = (r.Top - anchor.Top) / st - EdgeTop;
+                if (!notify) return;
+                var ht = PositionChanged;
+                if (ht != null) ht(this, _settings);
+                return;
+            }
+
             var sc = ScreenOfRect(r) ?? ResolveScreen();
             if (sc == null) return;
 
@@ -452,22 +485,15 @@ namespace PerfOverlay.Views
 
             // 每一项自带「数值宽度模板」：按该项上限定宽，既防抖动，又不会让
             // "144" 在按 100% 定的格子里右端空出一大截、把组间空隙撑得忽大忽小。
-            // 时间不在这张表里：它固定排在最右、不带标签，见下面的 AddClockGroup。
+            // v1.3 起时间与运行时长也走这张表：时间默认带「时」前缀（可改名），格式时:分:秒。
 
             // 顺序由用户拖动决定（ItemOrder），缺省即内置顺序；隐藏的项不参与。
-            // 每项 = { key, 显示名, 数值宽度模板 }。时间块没有标签，占位 { "clock", "", "" }，
-            // 但仍然占一个顺序位 —— 用户把它拖到中间，浮窗上就出现在中间。
+            // 每项 = { key, 显示名（浮窗前缀，可自定义）, 数值宽度模板 }。
             var items = new List<string[]>();
             List<string> order = _settings.OrderedKeys();
             for (int k = 0; k < order.Count; k++)
             {
                 string key = order[k];
-                if (key == "clock")
-                {
-                    if (_settings.ShowClock) items.Add(new[] { "clock", "", "" });
-                    continue;
-                }
-
                 string ph;
                 bool on;
                 switch (key)
@@ -481,6 +507,8 @@ namespace PerfOverlay.Views
                     case "gpu":  on = _settings.ShowGpu;      ph = "100%"; break;
                     case "ct":   on = _settings.ShowCpuTemp;  ph = "100°"; break;
                     case "gt":   on = _settings.ShowGpuTemp;  ph = "100°"; break;
+                    // 时间：时:分:秒（v1.3 起统一到秒）；默认带「时」前缀，可像其它项一样改名。
+                    case "clock":  on = _settings.ShowClock;  ph = "88:88:88"; break;
                     // 运行时长固定 8 位（时:分:秒，小时可扩成三位）；格子按占位符定宽，
                     // 秒数跳动（59→00）时不会把相邻组挤来挤去。
                     case "uptime": on = _settings.ShowUptime; ph = "88:88:88"; break;
@@ -498,13 +526,11 @@ namespace PerfOverlay.Views
             // 直接压到下一组的标签上（「显示 N/A 时 fps 和 low 挤在一起」就是这么来的）。
             double placeholderW = Math.Ceiling(TextWidth("N/A", fs, FontWeights.SemiBold));
 
-            // 先算出每项自己的标签宽 / 数值宽。时间块按 "88:88" 算。
+            // 先算出每项自己的标签宽 / 数值宽（时间与运行时长同样按 "88:88:88" 占位）。
             double[] labelWs = new double[items.Count];
             double[] cellWs = new double[items.Count];
-            double clockW0 = Math.Ceiling(TextWidth("88:88", fs, FontWeights.SemiBold)) + strokeW;
             for (int i = 0; i < items.Count; i++)
             {
-                if (items[i][0] == "clock") { labelWs[i] = 0; cellWs[i] = clockW0; continue; }
                 labelWs[i] = Math.Ceiling(TextWidth(items[i][1], fs, FontWeights.Normal)) + strokeW;
                 cellWs[i] = Math.Max(
                     Math.Ceiling(TextWidth(items[i][2], fs, FontWeights.SemiBold)),
@@ -514,39 +540,25 @@ namespace PerfOverlay.Views
             // 竖排时把格子统一到最宽的那一档：各用各的宽度竖着堆，标签（"FPS" 与 "low(1%)"
             // 差一大截）左边缘不齐，数值的右边缘也跟着歪，整块看着像锯齿。
             // 横排看不出来，竖排一眼就乱。统一后数值列能连成一条直线。
-            double colLabelW = 0;
             if (column && items.Count > 0)
             {
                 double lw = 0, cw = 0;
                 for (int i = 0; i < items.Count; i++)
                 {
-                    if (items[i][0] == "clock") continue;
                     if (labelWs[i] > lw) lw = labelWs[i];
                     if (cellWs[i] > cw) cw = cellWs[i];
                 }
                 for (int i = 0; i < items.Count; i++)
                 {
-                    if (items[i][0] == "clock") { labelWs[i] = lw; cellWs[i] = Math.Max(cellWs[i], cw); }
-                    else { labelWs[i] = lw; cellWs[i] = cw; }
+                    labelWs[i] = lw;
+                    cellWs[i] = cw;
                 }
-                colLabelW = lw;
             }
 
             for (int i = 0; i < items.Count; i++)
             {
                 bool isLast = i == items.Count - 1;
                 double gapAfter = isLast ? 0 : (column ? rowGap : groupGap);
-
-                if (items[i][0] == "clock")
-                {
-                    // 时间没有标签，但竖排下要让数值列对齐，前面得垫出标签列那份宽度
-                    double labelCol = column ? colLabelW + labelGap : 0;
-                    AddClockGroup(fs, cellWs[i], isLast ? 0 : (column ? rowGap : groupGap), gapAfter,
-                                  strokeW, valueBrush, outlineBrush, labelBrush,
-                                  column, rowGap, labelCol);
-                    continue;
-                }
-
                 AddGroup(items[i][0], items[i][1], fs, labelWs[i], cellWs[i],
                          labelGap, gapAfter, strokeW,
                          labelBrush, valueBrush, outlineBrush, column);
@@ -568,111 +580,6 @@ namespace PerfOverlay.Views
             while (t.Length > 1 && TextWidth(t + "…", fs, weight) > maxW)
                 t = t.Substring(0, t.Length - 1);
             return t + "…";
-        }
-
-        /// <summary>
-        /// 时间块：固定最右、不带标签，靠前面一条小竖条和性能指标隔开。
-        /// 竖条用直角 Border 而不是画一个 "|" 字符 —— 字符会被描边一起加粗，
-        /// 宽窄还受字体影响；1.5 DIP 的矩形在三档字号下都是同一根细线。
-        /// </summary>
-        private void AddClockGroup(double fs, double cellW, double gapBefore, double gapAfter,
-                                   double strokeW,
-                                   Brush valueBrush, Brush outlineBrush, Brush barBrush,
-                                   bool column, double rowGap, double labelCol)
-        {
-            // 竖排：竖条在纵向堆叠里没有分隔意义，换成一条横线；
-            // 时间值前面垫一段「标签列等宽」的空位，让它跟上面的数值列对齐成一条线。
-            if (column)
-            {
-                // gapAfter 是「时钟后面还有别的组」时留的行距。时钟被拖到中间时，
-                // 这段间距必须补，否则下一行会直接贴上来。
-                var stack = new StackPanel
-                {
-                    Orientation = Orientation.Vertical,
-                    Margin = new Thickness(0, 0, 0, gapAfter)
-                };
-
-                stack.Children.Add(new Border
-                {
-                    Height = 1,
-                    Background = barBrush,
-                    Opacity = 0.5,
-                    Margin = new Thickness(0, Math.Round(rowGap * 0.7), 0, Math.Round(rowGap * 0.8))
-                });
-
-                var line = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                line.Children.Add(new Border { Width = Math.Round(labelCol) });
-
-                var tv = new OutlineText
-                {
-                    Text = "N/A",
-                    FontSize = fs,
-                    FontWeight = FontWeights.SemiBold,
-                    Fill = valueBrush,
-                    Outline = outlineBrush,
-                    OutlineWidth = strokeW,
-                    TextAlignment = TextAlignment.Left,
-                    Width = cellW,
-                    VerticalAlignment = VerticalAlignment.Bottom,
-                    Margin = new Thickness(0, 0, 0, 2),
-                    IsHitTestVisible = false
-                };
-                line.Children.Add(tv);
-                stack.Children.Add(line);
-
-                RowsHost.Children.Add(stack);
-                _groups["time"] = new GroupUi { Root = stack, Label = null, Value = tv, BaseFill = valueBrush };
-                return;
-            }
-
-            var root = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, gapAfter, 0)
-            };
-
-            // 竖条要有框线但要细：条芯 1 DIP，边框取文字描边的一半
-            // （描边是跨字形两侧各半画的，条上整份描边会显得比文字粗一圈）；
-            // 描边关掉就回到裸条。
-            double barStroke = strokeW > 0 ? Math.Max(1.0, strokeW * 0.5) : 0;
-            var bar = new Border
-            {
-                Width = 1.0 + barStroke * 2,
-                Height = Math.Round(fs * 0.82),
-                Background = barBrush,
-                BorderBrush = outlineBrush,
-                BorderThickness = barStroke > 0 ? new Thickness(barStroke) : new Thickness(0),
-                Opacity = 0.85,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(gapBefore, 0, Math.Round(fs * 0.42), 0)
-            };
-
-            var val = new OutlineText
-            {
-                Text = "N/A",
-                FontSize = fs,
-                FontWeight = FontWeights.SemiBold,
-                Fill = valueBrush,
-                Outline = outlineBrush,
-                OutlineWidth = strokeW,
-                // 与其它组同一套口径：横排格内居中（竖排在上一分支里，仍靠左）
-                TextAlignment = TextAlignment.Center,
-                Width = cellW,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, 2),
-                IsHitTestVisible = false
-            };
-
-            root.Children.Add(bar);
-            root.Children.Add(val);
-            RowsHost.Children.Add(root);
-
-            _groups["time"] = new GroupUi { Root = root, Label = null, Value = val, BaseFill = valueBrush };
         }
 
         private static double StrokeWidth(double fs)
@@ -837,7 +744,7 @@ namespace PerfOverlay.Views
             }
 
             if (_settings.ShowClock)
-                Set("time", string.IsNullOrEmpty(s.ClockText) ? null : s.ClockText, null);
+                Set("clock", string.IsNullOrEmpty(s.ClockText) ? null : s.ClockText, null);
 
             if (_settings.ShowUptime)
                 Set("uptime", string.IsNullOrEmpty(s.UptimeText) ? null : s.UptimeText,
@@ -973,8 +880,17 @@ namespace PerfOverlay.Views
             // OffsetX 把它弹回旧位置 —— 这正是「拖到第二块屏会抖/会失败」的根因。
             if (_dragging) return;
 
-            var sc = ResolveScreen();
-            if (sc == null) return;
+            // 先判定定位模式：Target=目标窗口客户区，Screen=屏幕工作区，Hidden=移到屏幕外。
+            System.Drawing.Rectangle anchor;
+            FollowMode mode = EvaluateAnchor(out anchor);
+            _followMode = mode;
+            _followAnchor = anchor;
+
+            if (mode == FollowMode.Hidden)
+            {
+                ParkOffscreen();
+                return;
+            }
 
             // 一律用**窗口自己的**缩放比做 DIP ↔ 物理换算，不用目标屏的缩放。
             // 浮窗是分层窗口（AllowsTransparency=True），WPF 不会跟随跨屏 DPI：
@@ -983,6 +899,29 @@ namespace PerfOverlay.Views
             // 用 WindowScale() 的好处是不写死：将来换成非分层窗口，它会自己变成屏的缩放。
             double s = WindowScale();
             double w = CurrentWidth();
+            double h = WindowHeight();
+
+            if (mode == FollowMode.Target)
+            {
+                // 目标窗口客户区：默认贴客户区右上角（位置三档 / 拖动偏移都相对客户区右上角），
+                // 并夹紧在客户区内 ——「固定到采集目标内」意味着不越出目标窗口。
+                double aLeft = anchor.Left / s;
+                double aTop = anchor.Top / s;
+                double aRight = anchor.Right / s;
+                double aBottom = anchor.Bottom / s;
+                double left = aRight - w - EdgeRight + _settings.OffsetX;
+                double top = aTop + EdgeTop + _settings.OffsetY;
+                if (left < aLeft) left = aLeft;
+                if (left > aRight - w) left = aRight - w;
+                if (top < aTop) top = aTop;
+                if (top > aBottom - h) top = aBottom - h;
+                SetPositionPhysical(left * s, top * s);
+                return;
+            }
+
+            // Screen：原有逻辑（选定屏幕的工作区，夹紧按整块屏）
+            var sc = ResolveScreen();
+            if (sc == null) return;
 
             // 目标屏自己的 DIP 空间：工作区与窗口宽度用同一个缩放比换算，
             // 换屏时基准跟着这块屏走，不会出现「按主屏 125% 算出来的位置落在 100% 屏上」。
@@ -991,13 +930,130 @@ namespace PerfOverlay.Views
 
             // 基准位置仍按工作区算（默认贴右上角，不压任务栏），
             // 但边界夹紧按整块屏幕算 —— 用户往上拖到任务栏/屏幕底是合法操作。
-            double left = workRight - w - EdgeRight + _settings.OffsetX;
-            double top = workTop + EdgeTop + _settings.OffsetY;
+            double left2 = workRight - w - EdgeRight + _settings.OffsetX;
+            double top2 = workTop + EdgeTop + _settings.OffsetY;
 
-            ClampToScreen(ref left, ref top, w, WindowHeight(),
+            ClampToScreen(ref left2, ref top2, w, h,
                 sc.Bounds.Left / s, sc.Bounds.Top / s, sc.Bounds.Right / s, sc.Bounds.Bottom / s);
 
-            SetPositionPhysical(left * s, top * s);
+            SetPositionPhysical(left2 * s, top2 * s);
+        }
+
+        /// <summary>
+        /// 评估当前定位模式与锚点（物理像素）：
+        ///   Target → 目标窗口客户区；Screen → 选定屏工作区；Hidden → 空（停到屏幕外）。
+        /// 判定规则在 FollowTarget.Decide（纯逻辑，自检用真值表钉死）；这里只负责采数据：
+        /// 快照里的采集目标 PID / 就绪标记、前台窗口 PID、目标窗口客户区、浮窗物理尺寸。
+        /// </summary>
+        private FollowMode EvaluateAnchor(out System.Drawing.Rectangle anchor)
+        {
+            anchor = System.Drawing.Rectangle.Empty;
+            if (_settings == null) return FollowMode.Screen;
+
+            bool ready = false;
+            int targetPid = 0;
+            MetricsSnapshot snap = _lastSnap;
+            if (snap != null)
+            {
+                ready = snap.FollowCaptureReady;
+                targetPid = snap.TargetPid;
+            }
+            int selfPid = TargetWindowProbe.SelfPid;
+
+            int fgPid = 0;
+            bool windowFound = false, minimized = false;
+            int tw = 0, th = 0;
+            System.Drawing.Rectangle client = System.Drawing.Rectangle.Empty;
+
+            if (_settings.FollowTargetWindow && ready && targetPid > 0)
+            {
+                IntPtr fg = TargetWindowProbe.GetForeground(out fgPid);
+                IntPtr hwnd = IntPtr.Zero;
+                if (fgPid == targetPid) hwnd = fg;                                              // 目标就在前台
+                else if (fgPid == selfPid) hwnd = TargetWindowProbe.FindMainWindow(targetPid);  // 本程序窗口在前台：按 PID 找回目标
+                if (hwnd != IntPtr.Zero)
+                {
+                    windowFound = true;
+                    minimized = TargetWindowProbe.IsMinimized(hwnd);
+                    if (!minimized && TargetWindowProbe.TryGetClientRect(hwnd, out client))
+                    {
+                        tw = client.Width;
+                        th = client.Height;
+                    }
+                }
+            }
+
+            double s = WindowScale();
+            int ow = (int)Math.Ceiling(CurrentWidth() * s);
+            int oh = (int)Math.Ceiling(WindowHeight() * s);
+
+            FollowMode mode = FollowTarget.Decide(
+                _settings.FollowTargetWindow, ready, targetPid,
+                fgPid, selfPid, windowFound, minimized, tw, th, ow, oh);
+
+            if (mode == FollowMode.Target)
+            {
+                anchor = client;
+                return mode;
+            }
+            if (mode == FollowMode.Hidden) return mode;
+
+            // Screen：锚点 = 选定屏幕的工作区
+            var sc = ResolveScreen();
+            if (sc != null) anchor = sc.WorkingArea;
+            return FollowMode.Screen;
+        }
+
+        /// <summary>立即按当前状态刷新跟随模式与锚点（拖动开始时用它把基准钉在当前目标上）。</summary>
+        private void RefreshFollowState()
+        {
+            System.Drawing.Rectangle a;
+            _followMode = EvaluateAnchor(out a);
+            _followAnchor = a;
+        }
+
+        /// <summary>
+        /// 跟随轮询：前台切换、目标窗口移动/缩放、最小化都靠它跟上（200ms）。
+        /// 只有「模式 / 锚点」真的变了才重定位，窗口静止时不碰 SetWindowPos。
+        /// </summary>
+        private void FollowTick()
+        {
+            if (!IsLoaded || _dragging || !IsVisible) return;
+            if (_settings == null || !_settings.FollowTargetWindow)
+            {
+                if (_followMode != FollowMode.Screen) Reposition();
+                return;
+            }
+            // 没有采集目标且已经在屏幕定位：不用每 200ms 再枚举屏幕（未提权/未开帧数时就是这条路径）。
+            MetricsSnapshot snap = _lastSnap;
+            bool ready = snap != null && snap.FollowCaptureReady && snap.TargetPid > 0;
+            if (!ready && _followMode == FollowMode.Screen) return;
+
+            System.Drawing.Rectangle anchor;
+            FollowMode mode = EvaluateAnchor(out anchor);
+            if (mode != _followMode
+                || (mode != FollowMode.Hidden && anchor != _followAnchor))
+                Reposition();
+        }
+
+        /// <summary>
+        /// 跟随隐藏：把浮窗停到整个虚拟桌面之外（所有屏的左侧外 64 像素）。
+        /// 不调 Window.Hide() —— 显隐状态机由 App 的 OverlayVisible 单独管，这里只挪位置，
+        /// 避免「跟随隐藏」和用户的「隐藏浮窗 / 显示浮窗 / 托盘互斥」互相打架。
+        /// </summary>
+        private void ParkOffscreen()
+        {
+            try
+            {
+                var v = System.Windows.Forms.SystemInformation.VirtualScreen;
+                double s = WindowScale();
+                int px = (int)Math.Round(v.Left - CurrentWidth() * s - 64);
+                int py = v.Top;
+                var cur = PhysicalRect();
+                if (cur.Left == px && cur.Top == py) return;   // 已经停好，不重复 SetWindowPos
+                SetPositionPhysical(px, py);
+            }
+            catch (Exception) { }
         }
 
         /// <summary>
@@ -1234,8 +1290,10 @@ namespace PerfOverlay.Views
         /// </summary>
         public void AlignHorizontal(int mode)
         {
-            var sc = ResolveScreen();
-            if (sc == null) return;
+            // 基准随跟随模式走：Target = 目标窗口客户区，Screen = 选定屏工作区。
+            System.Drawing.Rectangle anchor;
+            FollowMode fm = EvaluateAnchor(out anchor);
+            if (fm == FollowMode.Hidden || anchor.Width <= 0 || anchor.Height <= 0) return;
 
             // 一律用**窗口自己的**缩放比做 DIP ↔ 物理换算，不用目标屏的缩放。
             // 浮窗是分层窗口（AllowsTransparency=True），WPF 不会跟随跨屏 DPI：
@@ -1246,8 +1304,8 @@ namespace PerfOverlay.Views
             var r = PhysicalRect();
             double w = r.Width / s;
 
-            double workLeft = sc.WorkingArea.Left / s;
-            double workRight = sc.WorkingArea.Right / s;
+            double workLeft = anchor.Left / s;
+            double workRight = anchor.Right / s;
 
             double baseLeft = workRight - w - EdgeRight;
             double target;
@@ -1263,8 +1321,10 @@ namespace PerfOverlay.Views
         /// <summary>当前落在哪一档（0/1/2）；拖到别处就是 -1。容差 3 DIP。</summary>
         public int CurrentAlignMode()
         {
-            var sc = ResolveScreen();
-            if (sc == null) return -1;
+            // 基准随跟随模式走：Target = 目标窗口客户区，Screen = 选定屏工作区。
+            System.Drawing.Rectangle anchor;
+            FollowMode fm = EvaluateAnchor(out anchor);
+            if (fm == FollowMode.Hidden || anchor.Width <= 0 || anchor.Height <= 0) return -1;
 
             // 一律用**窗口自己的**缩放比做 DIP ↔ 物理换算，不用目标屏的缩放。
             // 浮窗是分层窗口（AllowsTransparency=True），WPF 不会跟随跨屏 DPI：
@@ -1275,8 +1335,8 @@ namespace PerfOverlay.Views
             var r = PhysicalRect();
             double w = r.Width / s;
 
-            double workLeft = sc.WorkingArea.Left / s;
-            double workRight = sc.WorkingArea.Right / s;
+            double workLeft = anchor.Left / s;
+            double workRight = anchor.Right / s;
 
             double baseLeft = workRight - w - EdgeRight;
             double left = baseLeft + _settings.OffsetX;
@@ -1525,6 +1585,10 @@ namespace PerfOverlay.Views
             }
             if (_settings.LockPosition || _settings.ClickThrough) return;
 
+            // 拖动期间 timer 被 _dragging 挡住不重定位，先把当前基准（目标客户区 / 虚拟屏）钉住，
+            // OnCardMouseMove 用它夹紧：跟随模式下浮窗不能拖出目标窗口。
+            RefreshFollowState();
+
             _dragging = true;
             // 抓「光标物理坐标 + 窗口物理矩形」当锚点：整段拖动只在物理像素里做加法，
             // 不碰 DIP，也就不存在「按哪块屏的缩放比换算」这个问题。
@@ -1554,7 +1618,10 @@ namespace PerfOverlay.Views
             // 尺寸用**当前**真实像素尺寸：跨屏后 WPF 会按新 DPI 重排内容，
             // 沿用拖动开始时的尺寸去夹紧，会把窗口卡在离边缘很远的地方。
             var now = PhysicalRect();
-            ClampPhysical(ref x, ref y, now.Width, now.Height);
+            if (_followMode == FollowMode.Target && _followAnchor.Width > 0)
+                ClampToRect(ref x, ref y, now.Width, now.Height, _followAnchor);
+            else
+                ClampPhysical(ref x, ref y, now.Width, now.Height);
 
             SetPositionPhysical(x, y);
         }
@@ -1596,6 +1663,19 @@ namespace PerfOverlay.Views
             if (y < v.Top) y = v.Top;
             int maxY = v.Bottom - KeepVisiblePx;
             if (maxY < v.Top) maxY = v.Top;
+            if (y > maxY) y = maxY;
+        }
+
+        /// <summary>跟随目标窗口时拖动夹紧：整扇浮窗都留在目标窗口客户区内。</summary>
+        private static void ClampToRect(ref int x, ref int y, int w, int h, System.Drawing.Rectangle bounds)
+        {
+            int minX = bounds.Left, minY = bounds.Top;
+            int maxX = bounds.Right - w, maxY = bounds.Bottom - h;
+            if (maxX < minX) maxX = minX;
+            if (maxY < minY) maxY = minY;
+            if (x < minX) x = minX;
+            if (x > maxX) x = maxX;
+            if (y < minY) y = minY;
             if (y > maxY) y = maxY;
         }
 

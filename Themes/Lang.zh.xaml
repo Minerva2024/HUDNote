@@ -34,7 +34,7 @@
     <sys:String x:Key="L.Vram">显存</sys:String>
     <sys:String x:Key="L.VramTip">显存利用率</sys:String>
     <sys:String x:Key="L.Clock">时间</sys:String>
-    <sys:String x:Key="L.ClockTip">时:分；和其余指标一样参与排序，可拖到任意位置</sys:String>
+    <sys:String x:Key="L.ClockTip">时:分:秒；和其余指标一样参与排序，可拖到任意位置；点气泡可改前缀名（默认「时」）</sys:String>
     <sys:String x:Key="L.Uptime">运行时长</sys:String>
     <sys:String x:Key="L.UptimeTip">本程序本次启动至今的时长（时:分:秒）；和其余指标一样参与排序，可拖到任意位置</sys:String>
     <sys:String x:Key="L.GpuUsage">GPU</sys:String>
@@ -77,6 +77,8 @@
     <sys:String x:Key="L.StartupTip">当前用户，登录后自动启动</sys:String>
     <sys:String x:Key="L.TrayIcon">显示托盘图标</sys:String>
     <sys:String x:Key="L.TrayIconTip">关掉浮窗后还能从托盘找回；与浮窗不能同时关闭</sys:String>
+    <sys:String x:Key="L.FollowTarget">跟随采集目标</sys:String>
+    <sys:String x:Key="L.FollowTargetTip">浮窗固定到帧数采集目标（前台程序）的窗口内，位置档位与拖动偏移都相对该窗口；目标被遮挡、最小化、过小或采集失效时隐藏，没有采集目标时回落到屏幕位置</sys:String>
     <sys:String x:Key="L.KeepOneVisible">浮窗与托盘图标不能同时关闭，已恢复托盘图标；否则将没有任何可操作的入口</sys:String>
     <sys:String x:Key="L.TrayIconLocked">浮窗已隐藏：托盘图标是唯一入口，先显示浮窗再关闭</sys:String>
     <sys:String x:Key="L.PosLabel">浮窗位置</sys:String>
