@@ -1144,6 +1144,15 @@ namespace PerfOverlay
             ov.Opacity = 0;
             ov.Show();
             ov.UpdateLayout();
+            // 缺数隐藏后，未喂数据时浮窗宽度为 0；定位体检需要真实可见内容
+            ov.UpdateMetrics(new MetricsSnapshot
+            {
+                CpuOk = true, CpuPercent = 23,
+                MemoryTotal = 32UL << 30, MemoryUsed = 13UL << 30, MemoryPercent = 42,
+                FpsOk = true, Fps = 60, LowFps = 48, TargetProcess = "game",
+                ClockText = "21:45:00"
+            });
+            ov.UpdateLayout();
 
             int awareness = -1;
             try { int v; if (Views.NativeMethods.GetProcessDpiAwareness(IntPtr.Zero, out v) == 0) awareness = v; }
@@ -3436,7 +3445,7 @@ namespace PerfOverlay
                 // ---- 组间缝：换成一组「真实会出现的读数」再量 ----
                 // 布局框的间距永远是 groupGap，用户量的是墨迹到墨迹，两者不是一回事。
                 // 所以这里注入一组典型值（两位数百分比、个位数帧时），量出来才算数。
-                ov.UpdateMetrics(new MetricsSnapshot
+                var sampleSnap = new MetricsSnapshot
                 {
                     CpuOk = true, CpuPercent = 23,
                     MemoryTotal = 32UL << 30, MemoryUsed = 13UL << 30, MemoryPercent = 42,
@@ -3448,7 +3457,8 @@ namespace PerfOverlay
                     TempGpuOk = true, TempGpuC = 58,
                     ClockText = "21:45:00",
                     UptimeText = "00:01:23",
-                });
+                };
+                ov.UpdateMetrics(sampleSnap);
                 ov.UpdateLayout();
 
                 foreach (var bl in ov.GapBreakdown()) sb.AppendLine("        " + bl);
@@ -3464,15 +3474,17 @@ namespace PerfOverlay
                 double gapBound = s.FontSizeMain * 0.62;
                 bool gapOk = inkMax <= gapBound;
 
-                // 占位符不能顶到下一组：把全部读数换成缺口（N/A / --）再量一遍
+                // 读不到数值时整项隐藏：把全部读数换成缺口再量，可见分组必须为 0，且不能再出现 N/A
                 ov.UpdateMetrics(new MetricsSnapshot { FpsOk = false, FrameTimeOk = false, CpuOk = false });
                 ov.UpdateLayout();
-                double[] naGaps = ov.InkGaps();
-                double naMin = double.MaxValue;
-                foreach (var g in naGaps) if (g < naMin) naMin = g;
-                bool placeholderOk = naMin >= 1.0;
-
-                if (!gapOk || !placeholderOk) fails++;
+                string[] visAfterMissing = ov.VisibleGroupKeysForAudit();
+                bool hideOk = visAfterMissing.Length == 0;
+                // 恢复有数：字段重新出现且布局回到原样
+                ov.UpdateMetrics(sampleSnap);
+                ov.UpdateLayout();
+                string[] visRestored = ov.VisibleGroupKeysForAudit();
+                bool restoreOk = visRestored.Length == 11;
+                if (!gapOk || !hideOk || !restoreOk) fails++;
 
                 double winW = ov.ActualWidth;
                 double rightmost = 0;
@@ -3481,7 +3493,7 @@ namespace PerfOverlay
                 foreach (var child in ov.RowsHost.Children)
                 {
                     var fe = child as FrameworkElement;
-                    if (fe == null) continue;
+                    if (fe == null || fe.Visibility != System.Windows.Visibility.Visible) continue;
                     var p = fe.TranslatePoint(new System.Windows.Point(0, 0), ov);
                     double right = p.X + fe.ActualWidth;
                     if (right > rightmost) rightmost = right;
@@ -3506,8 +3518,9 @@ namespace PerfOverlay
                 sb.AppendLine(string.Format("   DPI={0:0.00}  工作区={1}", ov.GetDpiScale(), ov.GetWorkAreaText()));
                 sb.AppendLine(string.Format("   组间缝(墨迹): {0:0.0}~{1:0.0} DIP（典型读数，上界 {2:0.0}）=> {3}",
                     inkMin, inkMax, gapBound, gapOk ? "OK" : "TOO-WIDE"));
-                sb.AppendLine(string.Format("   占位符:N/A 下最小缝 {0:0.0} DIP（≥1 才算不粘连）=> {1}",
-                    naMin, placeholderOk ? "OK" : "TOUCH"));
+                sb.AppendLine(string.Format("   缺数隐藏: 可见分组 {0} 个（期望 0，不显示 N/A）=> {1}；恢复有数 {2} 个 => {3}",
+                    visAfterMissing.Length, hideOk ? "OK" : "STILL-VISIBLE[" + string.Join(",", visAfterMissing) + "]",
+                    visRestored.Length, restoreOk ? "OK" : "FAIL"));
                 sb.Append(lines.ToString());
                 sb.AppendLine();
 
@@ -3524,6 +3537,20 @@ namespace PerfOverlay
                 cv.Opacity = 0;
                 cv.Show();
                 cv.UpdateLayout();
+                cv.UpdateMetrics(new MetricsSnapshot
+                {
+                    CpuOk = true, CpuPercent = 23,
+                    MemoryTotal = 32UL << 30, MemoryUsed = 13UL << 30, MemoryPercent = 42,
+                    FpsOk = true, Fps = 60, LowFps = 48, TargetProcess = "game",
+                    FrameTimeOk = true, FrameTimeMs = 16.7,
+                    VramOk = true, VramPercent = 63, VramUsed = 5L << 30, VramBudget = 8L << 30,
+                    GpuOk = true, GpuPercent = 37, GpuDetail = "gpu",
+                    TempCpuOk = true, TempCpuC = 65,
+                    TempGpuOk = true, TempGpuC = 58,
+                    ClockText = "21:45:00",
+                    UptimeText = "00:01:23",
+                });
+                cv.UpdateLayout();
 
                 double colW = cv.ActualWidth;
                 double colRight = 0;
@@ -3531,7 +3558,7 @@ namespace PerfOverlay
                 foreach (var child in cv.RowsHost.Children)
                 {
                     var fe = child as FrameworkElement;
-                    if (fe == null) continue;
+                    if (fe == null || fe.Visibility != System.Windows.Visibility.Visible) continue;
                     var p = fe.TranslatePoint(new System.Windows.Point(0, 0), cv);
                     double right = p.X + fe.ActualWidth;
                     if (right > colRight) colRight = right;
@@ -3627,6 +3654,12 @@ namespace PerfOverlay
                 gv.Opacity = 0;
                 gv.Show();
                 gv.UpdateLayout();
+                gv.UpdateMetrics(new MetricsSnapshot
+                {
+                    FpsOk = true, Fps = 60, LowFps = 48, TargetProcess = "game",
+                    UptimeText = "00:01:23"
+                });
+                gv.UpdateLayout();
 
                 bool ghostOk = Math.Abs(gv.RightMargin - OverlayWindow.EdgeRight) <= 1.0
                             && Math.Abs(gv.TopMargin - OverlayWindow.EdgeTop) <= 1.0;
@@ -3653,6 +3686,14 @@ namespace PerfOverlay
                 pv.ApplySettings(ps, true);
                 pv.Opacity = 0;
                 pv.Show();
+                pv.UpdateLayout();
+                pv.UpdateMetrics(new MetricsSnapshot
+                {
+                    CpuOk = true, CpuPercent = 23,
+                    MemoryTotal = 32UL << 30, MemoryUsed = 13UL << 30, MemoryPercent = 42,
+                    FpsOk = true, Fps = 60, LowFps = 48, TargetProcess = "game",
+                    UptimeText = "00:01:23"
+                });
                 pv.UpdateLayout();
                 double rightBefore = pv.Left + pv.ActualWidth;
 
@@ -3714,6 +3755,13 @@ namespace PerfOverlay
             ov.Top = -32000;
             ov.Show();
             ov.ApplySettings(new AppSettings(), true);
+            ov.UpdateLayout();
+            // 默认设置显示 FPS / 1% Low / 运行时长；喂一帧数据让浮窗具有真实高度
+            ov.UpdateMetrics(new MetricsSnapshot
+            {
+                FpsOk = true, Fps = 60, LowFps = 48, TargetProcess = "probe.exe",
+                UptimeText = "00:01:23"
+            });
             ov.UpdateLayout();
 
             var ovHwnd = new System.Windows.Interop.WindowInteropHelper(ov).Handle;

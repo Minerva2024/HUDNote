@@ -110,6 +110,7 @@ namespace PerfOverlay.Views
             {
                 var g = kv.Value;
                 if (g.Value == null) continue;
+                if (g.Root.Visibility != Visibility.Visible) continue;
 
                 double vx = g.Value.TranslatePoint(new Point(0, 0), this).X;
                 if (vx < vmin) vmin = vx;
@@ -148,7 +149,7 @@ namespace PerfOverlay.Views
             foreach (var child in RowsHost.Children)
             {
                 var fe = child as FrameworkElement;
-                if (fe == null) continue;
+                if (fe == null || fe.Visibility != Visibility.Visible) continue;
 
                 double inkLeft = fe.TranslatePoint(new Point(0, 0), this).X - pad;
 
@@ -175,6 +176,8 @@ namespace PerfOverlay.Views
             double strokeW = ScaledStrokeWidth();
             foreach (var child in RowsHost.Children)
             {
+                var fe = child as FrameworkElement;
+                if (fe == null || fe.Visibility != Visibility.Visible) continue;
                 GroupUi g = null;
                 foreach (var kv in _groups)
                     if (ReferenceEquals(kv.Value.Root, child)) { g = kv.Value; break; }
@@ -240,6 +243,19 @@ namespace PerfOverlay.Views
         /// <summary>诊断用：某项数值的字色（ARGB）。阈值变色只能靠取色定案 ——
         /// #FF6B6B 与纯白在深色壁纸的截图里都可能被看成「偏亮」，肉眼分辨不了。
         /// </summary>
+        /// <summary>诊断用：当前实际可见的分组 key（隐藏字段不应出现在这里）。</summary>
+        public string[] VisibleGroupKeysForAudit()
+        {
+            var list = new List<string>();
+            foreach (var kv in _groups)
+            {
+                var g = kv.Value;
+                if (g != null && g.Root != null && g.Root.Visibility == Visibility.Visible)
+                    list.Add(kv.Key);
+            }
+            return list.ToArray();
+        }
+
         public string ValueFillOf(string key)
         {
             GroupUi g;
@@ -641,6 +657,7 @@ namespace PerfOverlay.Views
         {
             var root = new StackPanel
             {
+                Visibility = Visibility.Collapsed,     // 有值才显示，无值整项隐藏（不再显示 N/A）
                 Orientation = Orientation.Horizontal,
                 // 间距方向必须跟着排列方向走：横排的间隙在右边，竖排的要换到底边。
                 // 只写一边，另一形态就变成「全都挤在一起」。
@@ -665,7 +682,7 @@ namespace PerfOverlay.Views
 
             var val = new OutlineText
             {
-                Text = "N/A",
+                Text = "",
                 FontSize = fs,
                 FontWeight = FontWeights.SemiBold,
                 Fill = valueBrush,
@@ -839,26 +856,27 @@ namespace PerfOverlay.Views
         }
 
         /// <summary>
-        /// placeholder 是数值缺失时的占位。温度用 "--"：安装引导的文案里承诺的就是
-        /// 「不装也不影响其它指标，CT 显示 --」，界面不该写成 N/A 跟文案打架。
+        /// 数值缺失（text 为空 / null）时整项隐藏（标签 + 数值一起折叠），不再显示 N/A 或 --；
+        /// 恢复有数时自动重新显示，窗口宽度随内容自适应（SizeChanged 会重新贴边）。
         /// </summary>
         private void Set(string key, string text, string tooltip, string placeholder)
         {
             GroupUi g;
             if (!_groups.TryGetValue(key, out g)) return;
 
-            // 三项都先判等再赋值。Opacity / ToolTip 原来是无条件写，
-            // 每 0.5 秒就把所有依赖属性刷一遍 —— 值没变却白白触发属性变更通知。
-            string show = string.IsNullOrEmpty(text) ? placeholder : text;
+            bool hasValue = !string.IsNullOrEmpty(text);
+            Visibility wantVis = hasValue ? Visibility.Visible : Visibility.Collapsed;
+            if (g.Root.Visibility != wantVis) g.Root.Visibility = wantVis;
+
+            string show = hasValue ? text : "";
+            // 先判等再赋值：值没变不触发依赖属性变更通知
             bool changed = g.Value.Text != show;
             if (changed) g.Value.Text = show;
 
-            double op = string.IsNullOrEmpty(text) ? 0.62 : 1.0;
-            if (Math.Abs(g.Value.Opacity - op) > 0.001) g.Value.Opacity = op;
+            if (Math.Abs(g.Value.Opacity - 1.0) > 0.001) g.Value.Opacity = 1.0;
 
-            // 阈值变色：只有真读到值才判。占位符（N/A / --）里没有数字，
-            // 解析失败一律不变红 —— 否则「读不到温度」会被当成「温度超标」。
-            Brush want = (!string.IsNullOrEmpty(text) && IsHot(key, text)) ? HotBrush : g.BaseFill;
+            // 阈值变色：只有真读到值才判，读不到时不能误报成「温度超标」。
+            Brush want = (hasValue && IsHot(key, text)) ? HotBrush : g.BaseFill;
             if (!ReferenceEquals(g.Value.Fill, want)) g.Value.Fill = want;
 
             // 显示值没变就不用管 tooltip（它同源，晚一拍更新无感）
