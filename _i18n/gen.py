@@ -1,17 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-从 strings.py 生成两份语言字典。
+从 strings.py 生成唯一一份中文语言字典（仅中文界面）。
 
 用法：
-    "E:/python/python.exe" _i18n/gen.py
-    "E:/python/python.exe" _i18n/gen.py --check    # 只校验两边键是否一致
+    python _i18n/gen.py
+    python _i18n/gen.py --check    # 只校验键名唯一、文案非空
 
 生成：
     Themes/Lang.zh.xaml
-    Themes/Lang.en.xaml
 """
 
-import io
 import os
 import sys
 
@@ -38,25 +36,23 @@ def esc(s):
     return s
 
 
-def build(index):
+def build():
     out = [HEAD]
-    for key, zh, en in STRINGS:
-        val = zh if index == 1 else en
-        out.append('    <sys:String x:Key="L.%s">%s</sys:String>\n' % (key, esc(val)))
+    for key, zh in STRINGS:
+        out.append('    <sys:String x:Key="L.%s">%s</sys:String>\n' % (key, esc(zh)))
     out.append('\n')
     out.append(TAIL)
     return ''.join(out)
 
 
 def main():
-    # 键唯一性 & 完整性
-    keys = [k for k, _, _ in STRINGS]
+    keys = [k for k, _ in STRINGS]
     dup = sorted({k for k in keys if keys.count(k) > 1})
     if dup:
         print('DUPLICATE KEYS: ' + ', '.join(dup))
         return 1
 
-    empty = [k for k, zh, en in STRINGS if not zh.strip() or not en.strip()]
+    empty = [k for k, zh in STRINGS if not zh.strip()]
     if empty:
         print('EMPTY VALUES: ' + ', '.join(empty))
         return 1
@@ -65,13 +61,11 @@ def main():
         print('keys=%d  duplicate=0  empty=0' % len(keys))
         return 0
 
-    for name, idx in (('Lang.zh.xaml', 1), ('Lang.en.xaml', 2)):
-        path = os.path.join(ROOT, 'Themes', name)
-        data = build(idx).encode('utf-8')
-        with open(path, 'wb') as f:
-            f.write(data)
-        print('%-16s %6d B  %d keys' % (name, len(data), len(keys)))
-
+    path = os.path.join(ROOT, 'Themes', 'Lang.zh.xaml')
+    data = build().encode('utf-8')
+    with open(path, 'wb') as f:
+        f.write(data)
+    print('%-16s %6d B  %d keys' % ('Lang.zh.xaml', len(data), len(keys)))
     return 0
 
 

@@ -48,7 +48,7 @@ namespace PerfOverlay.Services
         private bool _moduleLoaded;
         private bool _tried;
         private bool _ok;
-        private string _why = L10n.T("L.WhyNotProbed");
+        private string _why = UiText.T("L.WhyNotProbed");
 
         public string Status { get { return _why; } }
         public bool Available { get { return _ok; } }
@@ -138,9 +138,9 @@ namespace PerfOverlay.Services
         {
             get
             {
-                if (IsIntel) return L10n.T("L.WhyIntelMsr");
-                if (IsAmd) return L10n.T("L.PathAmdSmn");
-                return L10n.T("L.WhyUnknownArch");
+                if (IsIntel) return UiText.T("L.WhyIntelMsr");
+                if (IsAmd) return UiText.T("L.PathAmdSmn");
+                return UiText.T("L.WhyUnknownArch");
             }
         }
 
@@ -148,8 +148,8 @@ namespace PerfOverlay.Services
         {
             get
             {
-                if (CpuName.Length == 0) return L10n.T("L.WhyUnknownCpu");
-                return L10n.F("L.CpuSummaryFmt", CpuName, CpuFamily, CpuModel);
+                if (CpuName.Length == 0) return UiText.T("L.WhyUnknownCpu");
+                return UiText.F("L.CpuSummaryFmt", CpuName, CpuFamily, CpuModel);
             }
         }
 
@@ -170,7 +170,7 @@ namespace PerfOverlay.Services
 
             if (!IsSupportedCpu)
             {
-                _why = L10n.F("L.WhyUnsupported", CpuSummary);
+                _why = UiText.F("L.WhyUnsupported", CpuSummary);
                 DriverState = "not_applicable";
                 return false;
             }
@@ -191,12 +191,12 @@ namespace PerfOverlay.Services
 
                 if (!DriverInstalled)
                 {
-                    _why = L10n.T("L.WhyDriverMissing");
+                    _why = UiText.T("L.WhyDriverMissing");
                     DriverState = "not_installed";
                 }
                 else
                 {
-                    _why = L10n.T("L.WhyNoDevice");
+                    _why = UiText.T("L.WhyNoDevice");
                     DriverState = "no_access";
                 }
 
@@ -213,7 +213,7 @@ namespace PerfOverlay.Services
                 byte[] image = ReadModuleImage();
                 if (image == null)
                 {
-                    _why = L10n.F("L.WhyNoModule", ModuleName);
+                    _why = UiText.F("L.WhyNoModule", ModuleName);
                     DriverState = "module_missing";
                     return false;
                 }
@@ -236,7 +236,7 @@ namespace PerfOverlay.Services
             }
 
             _ok = true;
-            _why = L10n.T("L.WhyOk");
+            _why = UiText.T("L.WhyOk");
             DriverState = "ready";
             return true;
         }
@@ -246,7 +246,7 @@ namespace PerfOverlay.Services
         {
             _tried = false;
             _ok = false;
-            _why = L10n.T("L.WhyNotProbed");
+            _why = UiText.T("L.WhyNotProbed");
             _moduleLoaded = false;
             if (_io != null)
             {
@@ -284,8 +284,8 @@ namespace PerfOverlay.Services
             if (IsIntel)
             {
                 ulong target, status;
-                if (!_io.TryReadMsr(MsrTemperatureTarget, out target, out why)) return L10n.F("L.WhyMsrTarget", why);
-                if (!_io.TryReadMsr(MsrPackageThermStatus, out status, out why)) return L10n.F("L.WhyMsrStatus", why);
+                if (!_io.TryReadMsr(MsrTemperatureTarget, out target, out why)) return UiText.F("L.WhyMsrTarget", why);
+                if (!_io.TryReadMsr(MsrPackageThermStatus, out status, out why)) return UiText.F("L.WhyMsrStatus", why);
 
                 int tjMax = (int)((target >> 16) & 0xFF);
                 int off = (int)((status >> 16) & 0x7F);
@@ -297,7 +297,7 @@ namespace PerfOverlay.Services
             }
 
             uint raw;
-            if (!_io.TryReadSmn(ThmTconCurTmp, out raw, out why)) return L10n.F("L.WhySmn", why);
+            if (!_io.TryReadSmn(ThmTconCurTmp, out raw, out why)) return UiText.F("L.WhySmn", why);
 
             bool rangeSel = (raw & RangeSelMask) != 0;
             int tjSel = (int)((raw & TjSelMask) >> 16);
@@ -305,9 +305,9 @@ namespace PerfOverlay.Services
             double t = (raw >> 21) * 0.125;
             double final = offset49 ? t - 49.0 : t;
 
-            return L10n.F("L.DetailSmn",
+            return UiText.F("L.DetailSmn",
                 raw, raw >> 21, rangeSel ? 1 : 0, tjSel,
-                offset49 ? L10n.T("L.Yes") : L10n.T("L.No"), final);
+                offset49 ? UiText.T("L.Yes") : UiText.T("L.No"), final);
         }
 
         /// <summary>
@@ -333,7 +333,7 @@ namespace PerfOverlay.Services
             if (t < 5.0 || t > 125.0)
             {
                 celsius = 0;
-                why = L10n.F("L.WhyRawOdd", raw, t);
+                why = UiText.F("L.WhyRawOdd", raw, t);
                 return false;
             }
 
@@ -361,13 +361,13 @@ namespace PerfOverlay.Services
             // 不通过 0x1A2 报目标温度（很老的平台就是这种表现），换算不出温度。
             if (tjMax < 60 || tjMax > 120)
             {
-                why = L10n.F("L.WhyNoTjMax", tjMax);
+                why = UiText.F("L.WhyNoTjMax", tjMax);
                 return false;
             }
 
             if ((status & 0x80000000UL) == 0)
             {
-                why = L10n.T("L.WhyBadStatus");
+                why = UiText.T("L.WhyBadStatus");
                 return false;
             }
 
@@ -377,7 +377,7 @@ namespace PerfOverlay.Services
             if (t < 5.0 || t > 125.0)
             {
                 celsius = 0;
-                why = L10n.F("L.WhyTjOdd",
+                why = UiText.F("L.WhyTjOdd",
                     tjMax, offset, t);
                 return false;
             }

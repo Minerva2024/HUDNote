@@ -76,21 +76,21 @@ namespace PerfOverlay.Views
             switch (mode)
             {
                 case Mode.Elevate:
-                    TxtHead.Text = L10n.T("L.DrvElevateHead");
-                    TxtBody.Text = L10n.T("L.DrvElevateBody");
-                    BtnPrimary.Content = L10n.T("L.DrvElevateBtn");
+                    TxtHead.Text = UiText.T("L.DrvElevateHead");
+                    TxtBody.Text = UiText.T("L.DrvElevateBody");
+                    BtnPrimary.Content = UiText.T("L.DrvElevateBtn");
                     break;
 
                 case Mode.Done:
-                    TxtHead.Text = L10n.T("L.DrvReadyHead");
-                    TxtBody.Text = L10n.T("L.DrvReadyBody");
-                    BtnPrimary.Content = L10n.T("L.Done");
+                    TxtHead.Text = UiText.T("L.DrvReadyHead");
+                    TxtBody.Text = UiText.T("L.DrvReadyBody");
+                    BtnPrimary.Content = UiText.T("L.Done");
                     break;
 
                 default:
-                    TxtHead.Text = L10n.T("L.DrvInstallHead");
+                    TxtHead.Text = UiText.T("L.DrvInstallHead");
                     TxtBody.Text = BuildInstallText();
-                    BtnPrimary.Content = L10n.T("L.DrvInstallBtn");
+                    BtnPrimary.Content = UiText.T("L.DrvInstallBtn");
                     break;
             }
         }
@@ -99,10 +99,10 @@ namespace PerfOverlay.Views
         {
             string vendor = PawnIoCpuTemp.IsIntel ? "Intel" : "AMD";
             string source = PawnIoCpuTemp.IsIntel
-                ? L10n.T("L.DrvSourceMsr")
-                : L10n.T("L.DrvSourceSmn");
+                ? UiText.T("L.DrvSourceMsr")
+                : UiText.T("L.DrvSourceSmn");
 
-            return L10n.F("L.DrvBody", vendor, source);
+            return UiText.F("L.DrvBody", vendor, source);
         }
 
         private void SetStatus(string text, bool isError)
@@ -150,7 +150,7 @@ namespace PerfOverlay.Views
         private void RestartElevated()
         {
             SetBusy(true);
-            SetStatus(L10n.T("L.DrvRequestAdmin"), false);
+            SetStatus(UiText.T("L.DrvRequestAdmin"), false);
 
             // 复用程序已有的提权链路：与「以管理员身份启动」按钮同一条路
             string err = PrivilegeHelper.RestartElevated("--startup --takeover");
@@ -161,14 +161,14 @@ namespace PerfOverlay.Views
             }
 
             SetBusy(false);
-            SetStatus(L10n.F("L.DrvElevateFail", err), true);
+            SetStatus(UiText.F("L.DrvElevateFail", err), true);
         }
 
         private void StartInstall()
         {
             SetBusy(true);
-            SetStatus(L10n.T("L.DrvDownloading"), false);
-            BtnPrimary.Content = L10n.T("L.DrvInstalling");
+            SetStatus(UiText.T("L.DrvDownloading"), false);
+            BtnPrimary.Content = UiText.T("L.DrvInstalling");
 
             // 网络下载 + 安装器等待都是阻塞调用，扔后台线程，别冻住界面
             var t = new Thread(InstallWorker) { IsBackground = true, Name = "PerfOverlay.PawnIoInstall" };
@@ -183,11 +183,11 @@ namespace PerfOverlay.Views
             string path = PawnIoInstaller.EnsureSetup(out why);
             if (path == null)
             {
-                Fail(L10n.F("L.DrvDownloadFail", why, PawnIoInstaller.OfficialUrl, PawnIoInstaller.CachePath));
+                Fail(UiText.F("L.DrvDownloadFail", why, PawnIoInstaller.OfficialUrl, PawnIoInstaller.CachePath));
                 return;
             }
 
-            Ui(() => SetStatus(L10n.T("L.DrvInstallingDrv"), false));
+            Ui(() => SetStatus(UiText.T("L.DrvInstallingDrv"), false));
 
             string err = PawnIoInstaller.Install(path);
             if (err != null)
@@ -216,7 +216,7 @@ namespace PerfOverlay.Views
                 Ui(() =>
                 {
                     ApplyMode(Mode.Done);
-                    SetStatus(L10n.T("L.DrvInstallDone"), false);
+                    SetStatus(UiText.T("L.DrvInstallDone"), false);
                     SetBusy(false);
                     var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1100) };
                     timer.Tick += delegate
@@ -232,7 +232,7 @@ namespace PerfOverlay.Views
                 Ui(() =>
                 {
                     ApplyMode(Mode.Elevate);
-                    SetStatus(L10n.F("L.DrvNoAccess", openWhy), false);
+                    SetStatus(UiText.F("L.DrvNoAccess", openWhy), false);
                     SetBusy(false);
                 });
             }
@@ -242,7 +242,7 @@ namespace PerfOverlay.Views
         {
             Ui(() =>
             {
-                BtnPrimary.Content = L10n.T("L.DrvRetry");
+                BtnPrimary.Content = UiText.T("L.DrvRetry");
                 SetBusy(false);
                 SetStatus(message, true);
             });

@@ -595,14 +595,14 @@ namespace PerfOverlay.Views
 
             if (_settings.ShowCpu)
                 Set("cpu", s.CpuOk ? FormatPercent(s.CpuPercent) : null,
-                    s.CpuOk ? null : L10n.T("L.TipCpuFail"));
+                    s.CpuOk ? null : UiText.T("L.TipCpuFail"));
 
             if (_settings.ShowMemory)
             {
                 bool ok = s.MemoryTotal > 0;
                 string tip = ok
-                    ? L10n.F("L.TipUsedTotal", s.MemoryUsed / 1073741824.0, s.MemoryTotal / 1073741824.0)
-                    : L10n.T("L.TipMemFail");
+                    ? UiText.F("L.TipUsedTotal", s.MemoryUsed / 1073741824.0, s.MemoryTotal / 1073741824.0)
+                    : UiText.T("L.TipMemFail");
                 Set("mem", ok ? FormatPercent(s.MemoryPercent) : null, tip);
             }
 
@@ -610,14 +610,14 @@ namespace PerfOverlay.Views
             {
                 if (s.FpsOk)
                     Set("fps", ((int)Math.Round(s.Fps)).ToString(),
-                        s.TargetProcess.Length > 0 ? L10n.F("L.TipForeground", s.TargetProcess) : null);
+                        s.TargetProcess.Length > 0 ? UiText.F("L.TipForeground", s.TargetProcess) : null);
                 else
                     Set("fps", null, s.FpsMessage);
             }
 
             if (_settings.ShowLowFps)
                 Set("low", s.FpsOk ? ((int)Math.Round(s.LowFps)).ToString() : null,
-                    s.FpsOk ? L10n.T("L.TipLowFps") : s.FpsMessage);
+                    s.FpsOk ? UiText.T("L.TipLowFps") : s.FpsMessage);
 
             if (_settings.ShowFrameTime)
             {
@@ -631,10 +631,10 @@ namespace PerfOverlay.Views
             {
                 if (s.VramOk)
                     Set("vram", FormatPercent(s.VramPercent),
-                        L10n.F("L.TipUsedTotal",
+                        UiText.F("L.TipUsedTotal",
                             s.VramUsed / 1073741824.0, s.VramBudget / 1073741824.0));
                 else
-                    Set("vram", null, L10n.T("L.TipVramNA"));
+                    Set("vram", null, UiText.T("L.TipVramNA"));
             }
 
             if (_settings.ShowClock)
@@ -642,19 +642,19 @@ namespace PerfOverlay.Views
 
             if (_settings.ShowUptime)
                 Set("uptime", string.IsNullOrEmpty(s.UptimeText) ? null : s.UptimeText,
-                    L10n.T("L.TipUptime"));
+                    UiText.T("L.TipUptime"));
 
             if (_settings.ShowGpu)
                 Set("gpu", s.GpuOk ? FormatPercent(s.GpuPercent) : null,
                     s.GpuOk ? s.GpuDetail
-                            : (string.IsNullOrEmpty(s.GpuDetail) ? L10n.T("L.TipGpuNA") : s.GpuDetail));
+                            : (string.IsNullOrEmpty(s.GpuDetail) ? UiText.T("L.TipGpuNA") : s.GpuDetail));
 
             if (_settings.ShowCpuTemp)
             {
                 // CT = CPU 温度；读不到就把原因挂在 tooltip 上，别只留一个哑的 N/A
                 Set("ct", s.TempCpuOk ? FormatTemp(s.TempCpuC) : null,
                     s.TempCpuOk ? s.TempCpuDetail
-                                : (string.IsNullOrEmpty(s.TempCpuDetail) ? L10n.T("L.TipCpuTempNA") : s.TempCpuDetail),
+                                : (string.IsNullOrEmpty(s.TempCpuDetail) ? UiText.T("L.TipCpuTempNA") : s.TempCpuDetail),
                     "--");
             }
 
@@ -662,7 +662,7 @@ namespace PerfOverlay.Views
             {
                 Set("gt", s.TempGpuOk ? FormatTemp(s.TempGpuC) : null,
                     s.TempGpuOk ? s.TempGpuDetail
-                                : (string.IsNullOrEmpty(s.TempGpuDetail) ? L10n.T("L.TipGpuTempNA") : s.TempGpuDetail),
+                                : (string.IsNullOrEmpty(s.TempGpuDetail) ? UiText.T("L.TipGpuTempNA") : s.TempGpuDetail),
                     "--");
             }
         }

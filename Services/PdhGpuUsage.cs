@@ -30,7 +30,7 @@ namespace PerfOverlay.Services
         private uint _bufferSize;
 
         private bool _ok;
-        private string _why = L10n.T("L.WhyNotInit");
+        private string _why = UiText.T("L.WhyNotInit");
         private long _luidFilter;          // 0 = 不过滤，取全机最忙引擎
 
         public string Status { get { return _why; } }
@@ -63,7 +63,7 @@ namespace PerfOverlay.Services
             if (rc != ERROR_SUCCESS)
             {
                 _query = IntPtr.Zero;
-                _why = L10n.F("L.WhyPdhCreate", rc);
+                _why = UiText.F("L.WhyPdhCreate", rc);
                 return false;
             }
 
@@ -73,14 +73,14 @@ namespace PerfOverlay.Services
             {
                 PdhCloseQuery(_query);
                 _query = IntPtr.Zero;
-                _why = L10n.F("L.WhyPdhCounter", rc);
+                _why = UiText.F("L.WhyPdhCounter", rc);
                 return false;
             }
 
             // 第一次采集只是建立基线，值还不成立，丢弃
             PdhCollectQueryData(_query);
             _ok = true;
-            _why = L10n.T("L.WhyOk");
+            _why = UiText.T("L.WhyOk");
             return true;
         }
 
@@ -95,7 +95,7 @@ namespace PerfOverlay.Services
             uint rc = PdhCollectQueryData(_query);
             if (rc != ERROR_SUCCESS)
             {
-                _why = L10n.F("L.WhyPdhCollect", rc);
+                _why = UiText.F("L.WhyPdhCollect", rc);
                 return false;
             }
 
@@ -118,7 +118,7 @@ namespace PerfOverlay.Services
 
                 if (rc != ERROR_SUCCESS)
                 {
-                    _why = L10n.F("L.WhyPdhArray", rc);
+                    _why = UiText.F("L.WhyPdhArray", rc);
                     return false;
                 }
                 break;
@@ -126,7 +126,7 @@ namespace PerfOverlay.Services
 
             if (_buffer == IntPtr.Zero || itemCount == 0)
             {
-                _why = L10n.T("L.WhyNoEngine");
+                _why = UiText.T("L.WhyNoEngine");
                 return false;
             }
 
@@ -157,8 +157,8 @@ namespace PerfOverlay.Services
             {
                 // 桌面静止时全部引擎都是 0，这是真实值，不是失败
                 percent = 0;
-                Detail = L10n.T("L.DetailGpuIdle");
-                _why = L10n.T("L.WhyOk");
+                Detail = UiText.T("L.DetailGpuIdle");
+                _why = UiText.T("L.WhyOk");
                 _ok = true;
                 return true;
             }
@@ -175,8 +175,8 @@ namespace PerfOverlay.Services
 
             if (best > 100) best = 100;
             percent = best;
-            Detail = L10n.F("L.DetailGpuBusy", engineSum.Count, bestKey, best);
-            _why = L10n.T("L.WhyOk");
+            Detail = UiText.F("L.DetailGpuBusy", engineSum.Count, bestKey, best);
+            _why = UiText.T("L.WhyOk");
             _ok = true;
             return true;
         }

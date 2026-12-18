@@ -76,7 +76,7 @@ namespace PerfOverlay.Views
                 {
                     line.Children.Add(new TextBlock
                     {
-                        Text = "  ·  " + L10n.T("L.WhitelistAlready"),
+                        Text = "  ·  " + UiText.T("L.WhitelistAlready"),
                         FontSize = 11,
                         Foreground = (Brush)FindResource("TextHint"),
                         VerticalAlignment = VerticalAlignment.Center
@@ -122,7 +122,7 @@ namespace PerfOverlay.Views
             int picked = 0;
             foreach (CheckBox cb in _boxes)
                 if (cb.IsEnabled && cb.IsChecked == true) picked++;
-            TxtCount.Text = L10n.F("L.WhitelistPickSelected", picked);
+            TxtCount.Text = UiText.F("L.WhitelistPickSelected", picked);
         }
 
         private void OnConfirmClick(object sender, RoutedEventArgs e)

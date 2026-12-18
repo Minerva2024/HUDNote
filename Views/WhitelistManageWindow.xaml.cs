@@ -87,7 +87,7 @@ namespace PerfOverlay.Views
 
                 var btn = new Button
                 {
-                    Content = L10n.T("L.WhitelistRemove"),
+                    Content = UiText.T("L.WhitelistRemove"),
                     Style = (Style)FindResource("GhostButton"),
                     FontSize = 11,
                     Padding = new Thickness(8, 2, 8, 2),
@@ -102,7 +102,7 @@ namespace PerfOverlay.Views
                 ItemList.Children.Add(row);
             }
 
-            TxtCount.Text = L10n.F("L.WhitelistManageCount", _names.Count);
+            TxtCount.Text = UiText.F("L.WhitelistManageCount", _names.Count);
             ResultList = ProcessWhitelist.Join(_names);
         }
 

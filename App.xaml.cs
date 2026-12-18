@@ -113,9 +113,9 @@ namespace PerfOverlay
                 }
                 try
                 {
-                    MessageBox.Show(L10n.F("L.StartupFailed", ex.Message,
+                    MessageBox.Show(UiText.F("L.StartupFailed", ex.Message,
                             Path.Combine(Path.GetTempPath(), "perfoverlay-error.log")),
-                        L10n.T("L.AppTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        UiText.T("L.AppTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 catch (Exception) { }
                 Shutdown(1);
@@ -170,17 +170,9 @@ namespace PerfOverlay
             // --no-diag 可关。
             _diagnostic = !HasArg(e.Args, "--no-diag");
 
-            // --lang zh|en：必须在所有自检分支之前生效。
-            // 那些分支（--selftest / --measure-settings / --window-audit…）都在
-            // 加载 settings.json 之前就 return 了，把语言应用放到后面等于白写 ——
-            // 自检会永远跑在中文下，「英文版布局过没过」就无从验证。
-            string earlyLang = ArgValue(e.Args, "--lang");
-            if (!string.IsNullOrEmpty(earlyLang)) L10n.Apply(earlyLang);
-
-            // 所有 -- 开头的自检入口都只读：它们会构造真实视图、模拟点击语言按钮，
-            // 那条链路末端是延时落盘，跑一次量测就会把用户的 Language 从 auto 固化成
-            // 具体语言（从此不再跟随系统）。判据用「有没有任何自检开关」而不是逐个列，
-            // 免得以后新增入口忘了加。
+            // 所有 -- 开头的自检入口都只读：它们会构造真实视图、模拟点击按钮，
+            // 那条链路末端是延时落盘，跑一次量测可能改写用户配置。
+            // 判据用「有没有任何自检开关」而不是逐个列，免得以后新增入口忘了加。
             if (IsDiagnosticRun(e.Args)) SettingsStore.SaveSuppressed = true;
 
             // --sw：强制软件渲染（必须在建任何 UI 之前设）。用来对比「WPF 走 D3D 时
@@ -524,13 +516,6 @@ namespace PerfOverlay
             string themeOverride = ArgValue(e.Args, "--theme");
             if (!string.IsNullOrEmpty(themeOverride)) ThemeManager.Apply(themeOverride);
             LogInfo("Theme", "effective=" + ThemeManager.Effective + " setting=" + (_settings.Theme ?? "(null)"));
-
-            // 语言与主题同一个道理：必须在建任何窗口之前把字典换好，否则第一帧会是中文再跳成英文。
-            L10n.Apply(_settings.Language);
-            // --lang zh / en：只覆盖本次运行，方便自检两种语言各跑一遍而不动用户配置。
-            string langOverride = ArgValue(e.Args, "--lang");
-            if (!string.IsNullOrEmpty(langOverride)) L10n.Apply(langOverride);
-            LogInfo("Lang", "effective=" + L10n.Current + " setting=" + (_settings.Language ?? "(null)"));
 
             // ---- 托盘图标缩放帧循环：反复走真实 ApplyTrayIcon，验修复后 USER 不涨 ----
             if (HasArg(e.Args, "--handle-cycle"))
@@ -1557,7 +1542,7 @@ namespace PerfOverlay
                 bool locked = !w.TraySwitchEnabledForAudit;
                 string tipOff = w.TrayTipForAudit;
 
-                bool tipSwapped = tipOff == L10n.T("L.TrayIconLocked") && tipOn == L10n.T("L.TrayIconTip");
+                bool tipSwapped = tipOff == UiText.T("L.TrayIconLocked") && tipOn == UiText.T("L.TrayIconTip");
                 trayStateOk = canOff && locked && tipSwapped;
                 trayDetail = string.Format("浮窗可见→开关{0} / 隐藏→{1} / tooltip 换句 {2}",
                     canOff ? "可用" : "被禁(FAIL)", locked ? "禁用" : "仍可用(FAIL)",
@@ -1674,12 +1659,9 @@ namespace PerfOverlay
             bool btnsOk = squeezed == 0 && overflow == 0;
             if (!btnsOk) fails++;
 
-            // ---- 界面语言：两份字典键一致，且没有任何一处把 key 直接显示出来 ----
-            // 后半句是最硬的证据：某个键缺失时 DynamicResource 解析失败，控件的 Text
-            // 会退回 XAML 里写的那串原样文本，也就是 "{DynamicResource L.Xxx}"，
-            // 渲染出来就是 key 名。遍历实际文本比「我改过一遍」可靠得多。
-            string keyDiff = L10n.KeyDiff();
-            int keyCount = L10n.KeyCount(L10n.Current);
+            // ---- 界面文案：字典键必须全部解析，不能把 key 名字直接显示在控件上 ----
+            // 某个键缺失时 DynamicResource 解析失败，控件 Text 会退回原样 key 名
+            // （"{DynamicResource L.Xxx}" / "L.Xxx"）；遍历实际文本比人工检查可靠。
             var unresolved = new StringBuilder();
             foreach (var tb in FindVisuals<System.Windows.Controls.TextBlock>(w))
             {
@@ -1691,49 +1673,13 @@ namespace PerfOverlay
                 string t = cc.Content as string;
                 if (t != null && t.StartsWith("L.", StringComparison.Ordinal)) unresolved.Append(t).Append(' ');
             }
-            bool langOk = keyDiff.Length == 0 && keyCount > 100 && unresolved.Length == 0;
-            if (!langOk) fails++;
-            sb.AppendLine(string.Format(
-                "   界面语言 = {0}／键 {1} 个／两表差异 {2}／未解析的 key {3} => {4}",
-                L10n.Current, keyCount,
-                keyDiff.Length == 0 ? "无" : keyDiff,
-                unresolved.Length == 0 ? "无" : unresolved.ToString(),
-                langOk ? "OK" : "FAIL"));
-
-            // ---- 语言按钮：切过去再切回来，全程走「用户点按钮」的同一条路径 ----
-            // 只验语言值变了不够：按钮看上去没变化的话，用户根本不知道自己点成功了。
-            // 所以同时断言「中」「Eng」两个字色按当前语言互换。
-            var langSegs = w.LangSegments();
-            string langBefore = L10n.Current;
-            var colorBefore = new[] { SegColor(langSegs[0]), SegColor(langSegs[1]) };
-            string snapBefore = w.GeometrySnapshot();
-            string langAfter = w.ToggleLanguageForAudit();
-            var colorAfter = new[] { SegColor(langSegs[0]), SegColor(langSegs[1]) };
-            string snapAfter = w.GeometrySnapshot();
-            string langBack = w.ToggleLanguageForAudit();
-            string snapBack = w.GeometrySnapshot();
-
-            bool langToggled = langAfter != langBefore && langBack == langBefore;
-            bool colorsSwap = colorBefore[0] != colorBefore[1]
-                           && colorAfter[0] != colorAfter[1]
-                           && colorBefore[0] == colorAfter[1]
-                           && colorBefore[1] == colorAfter[0];
-            bool langBtnOk = langToggled && colorsSwap;
-            if (!langBtnOk) fails++;
-            sb.AppendLine(string.Format(
-                "   语言按钮 = {0}→{1}→{2}／字色互换 {3} => {4}",
-                langBefore, langAfter, langBack,
-                colorsSwap ? "是" : "否", langBtnOk ? "OK" : "FAIL"));
-            // 切回后控件文字也要跟着回中文，这里顺手复核一次：语言值回去了但界面没回去，
-            // 就是「刷新漏了」(DynamicResource 会自己变，代码赋过值的那几处不会)。
-            bool backTextOk = L10n.Current == langBefore
-                              && (L10n.T("L.Done") == (langBefore == L10n.En ? "Done" : "完成"));
-            if (!backTextOk) fails++;
-            sb.AppendLine(string.Format("   切回后文案 = {0} => {1}",
-                L10n.T("L.Done"), backTextOk ? "OK" : "FAIL"));
+            bool textOk = unresolved.Length == 0;
+            if (!textOk) fails++;
+            sb.AppendLine(string.Format("   界面文案 = 未解析的 key {0} => {1}",
+                unresolved.Length == 0 ? "无" : unresolved.ToString(), textOk ? "OK" : "FAIL"));
 
             // ---- 横/竖排按钮 ----
-            // 与语言按钮同一套口径：点两次要能回去，字色要表示「当前在哪一档」。
+            // 点两次要能回到原处，字色要表示「当前在哪一档」。
             // 只检查字段是不够的 —— 按钮没接线、或者只改了颜色没改状态，表现得都像「没反应」。
             var laySegs = w.LayoutSegments();
             var layBefore = new[] { SegColor(laySegs[0]), SegColor(laySegs[1]) };
@@ -1751,25 +1697,6 @@ namespace PerfOverlay
             if (!layOk) fails++;
             sb.AppendLine(string.Format("   横竖按钮  = 横→竖→横 状态 {0} ／ 字色互换 {1} => {2}",
                 layToggled ? "OK" : "FAIL", layColors ? "是" : "否", layOk ? "OK" : "FAIL"));
-
-            // ---- 切换语言不许有可见位移 ----
-            // 「点一下语言按钮，整排按钮往右挪了 20 DIP」这种问题截图看不出来，
-            // 只有把切换前后的实际几何逐项对齐才抓得住。判据分两档：
-            //   位移动 ≤0.5 DIP（浮点误差）算稳定；超过就是用户能看见的跳。
-            // 尺寸变化不计入失败 —— 文案变了尺寸必然变，那是正常的；
-            // 漂移的本质是「别人的尺寸变化把**我**推走了」，所以看的是 x。
-            string drift = DiffSnapshot(snapBefore, snapAfter, 0.5, true);
-            bool driftOk = drift.Length == 0;
-            if (!driftOk) fails++;
-            sb.AppendLine(string.Format("   切换位移   = {0} => {1}",
-                driftOk ? "零位移" : drift, driftOk ? "OK" : "FAIL"));
-
-            // 切回去必须回到同一组坐标，否则就是「切一次抖一次」，来回点两次攒出累积偏移。
-            string driftBack = DiffSnapshot(snapBefore, snapBack, 0.5, true);
-            bool driftBackOk = driftBack.Length == 0;
-            if (!driftBackOk) fails++;
-            sb.AppendLine(string.Format("   往返一致   = {0} => {1}",
-                driftBackOk ? "零位移" : driftBack, driftBackOk ? "OK" : "FAIL"));
 
             // ---- 两个固定宽子窗：英文按钮不许重叠、不许出框、整窗不许高过屏幕 ----
             // 它们不进 --shot 的截图范围，不量就只能等用户看见。
@@ -2019,10 +1946,8 @@ namespace PerfOverlay
             bool logoOk = logoDrawn && logoClear && logoMidOk;
             if (!logoOk) fails++;
 
-            // 标题文字与右侧版本标签不能重复产品名：
-            // 中文标题是「性能浮窗」，标签带 PerfOverlay 才说得清是什么软件；
-            // 英文标题本身就是 "PerfOverlay"，标签再写一遍就成了「PerfOverlay  PerfOverlay v1.0.2」，
-            // 看着像同一行渲染了两遍。两种语言都要求标签带版本号。
+            // 标题文字与右侧版本标签不能重复产品名：中文标题是「性能浮窗」，
+            // 标签带 PerfOverlay 与版本号才说得清是什么软件。
             var htxt = w.HeaderTexts();
             // 期望值取**文件版本**（含第四段），不能取 CurrentVersion ——
             // 1.2.3.1 被截成 "1.2.3" 那次就是拿自己当期望值自证通过的。
@@ -2036,7 +1961,7 @@ namespace PerfOverlay
             bool tagHasVer = fileVer.Length > 0
                 && htxt[1].IndexOf("v" + fileVer, StringComparison.Ordinal) >= 0;
             bool tagHasName = htxt[1].IndexOf("PerfOverlay", StringComparison.OrdinalIgnoreCase) >= 0;
-            bool tagOk = tagHasVer && (L10n.IsEnglish ? !tagHasName : tagHasName);
+            bool tagOk = tagHasVer && tagHasName;
             if (!tagOk) fails++;
 
             // 标题栏 logo 固定用**蓝底**那版，不随主题切近黑底 —— 近黑底压在深色标题栏上
@@ -2111,12 +2036,9 @@ namespace PerfOverlay
             sb.AppendLine(string.Format("   热键框    = x {0:0.0}..{1:0.0} / 行右端 {2:0.0} / 按钮组右端 {3:0.0} / 卡右界 {4:0.0} / 框内 {5:0.0} ≥ {6:0.0} => {7}",
                 hkPos.X, hkPos.X + hk.ActualWidth, hkRowPos.X + hkRow.ActualWidth, rowRight, behaviorRight,
                 hkInner, hkComboW, hotkeyOk ? "OK" : "FAIL（未对齐、越界或写不下长组合）"));
-            // ---- 底栏：四个按钮 + 左侧提示，必须都装得下、彼此不挤 ----
-            // 按钮宽度随语言变（英文 "Reset defaults" 比「恢复默认」宽），
-            // 给它们按双语更宽者定宽之后，右侧就变宽了 —— 左侧提示文字会被省略成 "Aut..."。
-            // 这条断言就是量「还剩多少给提示」。
+            // ---- 底栏：三个按钮（关于 / 恢复默认 / 完成），必须都装得下、彼此不挤 ----
             var fbtns = w.FooterButtons();
-            string[] fnames = { "Lang", "About", "Reset", "Done" };
+            string[] fnames = { "About", "Reset", "Done" };
             var fdetail = new StringBuilder();
             double fsum = 0, fMinGap = double.MaxValue;
             var frects = new System.Windows.Rect[fbtns.Length];
@@ -2140,12 +2062,13 @@ namespace PerfOverlay
                 fsum, fMinGap, fOverlap ? "FAIL（挤压或重叠）" : "OK"));
             sb.AppendLine("     明细：" + fdetail.ToString().Trim());
 
-            // 底栏按钮必须整排装得下这一行，否则右对齐会把最左边的「中/Eng」顶出面板。
+            // 底栏按钮必须整排装得下这一行，否则右对齐会把最左边的按钮顶出面板。
             double footerW = w.FooterRowElement.ActualWidth;
-            bool footerFits = fsum + fMinGap * 3 <= footerW + 0.5;
+            double footerNeed = fsum + fMinGap * (fbtns.Length - 1);
+            bool footerFits = footerNeed <= footerW + 0.5;
             if (!footerFits) fails++;
             sb.AppendLine(string.Format("   底栏装得下= {0:0.0} ≤ {1:0.0} DIP => {2}",
-                fsum + fMinGap * 3, footerW, footerFits ? "OK" : "FAIL（按钮会顶出面板）"));
+                footerNeed, footerW, footerFits ? "OK" : "FAIL（按钮会顶出面板）"));
 
             sb.AppendLine(string.Format("   全部按钮  = {0} 个，压缩 {1} / 越界 {2} => {3}",
                 btnChecked, squeezed, overflow, btnsOk ? "OK" : "FAIL"));
@@ -2620,8 +2543,7 @@ namespace PerfOverlay
         /// 是不是「只采样、不改配置」的自检跑法。
         ///
         /// 这些入口都会真的建窗口、真的模拟点击，链路末端连着延时落盘 ——
-        /// 跑一次 <c>--measure-settings</c> 就会把用户的 <c>Language: "auto"</c>
-        /// 固化成具体语言，之后改系统语言也不跟随了。
+        /// 跑一次 <c>--measure-settings</c> 就可能改动用户配置。
         /// 用白名单而不是「凡 -- 开头即诊断」：<c>--sw</c> / <c>--no-diag</c> /
         /// <c>--open-settings</c> 是用户正常用法，那些必须照常保存。
         /// </summary>
@@ -2648,43 +2570,6 @@ namespace PerfOverlay
             if (el == null) return System.Windows.Media.Colors.Transparent;
             var b = el.Foreground as System.Windows.Media.SolidColorBrush;
             return b == null ? System.Windows.Media.Colors.Transparent : b.Color;
-        }
-
-        /// <summary>
-        /// 自检用：比对两份 <c>GeometrySnapshot()</c>，返回位移超阈的控件清单。
-        ///
-        /// 只看 x/y 不看 w/h —— 切换语言时文案变了、尺寸跟着变是正常的；
-        /// 真正的毛病是「别人变宽把我挤走了」，那是 x 位移。用容差而不是精确相等：
-        /// WPF 在 1.25/1.5 DPI 下会留下零点几 DIP 的布局舍入差，跟漂移不是一回事。
-        /// </summary>
-        private static string DiffSnapshot(string before, string after, double tol, bool onlyPosition)
-        {
-            var a = ParseSnapshot(before);
-            var b = ParseSnapshot(after);
-            var bad = new StringBuilder();
-            foreach (var kv in a)
-            {
-                double[] bb;
-                if (!b.TryGetValue(kv.Key, out bb)) continue;
-                double dx = Math.Abs(bb[0] - kv.Value[0]);
-                double dy = Math.Abs(bb[1] - kv.Value[1]);
-                if (dx > tol || dy > tol)
-                {
-                    if (bad.Length > 0) bad.Append("; ");
-                    bad.Append(string.Format("{0}(Δx={1:0.0},Δy={2:0.0})", kv.Key, bb[0] - kv.Value[0], bb[1] - kv.Value[1]));
-                }
-                else if (!onlyPosition)
-                {
-                    double dw = Math.Abs(bb[2] - kv.Value[2]);
-                    double dh = Math.Abs(bb[3] - kv.Value[3]);
-                    if (dw > tol || dh > tol)
-                    {
-                        if (bad.Length > 0) bad.Append("; ");
-                        bad.Append(string.Format("{0}(Δw={1:0.0},Δh={2:0.0})", kv.Key, bb[2] - kv.Value[2], bb[3] - kv.Value[3]));
-                    }
-                }
-            }
-            return bad.ToString();
         }
 
         /// <summary>自检用：把 <c>name:x,y,w,h;</c> 解析成字典。</summary>
@@ -4153,7 +4038,6 @@ namespace PerfOverlay
             // 热键注册有系统级副作用，只有值真的变了才去动它
             string oldHotkey = _settings != null ? (_settings.Hotkey ?? "") : "";
             string oldTheme = _settings != null ? (_settings.Theme ?? "") : "";
-            string oldLang = _settings != null ? (_settings.Language ?? "") : "";
             // 固定档位 / 记屏状态由浮窗侧维护，面板 Bind 时的克隆是打开那一刻的快照；
             // 不带回的话，点一下设置项就会把浮窗弹回旧档位或旧屏幕。
             if (_settings != null)
@@ -4192,8 +4076,6 @@ namespace PerfOverlay
                 ApplyTheme(cfg.Theme);
 
             // 语言：面板自己换过字典了，这里补的是 WinForms 侧那张托盘菜单。
-            if (!string.Equals(oldLang, cfg.Language ?? "", StringComparison.OrdinalIgnoreCase))
-                ApplyLanguage(cfg.Language);
 
             if (!string.Equals(oldHotkey, cfg.Hotkey ?? "", StringComparison.OrdinalIgnoreCase))
                 ApplyHotkeyFromSettings();
@@ -4333,7 +4215,7 @@ namespace PerfOverlay
                 _overlay.Hide();
                 ScheduleHideTrim(1500);
             }
-            if (_tray != null) _miShow.Text = visible ? L10n.T("L.CtxHide") : L10n.T("L.TrayShow");
+            if (_tray != null) _miShow.Text = visible ? UiText.T("L.CtxHide") : UiText.T("L.TrayShow");
 
             // 面板可能正开着：托盘开关的可用性跟着浮窗可见性走，
             // 不同步的话用户会在一个已经不该点的开关上点来点去。
@@ -4369,8 +4251,8 @@ namespace PerfOverlay
             try
             {
                 if (_tray != null)
-                    _tray.ShowBalloonTip(4000, L10n.T("L.AppTitle"),
-                        L10n.T("L.KeepOneVisible"), Forms.ToolTipIcon.Warning);
+                    _tray.ShowBalloonTip(4000, UiText.T("L.AppTitle"),
+                        UiText.T("L.KeepOneVisible"), Forms.ToolTipIcon.Warning);
             }
             catch (Exception) { }
 
@@ -4462,12 +4344,12 @@ namespace PerfOverlay
         {
             if (_tray == null) return;
 
-            string textHide = L10n.T("L.CtxHide");
-            string textShow = L10n.T("L.TrayShow");
-            string textConsole = L10n.T("L.CtxSettings");
-            string textStartupOn = L10n.T("L.TrayStartupOn");
-            string textStartupOff = L10n.T("L.TrayStartupOff");
-            string textExit = L10n.T("L.CtxExit");
+            string textHide = UiText.T("L.CtxHide");
+            string textShow = UiText.T("L.TrayShow");
+            string textConsole = UiText.T("L.CtxSettings");
+            string textStartupOn = UiText.T("L.TrayStartupOn");
+            string textStartupOff = UiText.T("L.TrayStartupOff");
+            string textExit = UiText.T("L.CtxExit");
 
             var palette = ThemeManager.MenuPalette.Current();
             var menu = new Forms.ContextMenuStrip
@@ -4584,19 +4466,6 @@ namespace PerfOverlay
             // 只刷菜单不刷图标，表现就是「设置里切了深色，面板黑了、右下角图标没动」。
             RefreshTrayIcon();
             LogInfo("Theme", "switch to " + effective + "（setting=" + (theme ?? "(null)") + "）");
-        }
-
-        /// <summary>
-        /// 切语言。WPF 侧换字典（面板与浮窗右键菜单一起变），
-        /// WinForms 侧整份重建托盘菜单 —— 它读不到 WPF 的 DynamicResource，
-        /// 而且菜单项宽度是按「最长文案」量出来的等分值，英文比中文长得多，
-        /// 只改 Text 不重算宽度就会被截断成 "Disable start with Wi…"。
-        /// </summary>
-        private void ApplyLanguage(string lang)
-        {
-            string effective = L10n.Apply(lang);
-            try { BuildTrayMenu(); } catch (Exception) { }
-            LogInfo("Lang", "switch to " + effective + "（setting=" + (lang ?? "(null)") + "）");
         }
 
         /// <summary>

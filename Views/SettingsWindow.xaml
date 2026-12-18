@@ -584,7 +584,7 @@
                                             CornerRadius="6" Visibility="Collapsed">
                                         <StackPanel x:Name="ScreenHost" Orientation="Horizontal" />
                                     </Border>
-                                    <!-- 三档用固定宽度，保证中英文都等宽。
+                                    <!-- 三档用固定宽度，保证等宽。
                                          不能用 MinWidth + 右对齐：那样首枚按钮的 1px 左边框和左圆角
                                          会被 WPF 裁掉（截图上就是「左上按钮缺左边框」）。 -->
                                     <RadioButton x:Name="PosLeft" Content="{DynamicResource L.PosLeft}" Style="{StaticResource SegButton}"
@@ -626,40 +626,37 @@
                             </Grid>
                         </Grid>
 
-                        <!-- v1.3 进程白名单输入：进程名，多个用逗号分隔（写 game 或 game.exe 都行）。
-                             左侧标签列固定 84 + 12 间距，切换语言时输入框位置不漂（零位移体检会量）。 -->
+                        <!-- 白名单只保留两个按钮并排（去掉输入框）；两个按钮中文均为 7 字
+                             「添加白名单程序」「管理白名单程序」，两列等宽对齐。 -->
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="84" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="TxtWhitelistLabel" Grid.Column="0" Text="{DynamicResource L.WhitelistLabel}" FontSize="12"
                                        VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
-                            <Border Grid.Column="1" Height="28" Margin="12,0,0,0" Background="{DynamicResource InputBg}"
-                                    BorderBrush="{DynamicResource WindowBorder}" BorderThickness="1" CornerRadius="6">
-                                <TextBox x:Name="TxtWhitelist" Background="Transparent" BorderThickness="0"
-                                         Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"
-                                         FontSize="12" Padding="6,0" VerticalContentAlignment="Center"
-                                         MaxLength="1000" TextChanged="OnWhitelistChanged"
-                                         ToolTip="{DynamicResource L.WhitelistTip}" />
-                            </Border>
-                            <!-- 快捷添加：选窗固定 76 宽，中英文宽度一致 —— 切换语言时输入框不位移 -->
-                            <Button x:Name="BtnWhitelistPick" Grid.Column="2" Width="76" Height="28" Margin="6,0,0,0"
-                                    Style="{StaticResource GhostButton}" FontSize="12" Padding="0"
-                                    Focusable="False"
-                                    Content="{DynamicResource L.WhitelistPickBtn}"
-                                    ToolTip="{DynamicResource L.WhitelistPickTip}"
-                                    Click="OnWhitelistPickClick" />
+                            <Grid Grid.Column="1" Margin="12,0,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <!-- 快捷添加：弹出当前运行程序选择窗，确认后并入白名单（排序去重）。 -->
+                                <Button x:Name="BtnWhitelistPick" Grid.Column="0" Height="28"
+                                        Style="{StaticResource GhostButton}" FontSize="12" Padding="0"
+                                        Focusable="False"
+                                        Content="{DynamicResource L.WhitelistPickBtn}"
+                                        ToolTip="{DynamicResource L.WhitelistPickTip}"
+                                        Click="OnWhitelistPickClick" />
+                                <!-- 白名单管理：打开管理窗（按首字母正序、可逐项删除）。 -->
+                                <Button x:Name="BtnWhitelistManage" Grid.Column="2" Height="28"
+                                        Style="{StaticResource GhostButton}" FontSize="12" Padding="0"
+                                        Focusable="False"
+                                        Content="{DynamicResource L.WhitelistManage}"
+                                        ToolTip="{DynamicResource L.WhitelistManageTip}"
+                                        Click="OnWhitelistManageClick" />
+                            </Grid>
                         </Grid>
-                        <!-- 白名单管理：不再平铺胶囊列表，改为一个按钮打开管理窗（按首字母正序、可删除）。
-                             固定宽度，切换语言时不位移。 -->
-                        <Button x:Name="BtnWhitelistManage" Margin="96,7,0,0" Width="144" Height="26"
-                                HorizontalAlignment="Left" Style="{StaticResource GhostButton}"
-                                FontSize="11.5" Padding="0" Focusable="False"
-                                Content="{DynamicResource L.WhitelistManage}"
-                                ToolTip="{DynamicResource L.WhitelistManageTip}"
-                                Click="OnWhitelistManageClick" />
                         <TextBlock x:Name="TxtWhitelistHint" Margin="96,5,0,0" Height="58" FontSize="11" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextHint}"
                                    Text="{DynamicResource L.WhitelistHint}" />
@@ -745,29 +742,9 @@
                     </Border>
 
                     <Grid x:Name="FooterRow" Grid.Row="1" Margin="0,12,0,0">
-                        <!-- 底栏只放按钮，不再有「自动保存」提示文字。
-                             原因是空间：四个按钮按双语更宽者定宽（零位移的代价）合计 284.8 DIP，
-                             而这一行只有约 328 DIP，剩下的 43 DIP 连中文「自动保存」都放不下，
-                             英文 "Auto-save" 更不行 —— 结果就是两语言都显示成 "Aut…"。
-                             那句话的价值远不如「切换语言按钮不跳」，所以把信息挪进
-                             「完成」按钮的 tooltip，底栏留给按钮。 -->
+                        <!-- 底栏只放按钮，不再有「自动保存」提示文字（信息在「完成」的 tooltip 里）。
+                             v2.1 起移除语言切换按钮，只保留中文界面：关于 / 恢复默认 / 完成。 -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <!-- 语言切换：中/Eng 两个词都印在按钮上，当前语言那个用强调色 ——
-                                 这样既看得出「现在是哪个」，也看得出「按下去会变成哪个」。
-                                 两个 TextBlock 的字色由 RefreshLangUi() 按当前语言切。 -->
-                            <Button x:Name="BtnLang" Style="{StaticResource GhostButton}"
-                                    Padding="7,6" Margin="0,0,8,0" Click="OnLangClick"
-                                    ToolTip="{DynamicResource L.LangSwitchTip}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="TxtLangZh" Text="中" FontSize="12"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="/" FontSize="11" Margin="3,0"
-                                               VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextHint}" />
-                                    <TextBlock x:Name="TxtLangEn" Text="Eng" FontSize="12"
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
                             <Button x:Name="BtnAbout" Content="{DynamicResource L.AboutBtn}" Style="{StaticResource GhostButton}"
                                     Padding="8,6" Margin="0,0,8,0" Click="OnAboutClick" />
                             <Button x:Name="BtnDefaults" Content="{DynamicResource L.ResetDefaults}" Style="{StaticResource GhostButton}"

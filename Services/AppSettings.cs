@@ -122,13 +122,6 @@ namespace PerfOverlay.Services
         /// </summary>
         [DataMember(Order = 28)] public string Theme = "light";
 
-        /// <summary>
-        /// 界面语言：zh / en / auto（跟随 Windows 的界面语言）。
-        /// 老配置里没有这个字段，反序列化得到 null —— 用之前判空，判空后按 auto 处理，
-        /// 于是升级用户的语言跟着系统走（中文系统仍是中文，不会突然变英文）。
-        /// </summary>
-        [DataMember(Order = 30)] public string Language = "auto";
-
         [DataMember(Order = 6)] public int RefreshMs = 500;
         [DataMember(Order = 7)] public double Opacity = 1.0;
         [DataMember(Order = 8)] public string SizeMode = "M";     // S / M / L
@@ -448,10 +441,6 @@ namespace PerfOverlay.Services
             // 这里补成 light 并落盘，避免「null / "light"」两种写法在不同地方各自判空。
             if (string.IsNullOrEmpty(s.Theme)) s.Theme = ThemeManager.Light;
 
-            // 1.0.2 起有语言了。同样补成 auto 并落盘，避免 null / "auto" 两种写法到处判空。
-            // 注意空串不能当「用户选择了中文」——它只可能是老配置文件。
-            if (string.IsNullOrEmpty(s.Language)) s.Language = L10n.Auto;
-
             // 1.1.0 起记屏幕。空串的语义就是「主屏」，与老配置的行为一致，不需要额外分支；
             // 这里只是把 null 归一成空串，省得序列化出一堆 "MonitorId":null。
             if (s.MonitorId == null) s.MonitorId = "";
@@ -530,9 +519,8 @@ namespace PerfOverlay.Services
 
         /// <summary>
         /// 「只读模式」：自检入口（--selftest / --measure-settings / --window-audit / --shot）
-        /// 会构造真实视图、模拟点击语言按钮，那条链路末端是延时落盘 ——
-        /// 于是跑一次布局量测就把用户的 Language 从 auto 固化成具体语言，
-        /// 从此不再跟随系统。自检分支一律先把它置 true。
+        /// 会构造真实视图、模拟点击按钮，那条链路末端是延时落盘。
+        /// 自检分支一律先把它置 true，避免探针改动用户配置。
         /// </summary>
         public static bool SaveSuppressed;
 

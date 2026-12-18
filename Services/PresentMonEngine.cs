@@ -812,7 +812,7 @@ namespace PerfOverlay.Services
             {
                 if (_targetPid <= 0)
                 {
-                    snap.Message = L10n.T("L.PmWaitWindow");
+                    snap.Message = UiText.T("L.PmWaitWindow");
                     return snap;
                 }
 
@@ -826,7 +826,7 @@ namespace PerfOverlay.Services
                     if (qpid > 0 && _lastWallOf.TryGetValue(qpid, out lastWallOfTarget)
                         && lastWallOfTarget > 0 && NowSeconds() - lastWallOfTarget > StaleSeconds)
                     {
-                        snap.Message = L10n.T("L.PmNoNewFrames");
+                        snap.Message = UiText.T("L.PmNoNewFrames");
                         return snap;
                     }
                 }
@@ -845,7 +845,7 @@ namespace PerfOverlay.Services
                 int count = q.Count;
                 if (count < MinFramesForFps)
                 {
-                    snap.Message = L10n.T("L.PmSampling");
+                    snap.Message = UiText.T("L.PmSampling");
                     return snap;
                 }
 
@@ -905,7 +905,7 @@ namespace PerfOverlay.Services
                     snap.PresentMode = _lastMode == null ? "" : _lastMode;
                     if (_idxUntilDisplayed < 0)
                     {
-                        snap.LatencyMessage = L10n.T("L.PmNoLatencyCol");
+                        snap.LatencyMessage = UiText.T("L.PmNoLatencyCol");
                     }
                     else
                     {
