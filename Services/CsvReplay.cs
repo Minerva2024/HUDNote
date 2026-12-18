@@ -53,6 +53,7 @@ namespace PerfOverlay.Services
                 int expOk = -1;
                 // FT 帧时：ft=中位帧时（毫秒）。帧时与 FPS 同源，是 0.9.8 的主指标。
                 double expFt = -1;
+                int expFgk = -1;
                 string desc = "";
 
                 var lines = File.ReadAllLines(f, Encoding.UTF8);
@@ -75,6 +76,8 @@ namespace PerfOverlay.Services
                         if (TryGetInt(ln, "samples", out sc)) expSamples = sc;
                         int okv;
                         if (TryGetInt(ln, "ok", out okv)) expOk = okv;
+                        int fgk;
+                        if (TryGetInt(ln, "fgk", out fgk)) expFgk = fgk;
                     }
                     else if (ln.StartsWith("# desc", StringComparison.OrdinalIgnoreCase))
                     {
@@ -86,6 +89,7 @@ namespace PerfOverlay.Services
                 // 回放一律开延迟解析：CSV 里有没有这一列由文件决定，
                 // 没有就是「未提供」，正好把两种情况都覆盖到。
                 engine.CaptureLatency = true;
+                engine.CaptureFrameGen = true;
                 for (int i = start; i < lines.Length; i++)
                 {
                     if (lines[i].Length == 0) continue;
@@ -95,6 +99,8 @@ namespace PerfOverlay.Services
                 int pid = engine.LastSeenPid;
                 engine.SetTarget(pid, "replay");
                 var snap = engine.Snapshot();
+                // 帧生成识别要求连续 2 次快照判出同一倍率（防抖），回放里补第二次
+                if (!snap.FrameGenOk) snap = engine.Snapshot();
 
                 sb.AppendLine("-- " + name + (desc.Length > 0 ? "  (" + desc + ")" : ""));
                 sb.AppendLine(string.Format("   数据: 帧数={0}  available={1}  msg={2}",
@@ -102,6 +108,11 @@ namespace PerfOverlay.Services
                 sb.AppendLine(string.Format("   结果: FPS={0:0.00}  LOW={1:0.00}", snap.Fps, snap.LowFps));
                 sb.AppendLine(string.Format("   帧时: P50={0:0.00}  P95={1:0.00}  样本={2}",
                     snap.FrameTimeMs, snap.FrameTimeP95Ms, snap.FrameTimeSamples));
+                sb.AppendLine(string.Format("   帧生成: {0}",
+                    snap.FrameGenOk
+                        ? string.Format("倍率={0}×  真实帧={1:0.00}  生成帧={2:0.00}",
+                            snap.FrameGenMultiplier, snap.AppFps, snap.GenFps)
+                        : "未识别"));
                 sb.AppendLine(string.Format("   延迟: 样本={0}  P50={1:0.00}  P95={2:0.00}  {3}",
                     snap.LatencySamples, snap.LatencyP50Ms, snap.LatencyP95Ms,
                     snap.LatencyOk ? "有效" : (snap.LatencyMessage.Length > 0 ? snap.LatencyMessage : "-")));
@@ -134,6 +145,15 @@ namespace PerfOverlay.Services
                     sb.AppendLine(string.Format("   [{0}] 帧时 实际={1:0.00} 期望={2:0.00} 样本={3}",
                         ok ? "通过" : "失败", snap.FrameTimeMs, expFt, snap.FrameTimeSamples));
                 }
+                if (expFgk >= 0)
+                {
+                    int actualK = snap.FrameGenOk ? snap.FrameGenMultiplier : 0;
+                    bool ok = actualK == expFgk;
+                    if (!ok) okAll = false;
+                    sb.AppendLine(string.Format("   [{0}] 帧生成倍率 实际={1} 期望={2}",
+                        ok ? "通过" : "失败", actualK, expFgk));
+                }
+
                 if (expSamples >= 0)
                 {
                     // 样本数为 0 时同时断言「不能判为有效」：全 0 的意思是没有数据，

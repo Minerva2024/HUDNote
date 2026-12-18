@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v2.2.0 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v2.3.0 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -92,6 +92,16 @@ Settings live in `%APPDATA%\PerfOverlay\settings.json`; the capture binaries are
 **Permissions**　Frame capture relies on ETW DXGI events. If elevation is declined the app still runs: CPU / memory / VRAM work, FPS and 1% Low show `N/A`, and nothing is faked. Accounts already in the local **Performance Log Users** group can capture without elevation.
 
 ## Changelog
+
+### v2.3.0 (vs v2.2.0)
+
+**Added (off by default; existing items unchanged)**
+
+- Two new display items, "真实帧" (real frames) and "生成帧" (generated frames), enabled in Settings > Display items: when DLSS Frame Generation is active they show the estimated real render rate and the estimated generated-frame rate.
+  - The existing FPS definition is unchanged: it still counts every Present (real + generated); 1% Low and FT are unaffected.
+  - Detection infers the generation multiplier (2x–6x) from the Present cadence; values are shown only after two consecutive snapshots agree, otherwise both items stay hidden (no 0 / N/A).
+  - Limits: it cannot detect when frame pacing is flattened (frame cap / V-Sync), when a dynamic multiplier keeps changing, or when a dropped frame breaks the phase; it is an estimate, not a driver-level frame type (PresentMon's FrameType column has no DLSS driver reporting).
+- Settings panel: two new display items (unchecked by default, stay off after upgrading); drag-to-reorder, rename and default tail order follow the existing items.
 
 ### v2.2.0 (vs v2.1.0)
 

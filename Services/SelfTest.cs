@@ -60,6 +60,128 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
+        /// v2.3.0：DLSS 帧生成识别（估算）纯函数验证。
+        /// 用已知节奏的合成帧间隔序列验证「能认出的倍率」与「认不出时必须返回 0」，
+        /// 避免靠真开 DLSS 才能验证 —— 算法与边界用已知答案钉住。
+        /// </summary>
+        private static void RunFrameGenChecks(Action<string> w)
+        {
+            int pass = 0, fail = 0;
+            Action<string, int, int> check = (name, actual, expect) =>
+            {
+                bool ok = actual == expect;
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}: 实际 {2} / 期望 {3}",
+                    ok ? "通过" : "失败", name, actual, expect));
+            };
+
+            // 已知周期节奏展开：每个周期一个「长」间隔（真实帧前）+ k-1 个「短」间隔（生成帧）
+            Func<double[], int, double, List<double>> build = (pattern, cycles, jitterAmp) =>
+            {
+                var list = new List<double>(pattern.Length * cycles);
+                uint seed = 20261218;
+                for (int c = 0; c < cycles; c++)
+                {
+                    for (int i = 0; i < pattern.Length; i++)
+                    {
+                        double v = pattern[i];
+                        if (jitterAmp > 0)
+                        {
+                            seed = seed * 1664525u + 1013904223u;
+                            double u = (seed >> 8) / 16777216.0;   // 0..1
+                            v += (u * 2.0 - 1.0) * jitterAmp;
+                        }
+                        list.Add(v);
+                    }
+                }
+                return list;
+            };
+
+            // 1) 没有帧生成：均匀节奏（60fps / 120fps 各一组），必须返回 0（不显示）
+            var flat60 = new List<double>();
+            var flat120 = new List<double>();
+            for (int i = 0; i < 240; i++) { flat60.Add(16.67); flat120.Add(8.33); }
+            check("均匀 60fps（无生成）→ 0", FrameGen.EstimateMultiplier(flat60), 0);
+            check("均匀 120fps（无生成）→ 0", FrameGen.EstimateMultiplier(flat120), 0);
+
+            // 2) 各倍率的典型节奏：长间隔 + k-1 个短间隔循环
+            check("2×：[3.0, 13.67] → 2",
+                FrameGen.EstimateMultiplier(build(new[] { 3.0, 13.67 }, 120, 0)), 2);
+            check("3×：[2.2, 4.5, 10.0] → 3",
+                FrameGen.EstimateMultiplier(build(new[] { 2.2, 4.5, 10.0 }, 80, 0)), 3);
+            check("4×：[2.0, 3.0, 3.5, 8.2] → 4",
+                FrameGen.EstimateMultiplier(build(new[] { 2.0, 3.0, 3.5, 8.2 }, 60, 0)), 4);
+            check("5×：[1.8, 2.0, 2.2, 2.5, 8.2] → 5",
+                FrameGen.EstimateMultiplier(build(new[] { 1.8, 2.0, 2.2, 2.5, 8.2 }, 48, 0)), 5);
+            check("6×：[1.5, 1.6, 1.7, 1.8, 1.9, 8.2] → 6",
+                FrameGen.EstimateMultiplier(build(new[] { 1.5, 1.6, 1.7, 1.8, 1.9, 8.2 }, 40, 0)), 6);
+            check("4× 三个短相位等长 → 4",
+                FrameGen.EstimateMultiplier(build(new[] { 2.0, 2.0, 2.0, 10.7 }, 60, 0)), 4);
+            check("逆序/旋转起点不敏感",
+                FrameGen.EstimateMultiplier(build(new[] { 13.67, 3.0 }, 120, 0)), 2);
+            var rev = build(new[] { 3.0, 13.67 }, 120, 0);
+            rev.Reverse();
+            check("时间逆序仍 → 2", FrameGen.EstimateMultiplier(rev), 2);
+
+            // 3) 带抖动的真实感节奏：短相位 ±0.6ms、长相位 ±2ms
+            var jittered = new List<double>();
+            {
+                uint seed = 7;
+                for (int c = 0; c < 150; c++)
+                {
+                    seed = seed * 1664525u + 1013904223u;
+                    jittered.Add(3.0 + ((seed >> 8) / 16777216.0) * 1.0 - 0.5);
+                    seed = seed * 1664525u + 1013904223u;
+                    jittered.Add(13.67 + ((seed >> 8) / 16777216.0) * 3.0 - 1.5);
+                }
+            }
+            check("2× 带抖动 → 2", FrameGen.EstimateMultiplier(jittered), 2);
+
+            // 4) 反例：认不出时必须返回 0
+            var noise = new List<double>();
+            {
+                uint seed = 99;
+                for (int i = 0; i < 240; i++)
+                {
+                    seed = seed * 1664525u + 1013904223u;
+                    noise.Add(4.0 + (seed >> 8) / 16777216.0 * 12.0);
+                }
+            }
+            check("随机间隔（无周期）→ 0", FrameGen.EstimateMultiplier(noise), 0);
+
+            var shifted = build(new[] { 3.0, 13.67 }, 120, 0);
+            shifted.Insert(120, 3.0);   // 中途多一帧，把后半段相位打乱
+            check("半途掉帧打乱相位 → 0", FrameGen.EstimateMultiplier(shifted), 0);
+
+            check("帧数不足（20 帧）→ 0",
+                FrameGen.EstimateMultiplier(build(new[] { 3.0, 13.67 }, 10, 0)), 0);
+            check("空数据 → 0", FrameGen.EstimateMultiplier(new List<double>()), 0);
+            check("null → 0", FrameGen.EstimateMultiplier(null), 0);
+
+            // 5) 设置项：默认关、排在末尾、改名可用、老配置保持关
+            var fresh = new AppSettings();
+            bool defaultOff = !fresh.ShowAppFps && !fresh.ShowGenFps;
+            var keys = fresh.OrderedKeys();
+            bool tail = keys.Count == AppSettings.MetricKeys.Length
+                        && keys[keys.Count - 2] == "app" && keys[keys.Count - 1] == "gen"
+                        && keys[0] == "fps" && keys[1] == "low";
+            var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
+            AppSettings oldCfg;
+            using (var ms = new MemoryStream(Encoding.UTF8.GetBytes("{\"ShowFps\":true,\"SchemaVersion\":5}")))
+                oldCfg = (AppSettings)ser.ReadObject(ms);
+            oldCfg = AppSettings.Migrate(oldCfg);
+            bool oldOff = !oldCfg.ShowAppFps && !oldCfg.ShowGenFps;
+            fresh.SetDisplayName("app", "渲染帧");
+            bool nameOk = fresh.DisplayName("app") == "渲染帧" && fresh.DisplayName("gen") == "生成帧";
+            bool okSet = defaultOff && tail && oldOff && nameOk;
+            if (okSet) pass++; else fail++;
+            w(string.Format("  [{0}] 新显示项：默认关 / 老配置保持关 / 追加在末尾 / 可改名",
+                okSet ? "通过" : "失败"));
+
+            w(string.Format("  帧生成识别：通过 {0} 项，失败 {1} 项", pass, fail));
+        }
+
+        /// <summary>
         /// ETW 会话清理的真值表。
         ///
         /// 2026-11-13 的事故：清理器按 `PerfOverlay` 前缀扫会话，把**自己正在用的那个**
@@ -799,10 +921,11 @@ namespace PerfOverlay.Services
             var cfg = SettingsStore.Load();
             w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}  （旧字段 ShowTemp={3}）",
                 cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp, cfg.ShowTemp));
-            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 跟随采集目标={11} 白名单={12}",
+            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 真实帧={11} 生成帧={12} 跟随采集目标={13} 白名单={14}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
                 OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime),
+                OnOff(cfg.ShowAppFps), OnOff(cfg.ShowGenFps),
                 OnOff(cfg.FollowTargetWindow), OnOff(cfg.WhitelistEnabled)));
             w("配置来源: " + (File.Exists(SettingsStore.FilePath) ? SettingsStore.FilePath : "无配置文件（首启默认值）"));
             RunSettingsMigrationChecks(w);
@@ -999,6 +1122,10 @@ namespace PerfOverlay.Services
 
             w("--- 帧统计算法自证（1% Low） ---");
             RunLowFpsChecks(w);
+            w("");
+
+            w("--- 帧生成识别（DLSS，估算：真实帧 / 生成帧）---");
+            RunFrameGenChecks(w);
             w("");
 
             w("--- ETW 会话清理（不得误杀当前采集会话）---");

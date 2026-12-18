@@ -56,6 +56,14 @@ namespace PerfOverlay.Services
         /// </summary>
         [DataMember(Order = 51)] public bool ShowUptime = true;
 
+        // ---- v2.3.0 新增（默认关闭，不影响原有默认显示）----
+        // DLSS 帧生成识别（估算）：真实帧 / 生成帧。只有勾选任一项才开启帧节奏识别，
+        // 原有 FPS 仍显示全部 Present（真实帧 + 生成帧），口径不变。
+        /// <summary>真实帧：估算的游戏实际渲染帧率（不含 DLSS 生成的插入帧）。</summary>
+        [DataMember(Order = 56)] public bool ShowAppFps = false;
+        /// <summary>生成帧：估算的 DLSS 生成帧帧率。</summary>
+        [DataMember(Order = 57)] public bool ShowGenFps = false;
+
         /// <summary>
         /// 浮窗定位基准：true = 跟随帧数采集目标窗口（贴在目标窗口客户区内），false = 屏幕工作区定位。
         /// 默认开启。老配置里没有这个字段，反序列化只会得到 false —— 升级用户的「默认开启」
@@ -198,11 +206,15 @@ namespace PerfOverlay.Services
         [DataMember(Order = 49)] public string NameGpuTemp = "";
         [DataMember(Order = 50)] public string NameClock = "";
         [DataMember(Order = 52)] public string NameUptime = "";
+        [DataMember(Order = 58)] public string NameAppFps = "";
+        [DataMember(Order = 59)] public string NameGenFps = "";
 
         /// <summary>显示项 key 的白名单与默认顺序（也是默认名称的索引）。</summary>
         public static readonly string[] MetricKeys =
         {
-            "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime"
+            // 新增项一律追加在末尾：老配置里缺的项自动补到末尾，默认顺序不被打乱。
+            "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime",
+            "app", "gen"
         };
 
         /// <summary>浮窗上的默认标签（前缀）。时间默认带「时」前缀（v1.3 起），与其它项一样可改名。</summary>
@@ -221,6 +233,8 @@ namespace PerfOverlay.Services
                 case "gt": return "GT";
                 case "clock": return "时";
                 case "uptime": return "UP";
+                case "app": return "真实帧";
+                case "gen": return "生成帧";
                 default: return "";
             }
         }
@@ -283,6 +297,8 @@ namespace PerfOverlay.Services
                 case "gt": v = NameGpuTemp; break;
                 case "clock": v = NameClock; break;
                 case "uptime": v = NameUptime; break;
+                case "app": v = NameAppFps; break;
+                case "gen": v = NameGenFps; break;
             }
             if (string.IsNullOrEmpty(v)) return DefaultMetricName(key);
             return v;
@@ -307,6 +323,8 @@ namespace PerfOverlay.Services
                 case "gt": return NameGpuTemp ?? "";
                 case "clock": return NameClock ?? "";
                 case "uptime": return NameUptime ?? "";
+                case "app": return NameAppFps ?? "";
+                case "gen": return NameGenFps ?? "";
                 default: return "";
             }
         }
@@ -327,6 +345,8 @@ namespace PerfOverlay.Services
                 case "gt": NameGpuTemp = v; break;
                 case "clock": NameClock = v; break;
                 case "uptime": NameUptime = v; break;
+                case "app": NameAppFps = v; break;
+                case "gen": NameGenFps = v; break;
             }
         }
 
@@ -372,7 +392,8 @@ namespace PerfOverlay.Services
         public bool AnyMetricVisible()
         {
             return ShowCpu || ShowMemory || ShowFps || ShowLowFps || ShowVram
-                || ShowClock || ShowGpu || ShowCpuTemp || ShowGpuTemp || ShowFrameTime || ShowUptime;
+                || ShowClock || ShowGpu || ShowCpuTemp || ShowGpuTemp || ShowFrameTime || ShowUptime
+                || ShowAppFps || ShowGenFps;
         }
 
         /// <summary>是否需要向 nvml.dll 要数据（GPU 温度与 GPU 利用率共用一份句柄）。</summary>

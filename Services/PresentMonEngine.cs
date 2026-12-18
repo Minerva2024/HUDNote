@@ -38,6 +38,15 @@ namespace PerfOverlay.Services
         public double FrameTimeMs;      // 窗口内帧间隔的中位数
         public double FrameTimeP95Ms;   // 最慢 5% 帧
         public int FrameTimeSamples;    // 参与统计的帧数
+
+        // ---- 帧生成识别（DLSS，估算；默认关闭，新增显示项「真实帧 / 生成帧」用）----
+        // 现状：PresentMon 2.6.0 的 FrameType 列对 DLSS 没有驱动上报，只能从帧间隔节奏
+        // 推断生成倍率（算法与判据见 FrameGen.cs）。识别到稳定节奏才置 FrameGenOk；
+        // 原有 FPS / 1% Low / 帧时口径不受影响（总 FPS 仍包含生成帧的 Present）。
+        public bool FrameGenOk;
+        public int FrameGenMultiplier;  // 每个真实帧对应的 Present 总数（2..6）
+        public double AppFps;           // 真实帧 FPS（= 总 FPS / 倍率）
+        public double GenFps;           // 生成帧 FPS（= 总 FPS - 真实帧 FPS）
     }
 
     /// <summary>
@@ -83,6 +92,12 @@ namespace PerfOverlay.Services
         // 降到 5：样本少时中位数仍有参考价值（悬停会标出样本数与总帧数，
         // 用户能看出这个数是在多少帧里取的），比一直显示 `--` 更有用。
         private const int MinLatencySamples = 5;
+
+        // 帧生成识别的窗口：最近 2 秒的帧间隔，最多取 720 帧（600fps 下也够了）。
+        // 连续 2 次 Snapshot 判出同一倍率才对外给值，避免单次抖动误报。
+        private const double FrameGenWindowSeconds = 2.0;
+        private const int FrameGenMaxFrames = 720;
+        private const int FrameGenStableSnapshots = 2;
 
         private readonly object _gate = new object();
         private readonly string _exePath;
@@ -179,6 +194,26 @@ namespace PerfOverlay.Services
                 }
             }
         }
+
+        // 帧生成识别（真实帧 / 生成帧，估算）：默认关，开着「真实帧」或「生成帧」显示项时才采，
+        // 关掉时 Snapshot 不做任何额外计算，对原有帧数统计零开销。
+        private volatile bool _captureFrameGen;
+        public bool CaptureFrameGen
+        {
+            get { return _captureFrameGen; }
+            set
+            {
+                if (_captureFrameGen == value) return;
+                _captureFrameGen = value;
+                lock (_gate) { _fgK = 0; _fgHits = 0; }
+            }
+        }
+
+        // 帧生成识别的连续命中状态（只在 _gate 内读写）
+        private int _fgK;
+        private int _fgHits;
+        /// <summary>帧生成识别用的帧间隔缓冲（复用，避免每 500ms 分配）。</summary>
+        private readonly List<double> _fgScratch = new List<double>(1024);
 
         // 求分位数时的临时缓冲：复用一块，避免每 500ms 在 GC 上扔一个大数组。
         // 只在 _gate 内使用，所以不需要额外加锁。
@@ -884,6 +919,43 @@ namespace PerfOverlay.Services
                     snap.FrameTimeMs = PercentileOf(_frameScratch, 0.50);
                     snap.FrameTimeP95Ms = PercentileOf(_frameScratch, 0.95);
                     snap.FrameTimeSamples = _frameScratch.Count;
+                }
+
+                // ---- 帧生成识别（真实帧 / 生成帧，估算）----
+                // 与 FPS 同一个队列、同一批帧间隔；只在对应显示项打开时才算。
+                // 这里不改 FPS 口径：总 FPS 仍是全部 Present（真实 + 生成）。
+                if (_captureFrameGen && snap.Available && snap.Fps > 0)
+                {
+                    _fgScratch.Clear();
+                    double fgStart = now - FrameGenWindowSeconds;
+                    for (int i = times.Count - 1; i >= 0; i--)
+                    {
+                        var item = times[i];
+                        if (item.Key < fgStart) break;
+                        _fgScratch.Add(item.Value);
+                        if (_fgScratch.Count >= FrameGenMaxFrames) break;
+                    }
+
+                    int k = FrameGen.EstimateMultiplier(_fgScratch);
+                    if (k >= FrameGen.MinMultiplier)
+                    {
+                        if (k == _fgK) { if (_fgHits < FrameGenStableSnapshots) _fgHits++; }
+                        else { _fgK = k; _fgHits = 1; }
+                    }
+                    else
+                    {
+                        _fgK = 0;
+                        _fgHits = 0;
+                    }
+
+                    if (_fgK >= FrameGen.MinMultiplier && _fgHits >= FrameGenStableSnapshots)
+                    {
+                        snap.FrameGenOk = true;
+                        snap.FrameGenMultiplier = _fgK;
+                        snap.AppFps = snap.Fps / _fgK;
+                        snap.GenFps = snap.Fps - snap.AppFps;
+                        if (snap.GenFps < 0) snap.GenFps = 0;
+                    }
                 }
 
                 // ---- 1% Low：最差 1% 帧的「平均帧时间」取倒数（算法见 FrameStats）----

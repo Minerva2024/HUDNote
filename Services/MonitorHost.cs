@@ -81,6 +81,15 @@ namespace PerfOverlay.Services
         public bool FrameTimeOk;
         public int FrameTimeSamples;
         public string FrameTimeDetail = "";
+
+        // ---- 帧生成识别（DLSS，估算；默认关闭，新增显示项「真实帧 / 生成帧」）----
+        // 由 PresentMonEngine 按帧间隔节奏推断，只有识别到稳定生成节奏才为 true；
+        // 识别不到时界面隐藏这两项（不显示 0、不显示 N/A）。
+        public bool FrameGenOk;
+        public int FrameGenMultiplier;
+        public double AppFps;      // 真实帧 FPS（估算）
+        public double GenFps;      // 生成帧 FPS（估算）
+        public string FrameGenDetail = "";
     }
 
     /// <summary>
@@ -305,6 +314,7 @@ namespace PerfOverlay.Services
         public void Start(AppSettings settings)
         {
             lock (_settingsGate) { _settings = settings.Clone(); }
+            Frames.CaptureFrameGen = WantsFrameGen(_settings);
 
             // 显存 probe 建立一次对象，之后只轮询
             Gpu.Initialize();
@@ -341,6 +351,8 @@ namespace PerfOverlay.Services
         public void ApplySettings(AppSettings settings)
         {
             lock (_settingsGate) { _settings = settings.Clone(); }
+            // 帧生成识别（真实帧 / 生成帧）只在对应显示项打开时才采，关着时零开销。
+            Frames.CaptureFrameGen = WantsFrameGen(_settings);
             // 0.9.8 起不再解析出屏延迟（msUntilDisplayed）：它在独立翻转 / 全屏独占下
             // 系统本来就不上报，留着只是每帧白切一次列。帧时取自 msBetweenPresents，
             // 是 FPS 已经在读的那一列，不需要开关。
@@ -582,7 +594,32 @@ namespace PerfOverlay.Services
                     : snap.FpsMessage;
             }
 
+            // 帧生成识别（DLSS，估算）：只在「真实帧」「生成帧」任一项打开时给出；
+            // 识别不到稳定生成节奏就保持 FrameGenOk=false，界面整项隐藏。
+            if (s != null && (s.ShowAppFps || s.ShowGenFps))
+            {
+                bool ok = snap.FpsOk && f.FrameGenOk && f.FrameGenMultiplier >= FrameGen.MinMultiplier;
+                snap.FrameGenOk = ok;
+                if (ok)
+                {
+                    snap.FrameGenMultiplier = f.FrameGenMultiplier;
+                    snap.AppFps = f.AppFps;
+                    snap.GenFps = f.GenFps;
+                    snap.FrameGenDetail = string.Format(
+                        "DLSS 帧生成估算：约 {0}×（每个真实帧伴随 {1} 个生成帧）&#10;"
+                        + "真实帧 {2:0} FPS · 生成帧 {3:0} FPS&#10;"
+                        + "按真实帧与生成帧的呈现节奏推断；节奏被拉平（锁帧/垂直同步）或倍率动态变化时可能识别不出",
+                        f.FrameGenMultiplier, f.FrameGenMultiplier - 1, f.AppFps, f.GenFps);
+                }
+            }
+
             return snap;
+        }
+
+        /// <summary>是否需要采帧生成识别：只要「真实帧」或「生成帧」任一项开着。</summary>
+        private static bool WantsFrameGen(AppSettings s)
+        {
+            return s != null && (s.ShowAppFps || s.ShowGenFps);
         }
 
         /// <summary>

@@ -297,6 +297,8 @@ namespace PerfOverlay.Views
             units["gt"] = ChkGpuTemp;
             units["clock"] = ChkClock;
             units["uptime"] = ChkUptime;
+            units["app"] = ChkAppFps;
+            units["gen"] = ChkGenFps;
 
             // 感叹号要被单独安置，先把它从池子里那个 StackPanel 上摘下来 ——
             // 一个元素只能有一个父级，留在原处就没法加进模块的 Grid。
@@ -1751,6 +1753,8 @@ namespace PerfOverlay.Views
             ChkGpu.IsChecked = _s.ShowGpu;
             ChkCpuTemp.IsChecked = _s.ShowCpuTemp;
             ChkGpuTemp.IsChecked = _s.ShowGpuTemp;
+            ChkAppFps.IsChecked = _s.ShowAppFps;
+            ChkGenFps.IsChecked = _s.ShowGenFps;
 
             if (_s.SizeMode == "S") SegS.IsChecked = true;
             else if (_s.SizeMode == "L") SegL.IsChecked = true;
@@ -2045,6 +2049,8 @@ namespace PerfOverlay.Views
             _s.ShowGpu = ChkGpu.IsChecked == true;
             _s.ShowCpuTemp = ChkCpuTemp.IsChecked == true;
             _s.ShowGpuTemp = ChkGpuTemp.IsChecked == true;
+            _s.ShowAppFps = ChkAppFps.IsChecked == true;
+            _s.ShowGenFps = ChkGenFps.IsChecked == true;
 
             if (SegS.IsChecked == true) _s.SizeMode = "S";
             else if (SegL.IsChecked == true) _s.SizeMode = "L";

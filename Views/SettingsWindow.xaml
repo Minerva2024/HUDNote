@@ -234,6 +234,16 @@
                                       ToolTip="{DynamicResource L.LowTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
 
+                            <!-- v2.3.0：DLSS 帧生成估算的真实帧 / 生成帧（默认关闭，不影响原有 FPS 口径） -->
+                            <CheckBox x:Name="ChkAppFps"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.AppFps}"
+                                      ToolTip="{DynamicResource L.AppFpsTip}"
+                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+                            <CheckBox x:Name="ChkGenFps"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.GenFps}"
+                                      ToolTip="{DynamicResource L.GenFpsTip}"
+                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+
                             <!-- FT 帧时：0.9.8 起取代「显示延迟」。
                                  出屏延迟要系统上报「这一帧什么时候出现在屏幕上」，独立翻转 /
                                  全屏独占时系统根本不给，只能长期显示空值；帧时取自
@@ -303,7 +313,9 @@
 
                 <!-- ===== 右上：外观 ===== -->
                 <Border x:Name="CardAppearance" Grid.Row="0" Grid.Column="2" Style="{StaticResource Card}" Padding="15,13">
-                    <StackPanel VerticalAlignment="Center">
+                    <!-- v2.3.0 起显示项目卡片多了「真实帧 / 生成帧」两行、比外观卡片高，
+                         这里不能再 VerticalAlignment=Center，否则外观标题会被推离卡内左上。 -->
+                    <StackPanel VerticalAlignment="Top">
                         <TextBlock x:Name="TxtTitleAppearance" Text="{DynamicResource L.SecAppearance}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
 
                         <!-- 主题：深色 / 浅色 / 跟随系统。切换即时生效，不需要重启，

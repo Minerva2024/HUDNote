@@ -1414,7 +1414,7 @@ namespace PerfOverlay
             double bubGapMin = double.MaxValue, bubGapMax = double.MinValue;
             double bubRightMin = double.MaxValue;
             string gapTight = "", gapLoose = "";
-            foreach (var k in new[] { "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime" })
+            foreach (var k in new[] { "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime", "app", "gen" })
             {
                 var lbl = w.MetricNameLabelFor(k);
                 var bub = w.MetricNameBoxFor(k);
