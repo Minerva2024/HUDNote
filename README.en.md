@@ -5,7 +5,7 @@
 <h1 align="center">PerfOverlay · Performance Overlay</h1>
 
 <p align="center">
-  One line of readings, always on your desktop. Transparent, borderless, click-through.
+  One line of readings, shown only over the game windows on your whitelist. Transparent, borderless, always click-through.
 </p>
 
 <p align="center">

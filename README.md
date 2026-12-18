@@ -5,7 +5,7 @@
 <h1 align="center">PerfOverlay · 性能浮窗</h1>
 
 <p align="center">
-  一行读数，常驻桌面。透明背景、无边框、恒定点击穿透。
+  只在你白名单里的游戏窗口上出现的一行读数。透明、无边框、恒定点击穿透。
 </p>
 
 <p align="center">
