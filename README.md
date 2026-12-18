@@ -18,7 +18,7 @@
 
 ---
 
-> **修改版说明**：本仓库 fork 自 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay)（原作者 BillChen，MIT），从 v2.x 起做了比较大的改动。界面只保留简体中文，不带联网检查更新，也没有自动更新。这里不是原作者发布的版本，与原作者没有隶属或背书关系。原作者版停在 v1.2.3.1，功能和用法以下面的 README 为准，文末「来源与致谢」有更完整的说明。
+> **修改版说明**：本仓库 fork 自 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay)（原作者 BillChen，MIT），从 v2.x 起做了比较大的改动。界面只保留简体中文，不带联网检查更新，也没有自动更新。这里不是原作者发布的版本，与原作者没有隶属或背书关系。依据原作者版 v1.2.3.1进行二开，功能和用法以下面的 README 为准，文末「来源与致谢」有更完整的说明。
 
 ![PerfOverlay 控制面板与浮窗](docs/screenshot.png)
 
