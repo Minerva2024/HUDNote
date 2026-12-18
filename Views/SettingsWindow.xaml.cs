@@ -1825,6 +1825,22 @@ namespace PerfOverlay.Views
             ApplyTrayLock();
         }
 
+        /// <summary>
+        /// 外部（全局白名单快捷键）改了白名单后同步面板内部状态。
+        /// 不同步的话，面板里下一次任何改动都会用打开时的旧快照把名单覆盖回去；
+        /// 「启用白名单」勾选框也要跟着变，否则用户看到的还是按快捷键之前的状态。
+        /// </summary>
+        public void SyncWhitelist(bool enabled, string processes)
+        {
+            _s.WhitelistEnabled = enabled;
+            _s.WhitelistProcesses = processes ?? "";
+            if (ChkWhitelist == null) return;
+            bool oldLoading = _loading;
+            _loading = true;
+            try { ChkWhitelist.IsChecked = enabled; }
+            finally { _loading = oldLoading; }
+        }
+
         /// <summary>诊断用：托盘开关此刻是否可操作。</summary>
         public bool TraySwitchEnabledForAudit { get { return ChkTray.IsEnabled; } }
 

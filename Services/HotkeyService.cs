@@ -217,9 +217,10 @@ namespace PerfOverlay.Services
                 hasKey = true;
             }
 
-            // 纯字母/数字不带修饰键会抢走全局输入，这里直接拒绝
+            // 快捷键必须是组合键，并且必须包含 Ctrl / Alt / Shift 之一：
+            // 纯字母/数字会抢走全局输入；单独 Win 组合不算合法（用户要求）。
             if (!hasKey) return false;
-            if ((mods & (ModControl | ModAlt | ModWin)) == 0) return false;
+            if ((mods & (ModControl | ModAlt | ModShift)) == 0) return false;
             if (vk == 0) return false;
             return true;
         }
@@ -269,10 +270,10 @@ namespace PerfOverlay.Services
             return string.Join("+", parts);
         }
 
-        /// <summary>合法组合键的可读描述，用于提示为什么不让设。</summary>
+        /// <summary>合法组合键的可读描述：必须包含 Ctrl / Alt / Shift 之一（单独 Win 不算）。</summary>
         public static bool IsAcceptable(ModifierKeys mods, Key key)
         {
-            if ((mods & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0) return false;
+            if ((mods & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift)) == 0) return false;
             return IsRealKey(key);
         }
 

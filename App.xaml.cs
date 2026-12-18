@@ -623,7 +623,7 @@ namespace PerfOverlay
 
             // 手动启动（双击 / 开始菜单）一律显示浮窗：用户主动打开程序就是要看到它。
             // 只有开机自启（--startup）才沿用「上次退出时是隐藏」。
-            // 否则上一次用热键隐藏过，下次双击就会「什么都没出现」，看起来像没启动。
+            // 否则上一次从托盘菜单隐藏过，下次双击就会「什么都没出现」，看起来像没启动。
             bool manualLaunch = HasArg(e.Args, "--manual") || !HasArg(e.Args, "--startup");
             if (manualLaunch && !_settings.OverlayVisible)
             {
@@ -1553,7 +1553,7 @@ namespace PerfOverlay
                 w.ApplyOverlayVisibilityForAudit(true);   // 还原，别把后面的断言带进隐藏态
             }
 
-            // 兜底：界面拦不住的路径（先关托盘 → 再按热键隐藏浮窗）必须仍能自愈。
+            // 兜底：界面拦不住的路径（先关托盘 → 再隐藏浮窗）必须仍能自愈。
             // 直接调 App 的守卫，不真的去关托盘 —— 探针里动托盘图标会留下残影。
             bool anchor = w.TraySwitchEnabledForAudit;
             if (!trayStateOk || !anchor) fails++;
@@ -2492,8 +2492,8 @@ namespace PerfOverlay
             w.CloseForShutdown();
 
             // ---- 兜底路径：界面拦不住的那条 ----
-            // 面板在浮窗隐藏时已经禁用了托盘开关，但「先正常关掉托盘（此时浮窗可见）→ 再按热键隐藏浮窗」
-            // 走的是系统级热键，面板根本参与不到。这条只能靠 App 层守卫自愈，必须单独验。
+            // 面板在浮窗隐藏时已经禁用了托盘开关，但「先正常关掉托盘（此时浮窗可见）→ 再隐藏浮窗」
+            // 的路径面板根本参与不到。这条只能靠 App 层守卫自愈，必须单独验。
             {
                 // 探针分支可能早于配置加载执行（StartupCore 里 --measure-settings 在最前面），
                 // 这里必须自己兜一份，否则 _settings 为 null 直接 NRE，
@@ -3130,7 +3130,8 @@ namespace PerfOverlay
             sb.AppendLine("== 热键自检 ==");
             int fails = 0;
 
-            string[] good = { "Ctrl+Alt+P", "Ctrl+Shift+F5", "Alt+1", "Ctrl+Alt+Shift+Win+F12" };
+            // 高亮：组合键必须包含 Ctrl / Alt / Shift 之一（单独 Win 不算）；纯 Shift+键也合法。
+            string[] good = { "Ctrl+Alt+P", "Ctrl+Shift+F5", "Alt+1", "Ctrl+Alt+Shift+Win+F12", "Shift+K" };
             foreach (var s in good)
             {
                 uint mods, vk;
@@ -3139,8 +3140,9 @@ namespace PerfOverlay
                 sb.AppendLine("parse  [" + s + "] => " + (ok ? "OK" : "FAIL") + " mods=0x" + mods.ToString("X") + " vk=0x" + vk.ToString("X"));
             }
 
-            // 没修饰键会抢走全局打字，只有修饰键等于没按键，都必须拒
-            string[] bad = { "P", "Ctrl", "Ctrl+Alt", "Ctrl+NonsenseKey" };            foreach (var s in bad)
+            // 没修饰键会抢走全局打字，只有修饰键等于没按键，只带 Win 不满足「须含 Ctrl/Alt/Shift」，都必须拒
+            string[] bad = { "P", "Ctrl", "Ctrl+Alt", "Ctrl+NonsenseKey", "Win+K", "Win+F12" };
+            foreach (var s in bad)
             {
                 uint mods, vk;
                 bool ok = HotkeyService.TryParse(s, out mods, out vk);
@@ -4047,7 +4049,7 @@ namespace PerfOverlay
                 // 不带回的话点一下「显示项」开关就会把浮窗弹回上次那块屏。
                 cfg.MonitorId = _settings.MonitorId;
                 // OverlayVisible 同理，而且这里更致命：面板打开时的快照可能是「隐藏」，
-                // 用户随后从托盘/热键把浮窗显示出来，再回来动面板任何一个开关，
+                // 用户随后从托盘把浮窗显示出来，再回来动面板任何一个开关，
                 // 整份快照一回写就把真实状态覆盖成 false —— 之后面板按这个假值
                 // 把托盘开关禁用，于是「浮窗明明显示着，却不能关托盘」。
                 // 可见性只由 SetOverlayVisible 一处管，面板不参与写。
@@ -4109,7 +4111,7 @@ namespace PerfOverlay
 
         private void ShowSettingsCore(bool silent)
         {
-            // 浮窗还没建起来（无窗探针、或启动早期被托盘/热键抢先触发）时，
+            // 浮窗还没建起来（无窗探针、或启动早期被托盘抢先触发）时，
             // 下面每一行都要用 _overlay，直接进来就是一个 NRE。早退回一条日志更老实。
             if (_overlay == null)
             {
@@ -4162,16 +4164,16 @@ namespace PerfOverlay
         }
 
         // ==================================================================
-        // 显示 / 隐藏热键
+        // 白名单快捷键（v2.2：取代原「显示 / 隐藏浮窗」热键）
         // ==================================================================
 
         /// <summary>
-        /// 把配置里的热键注册上。注册失败不拦启动 —— 组合键可能被后来装的软件占了，
-        /// 那时候浮窗照常能用，只是这个键要用户自己换一个。
+        /// 把配置里的快捷键注册上。注册失败不拦启动 —— 组合键可能被后来装的软件占了，
+        /// 那时候白名单仍能在面板里改，只是这个键要用户自己换一个。
         /// </summary>
         private void InitHotkey()
         {
-            HotkeyService.Pressed += ToggleOverlayByHotkey;
+            HotkeyService.Pressed += ToggleForegroundWhitelistByHotkey;
 
             string spec = _settings != null ? _settings.Hotkey : null;
             if (string.IsNullOrEmpty(spec)) return;
@@ -4181,12 +4183,82 @@ namespace PerfOverlay
                 LogInfo("Hotkey", "注册失败（" + spec + "）：" + err);
         }
 
-        private void ToggleOverlayByHotkey()
+        /// <summary>
+        /// 全局热键：把当前前台程序加入或移出白名单。
+        ///   · 前台程序已在名单内 → 移出（白名单启用状态不变）；
+        ///   · 前台程序不在名单内 → 加入；若白名单当时未启用，一并启用，否则加入不会立刻生效；
+        ///   · 前台是本程序（浮窗 / 面板）或无法识别 → 忽略并提示，不猜一个目标去改。
+        /// </summary>
+        private void ToggleForegroundWhitelistByHotkey()
         {
-            // 自动模式已撤：Windows 没有公开接口能判断前台是否游戏，
-            // 成熟overlay靠图形 API 注入（RTSS / Discord / Steam），不适合这里。
-            // 热键回到纯粹的「显示 / 隐藏」。
-            SetOverlayVisible(_settings == null || !_settings.OverlayVisible);
+            if (_settings == null) return;
+
+            int selfPid = 0;
+            try { selfPid = System.Diagnostics.Process.GetCurrentProcess().Id; } catch (Exception) { }
+            int fgPid = ForegroundWatcher.CurrentPid;
+
+            if (fgPid <= 0)
+            {
+                NotifyWhitelistHotkey(UiText.T("L.HotkeyWhitelistNoTarget"), false);
+                return;
+            }
+            if (fgPid == selfPid)
+            {
+                NotifyWhitelistHotkey(UiText.T("L.HotkeyWhitelistSelf"), false);
+                return;
+            }
+
+            string name = ProcessWhitelist.Normalize(ForegroundWatcher.ProcessNameFresh(fgPid));
+            if (name.Length == 0)
+            {
+                NotifyWhitelistHotkey(UiText.T("L.HotkeyWhitelistNoTarget"), false);
+                return;
+            }
+            if (name == "perfoverlay")
+            {
+                NotifyWhitelistHotkey(UiText.T("L.HotkeyWhitelistSelf"), false);
+                return;
+            }
+
+            string current = _settings.WhitelistProcesses ?? "";
+            string shown = ProcessWhitelist.DisplayName(name);
+            string message;
+
+            bool removed;
+            string updated = ProcessWhitelist.Toggle(current, name, out removed);
+            if (removed)
+            {
+                _settings.WhitelistProcesses = updated;
+                message = UiText.F("L.HotkeyWhitelistRemoved", shown);
+            }
+            else
+            {
+                bool wasEnabled = _settings.WhitelistEnabled;
+                _settings.WhitelistProcesses = updated;
+                _settings.WhitelistEnabled = true;
+                message = UiText.F(wasEnabled ? "L.HotkeyWhitelistAdded" : "L.HotkeyWhitelistAddedEnabled", shown);
+            }
+
+            SettingsStore.Save(_settings);
+            if (_host != null) _host.ApplySettings(_settings);
+            if (_settingsWin != null)
+                _settingsWin.SyncWhitelist(_settings.WhitelistEnabled, _settings.WhitelistProcesses);
+
+            NotifyWhitelistHotkey(message, true);
+        }
+
+        /// <summary>热键改白名单后的反馈：托盘气泡（托盘可见时）+ 日志。</summary>
+        private void NotifyWhitelistHotkey(string message, bool success)
+        {
+            if (success) LogInfo("Hotkey", message);
+            else LogInfo("Hotkey", "忽略：" + message);
+            try
+            {
+                if (_tray != null && _tray.Visible)
+                    _tray.ShowBalloonTip(2500, UiText.T("L.WhitelistLabel"), message,
+                        success ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Warning);
+            }
+            catch (Exception) { }
         }
 
         private void ApplyHotkeyFromSettings()
@@ -4231,7 +4303,7 @@ namespace PerfOverlay
         /// 守卫：浮窗与托盘至少留一个能点到的入口。
         ///
         /// 两个开关各自独立，任意两条路径都能让它们同时为 false ——
-        /// 面板取消勾选托盘 + 托盘菜单「隐藏浮窗」（或热键），
+        /// 面板取消勾选托盘 + 托盘菜单「隐藏浮窗」，
         /// 那时程序还在跑、采集还在继续，屏幕上却没有任何东西可点，只能去任务管理器结束进程。
         ///
         /// 不静默纠正：改完弹一次托盘气泡，让用户知道「你刚关掉的那个被我打开了」。

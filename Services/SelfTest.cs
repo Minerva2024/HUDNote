@@ -477,6 +477,13 @@ namespace PerfOverlay.Services
             check("展示名带 .exe", ProcessWhitelist.DisplayName("MSEDGE.exe") == "msedge.exe",
                 ProcessWhitelist.DisplayName("MSEDGE.exe"));
 
+            // 4b) 白名单快捷键的切换语义：在名单内则移出，不在则加入
+            bool togRemoved;
+            string tog1 = ProcessWhitelist.Toggle("alpha, zeta", "zeta.exe", out togRemoved);
+            check("快捷键切换：已在名单 → 移出", togRemoved && tog1 == "alpha", tog1);
+            string tog2 = ProcessWhitelist.Toggle(tog1, "Beta", out togRemoved);
+            check("快捷键切换：不在名单 → 加入并正序", !togRemoved && tog2 == "alpha, beta", tog2);
+
             // 5) 快捷添加的候选列表：运行程序枚举结果必须唯一且按首字母正序
             var running = RunningApps.Enumerate();
             bool runSorted = true;

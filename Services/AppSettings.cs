@@ -168,7 +168,8 @@ namespace PerfOverlay.Services
         [DataMember(Order = 20)] public bool ShowOutline = true;
 
         /// <summary>
-        /// 显示 / 隐藏浮窗的全局热键，形如 "Ctrl+Alt+P"。空串 = 不设。
+        /// 白名单切换快捷键，形如 "Ctrl+Alt+P"（必须包含 Ctrl / Alt / Shift 之一）。空串 = 不设。
+        /// v2.2 起取代原来的「显示 / 隐藏浮窗」热键：按下时把当前前台程序加入或移出白名单。
         /// 旧配置文件里没有这个字段，反序列化后会是 null，用之前一律判空。
         /// </summary>
         [DataMember(Order = 21)] public string Hotkey = "";

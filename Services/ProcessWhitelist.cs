@@ -100,6 +100,17 @@ namespace PerfOverlay.Services
             return Join(list);
         }
 
+        /// <summary>
+        /// 切换名单中的某个进程（白名单快捷键用）：已在名单内 → 移出，否则 → 加入。
+        /// 返回整理排序后的新名单文本；removed = true 表示本次是移出。
+        /// </summary>
+        public static string Toggle(string raw, string name, out bool removed)
+        {
+            string n = Normalize(name);
+            removed = n.Length > 0 && IsAllowed(true, raw, n);
+            return removed ? Remove(raw, n) : Merge(raw, new[] { n });
+        }
+
         /// <summary>判定某个进程当前是否放行。</summary>
         public static bool IsAllowed(bool enabled, string rawList, string processName)
         {

@@ -158,6 +158,18 @@ namespace PerfOverlay.Services
             return name;
         }
 
+        /// <summary>
+        /// 不走缓存的即时查名：白名单快捷键在 UI 线程回调，不能碰采样线程的单槽缓存
+        /// （「先写 pid 再写 name」的两步写入会被另一线程插进来读到旧名字，进而加到名单里）。
+        /// </summary>
+        public static string ProcessNameFresh(int pid)
+        {
+            if (pid <= 0) return "";
+            string name = NameViaDotNet(pid);
+            if (name.Length == 0) name = NameViaWin32(pid);
+            return name;
+        }
+
         /// <summary>常规路径：Process.GetProcessById().ProcessName，拿不到会抛异常。</summary>
         private static string NameViaDotNet(int pid)
         {

@@ -76,7 +76,7 @@
     <sys:String x:Key="L.WhitelistEnabled">启用白名单</sys:String>
     <sys:String x:Key="L.WhitelistEnabledTip">开启后只有白名单内的程序会被采集并显示浮窗；多个白名单程序同时运行时会同时采集，窗口切到后台仍继续采集与计时；空白名单 = 不采集、不显示</sys:String>
     <sys:String x:Key="L.WhitelistLabel">白名单程序</sys:String>
-    <sys:String x:Key="L.WhitelistHint">仅名单内程序会被采集并显示浮窗；用上方按钮添加或管理；多个白名单程序同时运行时同时采集，切到后台仍继续采集与计时</sys:String>
+    <sys:String x:Key="L.WhitelistHint">仅名单内程序会被采集并显示浮窗；用上方按钮添加或管理，也可按下方快捷键把当前前台程序加入或移出；多个白名单程序同时运行时同时采集，切到后台仍继续采集与计时</sys:String>
     <sys:String x:Key="L.WhitelistPickBtn">添加白名单程序</sys:String>
     <sys:String x:Key="L.WhitelistPickTip">从当前运行的程序中选择，确认后加入白名单</sys:String>
     <sys:String x:Key="L.WhitelistPickTitle">添加白名单程序</sys:String>
@@ -99,8 +99,8 @@
     <sys:String x:Key="L.PosCenter">中上</sys:String>
     <sys:String x:Key="L.PosRight">右上</sys:String>
     <sys:String x:Key="L.ScreenSwitchTip">切到显示器 {0}</sys:String>
-    <sys:String x:Key="L.HotkeyLabel">浮窗显示快捷键</sys:String>
-    <sys:String x:Key="L.HotkeyTip">点一下再按组合键；Esc 取消，退格清除</sys:String>
+    <sys:String x:Key="L.HotkeyLabel">白名单快捷键</sys:String>
+    <sys:String x:Key="L.HotkeyTip">点一下再按组合键（必须包含 Ctrl / Alt / Shift）；按下时把当前前台程序加入或移出白名单；Esc 取消，退格清除</sys:String>
     <sys:String x:Key="L.HotkeyNone">未设置</sys:String>
     <sys:String x:Key="L.HotkeyPressing">按下组合键…</sys:String>
     <sys:String x:Key="L.SecFrame">帧数采集</sys:String>
@@ -129,9 +129,14 @@
     <sys:String x:Key="L.TargetNone">未锁定（等前台窗口出帧）</sys:String>
     <sys:String x:Key="L.TempNeedDriver">CPU 温度需要装一个驱动组件，点这里看说明</sys:String>
     <sys:String x:Key="L.ErrStartupWrite">写入开机启动项失败，请检查当前用户的注册表权限。</sys:String>
-    <sys:String x:Key="L.ErrNeedModifier">请按住 Ctrl、Alt 或 Win 再按一个键。</sys:String>
-    <sys:String x:Key="L.HotkeyClear">已清除浮窗显示快捷键。</sys:String>
+    <sys:String x:Key="L.ErrNeedModifier">快捷键必须包含 Ctrl、Alt 或 Shift 中的至少一个。</sys:String>
+    <sys:String x:Key="L.HotkeyClear">已清除白名单快捷键。</sys:String>
     <sys:String x:Key="L.HotkeySet">已设为 {0}。</sys:String>
+    <sys:String x:Key="L.HotkeyWhitelistAdded">已加入白名单：{0}</sys:String>
+    <sys:String x:Key="L.HotkeyWhitelistRemoved">已移出白名单：{0}</sys:String>
+    <sys:String x:Key="L.HotkeyWhitelistAddedEnabled">已启用白名单并加入：{0}</sys:String>
+    <sys:String x:Key="L.HotkeyWhitelistSelf">当前前台是本程序，请先切到要操作的程序再按快捷键</sys:String>
+    <sys:String x:Key="L.HotkeyWhitelistNoTarget">无法识别当前前台程序</sys:String>
     <sys:String x:Key="L.ElevateRestart">已以管理员身份重启，正在接管…</sys:String>
     <sys:String x:Key="L.ElevateManual">{0}&#x0a;&#x0a;可改用在「以管理员身份运行」的命令提示符中启动本程序。</sys:String>
     <sys:String x:Key="L.AboutAuthor">作者：Minerva</sys:String>

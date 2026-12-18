@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v2.1.0 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> 1.4 MB single file &nbsp;|&nbsp; <b>Version</b> v2.2.0 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -42,8 +42,8 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 
 - **Appearance**: theme Light / Dark / System (instant) · font size S / M / L · six text colors · text outline · opacity 30–100% · refresh 0.25–2 s · horizontal / vertical layout
 - **Items**: drag to reorder (left column top-down, then the right column) · click the name bubble to rename a metric on the overlay, with one-click restore
-- **Interaction**: the overlay is display-only and accepts no mouse interaction (always click-through; no dragging, double-click or right-click menu); show/hide it via the tray menu or the global hotkey, and open the control panel by double-clicking or right-clicking the tray icon
-- **Behavior**: start at login · tray icon · follow capture target (on by default) · process whitelist (on by default) · monitor selection · three fixed overlay positions (Left / Center / Right)
+- **Interaction**: the overlay is display-only and accepts no mouse interaction (always click-through; no dragging, double-click or right-click menu); show/hide it via the tray menu, and open the control panel by double-clicking or right-clicking the tray icon
+- **Behavior**: start at login · tray icon · follow capture target (on by default) · process whitelist (on by default) · whitelist hotkey (adds/removes the foreground app; must include Ctrl / Alt / Shift) · monitor selection · three fixed overlay positions (Left / Center / Right)
 - **Color shift**: temperature ≥ 80 °C and memory / VRAM ≥ 90% turn the number red, and it reverts when the reading comes back down
 
 <p align="center">
@@ -67,7 +67,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 - **No "auto-hide in games / auto-show on exit"**: Windows exposes no public, reliable way to tell whether the foreground app is a game. Guessing by process name only covers default install paths, guessing by fullscreen cannot separate a game from a video, and windowed games slip through. If it cannot be dependable, the switch is not offered.
 - **No built-in update check**: the app never checks for new versions online and does not auto-update; upgrade by downloading the new build manually.
 - **Not visible in exclusive fullscreen**: this is a non-injected overlay, nothing hooks the game's frame. Windows does not compose overlay windows over exclusive fullscreen, so use borderless / windowed fullscreen instead.
-- **Process whitelist** (on by default): only listed programs are captured and shown; an empty list captures and shows nothing. Matching is by process name (`game` and `game.exe` are equivalent, case-insensitive; comma / semicolon / space separated). **Multiple listed programs running at the same time are captured simultaneously**; a whitelisted window losing the foreground no longer stops capture and its capture duration keeps counting. When the foreground program is not listed the overlay is hidden, but background capture and timing of listed programs continue; capture pauses (PresentMon stopped) only when no whitelisted program is running at all. This only affects frame capture and overlay visibility — CPU / memory / GPU / temperature sampling continues. Use "Add whitelist app" in the control panel to pick from running programs; the "Manage whitelist app" button opens a dialog listing every entry alphabetically with per-item remove.
+- **Process whitelist** (on by default): only listed programs are captured and shown; an empty list captures and shows nothing. Matching is by process name (`game` and `game.exe` are equivalent, case-insensitive; comma / semicolon / space separated). **Multiple listed programs running at the same time are captured simultaneously**; a whitelisted window losing the foreground no longer stops capture and its capture duration keeps counting. When the foreground program is not listed the overlay is hidden, but background capture and timing of listed programs continue; capture pauses (PresentMon stopped) only when no whitelisted program is running at all. This only affects frame capture and overlay visibility — CPU / memory / GPU / temperature sampling continues. Use "Add whitelist app" in the control panel to pick from running programs; the "Manage whitelist app" button opens a dialog listing every entry alphabetically with per-item remove. With a whitelist hotkey configured, pressing it toggles the foreground program in the whitelist (remove if already listed, otherwise add; adding auto-enables the whitelist when it was off; it does nothing when this app is in the foreground or the target cannot be identified). The hotkey must be a combo containing at least Ctrl / Alt / Shift; Win alone is not accepted.
 - **Follow capture target** (on by default): pins the overlay inside the client area of the frame-capture target (the foreground app) window; the position is one of the three fixed presets relative to that window's client area. Only active while frame capture is ready — if no frame metric is enabled, elevation was declined or PresentMon is not running, the overlay falls back to the screen position. When the target is covered (no longer foreground), minimized, smaller than the overlay or closed, the overlay is hidden off-screen and returns when the target comes back. Opening the settings panel or using the tray does not count as leaving the target.
 - **Frame time is not display latency**: it excludes render queueing, composition, scan-out and panel response. Do not use it as input or end-to-end latency.
 - **Anti-cheat / security software** may block ETW and make FPS unavailable. The panel says "capture blocked" and recovers automatically when you leave the game, or you can press "Recover" to rebuild the session.
@@ -92,6 +92,13 @@ Settings live in `%APPDATA%\PerfOverlay\settings.json`; the capture binaries are
 **Permissions**　Frame capture relies on ETW DXGI events. If elevation is declined the app still runs: CPU / memory / VRAM work, FPS and 1% Low show `N/A`, and nothing is faked. Accounts already in the local **Performance Log Users** group can capture without elevation.
 
 ## Changelog
+
+### v2.2.0 (vs v2.1.0)
+
+**Added / Changed**
+
+- The "show overlay" hotkey becomes the "whitelist hotkey": pressing it adds the foreground program to the whitelist, or removes it when already listed. If the whitelist is off, adding also enables it (the settings panel stays in sync) and the result is shown in a tray balloon; it does nothing when this app is in the foreground or the target cannot be identified.
+- The hotkey rule is stricter: it must be a combo containing at least Ctrl / Alt / Shift (Win alone is no longer valid; Shift+key is allowed).
 
 ### v2.1.0 (vs v2.0.1)
 
