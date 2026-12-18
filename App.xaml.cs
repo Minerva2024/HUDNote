@@ -4078,6 +4078,7 @@ namespace PerfOverlay
             bool rowsChanged = rebuild
                 || cfg.ShowCpu != _settings.ShowCpu || cfg.ShowMemory != _settings.ShowMemory
                 || cfg.ShowFps != _settings.ShowFps || cfg.ShowLowFps != _settings.ShowLowFps
+                || cfg.ShowAppFps != _settings.ShowAppFps || cfg.ShowGenFps != _settings.ShowGenFps
                 || cfg.ShowVram != _settings.ShowVram
                 || cfg.ShowClock != _settings.ShowClock || cfg.ShowGpu != _settings.ShowGpu
                 || cfg.ShowCpuTemp != _settings.ShowCpuTemp || cfg.ShowGpuTemp != _settings.ShowGpuTemp

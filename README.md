@@ -98,7 +98,7 @@
 **新增（默认关闭，不影响原有显示项）**
 
 - 新增两项显示项「真实帧」「生成帧」（设置面板「显示项目」里勾选）：DLSS 帧生成开启时，显示真实渲染帧率与生成帧（插入帧）帧率。
-  - 实测 DLSS 生成的帧不会作为独立的 Present 行出现在 PresentMon CSV 里（FrameType 恒 Application），只能从出屏翻转计数读：采集改用 `--v2_metrics --write_display_metadata`，按相邻真实帧的 `PresentId` 差分（2× 时每帧 +2，未开时 +1）识别倍率 2×~6×；连续两次快照判出同一倍率才显示，识别不到整项隐藏（不显示 0 / N/A）。
+  - 实测 DLSS 生成的帧不会作为独立的 Present 行出现在 PresentMon CSV 里（FrameType 恒 Application），只能从出屏翻转计数读：采集改用 `--v2_metrics --track_frame_type --write_display_metadata`（实测缺 `--track_frame_type` 时 PresentId 恒为 0），按相邻真实帧的 `PresentId` 差分（2× 时每帧 +2，未开时 +1）识别倍率 2×~6×；连续两次快照判出同一倍率才显示，识别不到整项隐藏（不显示 0 / N/A）。
   - 含义：检测到 k× 时，**FPS 项显示的就是真实帧率**（生成帧不占 Present 行），「生成帧」= 真实帧 × (k-1)；浮窗悬停提示给出倍率与生成帧数。
   - 限制：30fps 游戏被 60Hz 垂直同步重复显示时，出屏次数同样是行数的 2 倍，与 2× 生成无法区分；动态倍率（Multi Frame Gen）取窗口均值、变化剧烈时识别不出会隐藏。
 - 设置面板：显示项目新增两项（默认不勾选，老配置升级后保持关闭）；拖动排序、改名与其它项一致，默认顺序排在末尾。

@@ -213,9 +213,13 @@ namespace PerfOverlay.Services
             }
         }
 
+        /// <summary>帧生成识别诊断串（排障日志用）：cap / ids / 占比 / 差分均值 / k / hits。</summary>
+        public string FrameGenDiag { get { lock (_gate) { return _fgDiag; } } }
+
         // 帧生成识别的连续命中状态（只在 _gate 内读写）
         private int _fgK;
         private int _fgHits;
+        private string _fgDiag = "cap=0";
         /// <summary>帧生成识别用的帧间隔缓冲（复用，避免每 500ms 分配）。</summary>
         private readonly List<ulong> _fgScratch = new List<ulong>(1024);
 
@@ -430,12 +434,14 @@ namespace PerfOverlay.Services
                     // 默认只有 2048 条（-h 里写明），300fps 下不到 7 秒就绕一圈。超过就丢，
                     // 丢掉的帧连 ETW 层都到不了。调到 32768（必须是 2 的幂），给消费端留余量。
                     // 2.6 以下没有这个开关，加了会直接启动失败，所以按版本探测后再加。
-                    // v2.3.0 起改用 --v2_metrics + --write_display_metadata：
+                    // v2.3.0 起改用 --v2_metrics + --track_frame_type + --write_display_metadata：
                     // 实测 DLSS 生成的帧不会出现在 CSV 行里（FrameType 恒 Application），
                     // 出屏翻转次数只能靠 PresentId 差分读出来（v1 下该参数被 PresentMon 忽略）。
+                    // 实测还发现：v2 下只给 --write_display_metadata 时 PresentId 列恒为 0，
+                    // 必须同时带 --track_frame_type 才出非零 PresentId（XC2 + 5080 实测）。
                     Arguments = (UseV1Metrics
                                     ? "--output_stdout --no_console_stats --v1_metrics "
-                                    : "--output_stdout --no_console_stats --v2_metrics --write_display_metadata ")
+                                    : "--output_stdout --no_console_stats --v2_metrics --track_frame_type --write_display_metadata ")
                               + "--session_name " + _sessionName
                               + (ExcludeSelf ? " --exclude " + SelfExeName : "")
                               + CircularBufferArg(),
@@ -974,6 +980,7 @@ namespace PerfOverlay.Services
                 // ---- 帧生成识别（真实帧 / 生成帧，估算）----
                 // 与 FPS 同一个队列、同一批帧间隔；只在对应显示项打开时才算。
                 // 这里不改 FPS 口径：总 FPS 仍是全部 Present（真实 + 生成）。
+                if (!_captureFrameGen) _fgDiag = "cap=0";
                 if (_captureFrameGen && snap.Available && snap.Fps > 0)
                 {
                     _fgScratch.Clear();
@@ -988,6 +995,15 @@ namespace PerfOverlay.Services
                     }
 
                     int k = FrameGen.EstimateMultiplier(_fgScratch);
+                    // 诊断：窗口内 PresentId 数量、首尾值、相邻差分均值（只看正差 <=16 的对）
+                    int dp = 0; double ds = 0; int same = 0;
+                    for (int j = 1; j < _fgScratch.Count; j++)
+                    {
+                        ulong a = _fgScratch[j], b = _fgScratch[j - 1];
+                        if (b > a && b - a <= 16) { dp++; ds += (double)(b - a); if (b - a == (ulong)k) same++; }
+                    }
+                    _fgDiag = string.Format("cap=1 ids={0} pairs={1} ratio={2:0.00} same={3} k={4} hits={5}",
+                        _fgScratch.Count, dp, dp > 0 ? ds / dp : 0, same, k, _fgHits);
                     if (k >= FrameGen.MinMultiplier)
                     {
                         if (k == _fgK) { if (_fgHits < FrameGenStableSnapshots) _fgHits++; }

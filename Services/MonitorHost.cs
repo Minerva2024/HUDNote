@@ -1354,8 +1354,8 @@ namespace PerfOverlay.Services
                 // 帧时单独取：UI 开关关着的时候 snap.FrameTime* 是空的，
                 // 但排障需要知道「采集出来的帧间隔到底是多少」，所以直接问引擎。
                 var fs = Frames.Snapshot();
-                string ft = string.Format("ft={0:0.0} p95={1:0.0} n={2}",
-                    fs.FrameTimeMs, fs.FrameTimeP95Ms, fs.FrameTimeSamples);
+                string ft = string.Format("ft={0:0.0} p95={1:0.0} n={2} fg=[{3}]",
+                    fs.FrameTimeMs, fs.FrameTimeP95Ms, fs.FrameTimeSamples, Frames.FrameGenDiag);
 
                 string line = string.Format(
                     "{0:HH:mm:ss} tgt={1}({2}) pmRun={3} avail={4} fps={5:0.0} low={6:0.0} " +
