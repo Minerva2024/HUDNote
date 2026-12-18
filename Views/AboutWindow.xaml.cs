@@ -31,6 +31,30 @@ namespace PerfOverlay.Views
             Close();
         }
 
+        /// <summary>关于窗口里的仓库链接：用系统默认浏览器打开；失败不抛（无浏览器/被策略拦时静默）。</summary>
+        public static void OpenUrl(string url)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = url,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception) { }
+        }
+
+        private void OnOwnRepoClick(object sender, MouseButtonEventArgs e)
+        {
+            OpenUrl(LnkOwnRepo.Text);
+        }
+
+        private void OnUpstreamRepoClick(object sender, MouseButtonEventArgs e)
+        {
+            OpenUrl(LnkUpstreamRepo.Text);
+        }
+
         /// <summary>探针用：把窗口挪到屏幕外，不抢焦点也不闪。</summary>
         public void MoveOffscreen()
         {

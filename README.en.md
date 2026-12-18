@@ -80,7 +80,7 @@ Only **FPS**, **1% Low** and **Uptime** are on at first launch — the default i
 
 ## Download and usage
 
-1. Grab `PerfOverlay-1.2.1.exe` from [Releases](https://github.com/cjx2022/PerfOverlay/releases/latest).
+1. Grab `PerfOverlay-2.3.0.exe` from [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest).
 2. Run it. First launch asks for administrator once (needed for frame capture).
 3. The overlay appears in the top-right corner (the Right preset of the three fixed positions); switch between Left / Center / Right under Position in the control panel. Open the control panel by double-clicking or right-clicking the tray icon.
 4. The process whitelist is on by default and empty: on first use click "Add whitelist app" under Behavior → Processes in the control panel and pick the programs you want the overlay for, otherwise nothing is captured or shown. While the whitelist is empty the overlay is not visible — right-click the tray icon to open the control panel.
@@ -195,4 +195,10 @@ All three ship inside the exe as embedded resources; copyright and full license 
 
 ## License
 
-[MIT](LICENSE) © 2026 Minerva · changelog in [Releases](https://github.com/cjx2022/PerfOverlay/releases)
+## Credits
+
+This repository (<https://github.com/Minerva2024/PerfOverlay>) is a modified version of [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay): forked from the original author BillChen's v1.2.3.1 (MIT, © 2026 BillChen) and heavily changed (Chinese-only since v2.x, display-only overlay, process whitelist, no online update, DLSS frame generation display, etc.). It is **not the original author's official release** and is not affiliated with or endorsed by the original author. The original copyright and license notice is kept in [LICENSE](LICENSE).
+
+## License
+
+[MIT](LICENSE) © 2026 BillChen (original work) · © 2026 Minerva (modifications) · changelog in [Releases](https://github.com/Minerva2024/PerfOverlay/releases)

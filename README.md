@@ -80,7 +80,7 @@
 
 ## 下载与使用
 
-1. 到 [Releases](https://github.com/cjx2022/PerfOverlay/releases/latest) 下载 `PerfOverlay-1.2.1.exe`。
+1. 到 [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest) 下载 `PerfOverlay-2.3.0.exe`。
 2. 双击运行。首次启动请求一次管理员权限（采集帧数用）。
 3. 浮窗出现在右上角（三档固定位置中的右上档），在控制面板「浮窗位置」里切换左上 / 中上 / 右上；打开控制面板请双击或右键托盘图标。
 4. 进程白名单默认开启且为空：首次使用请先在控制面板「行为 → 白名单程序」点「添加白名单程序」勾选要显示浮窗的程序，否则不采集、不显示任何浮窗；白名单为空时浮窗不可见，可从托盘图标右键打开控制面板。
@@ -193,6 +193,10 @@
 
 三者都以嵌入资源打包进 exe，版权与许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。PawnIO 驱动本体不由本项目分发，只在你点「下载并安装」后从官方获取。除此之外只用到 .NET Framework 自带的 WPF / Windows Forms / System.Drawing，无第三方 NuGet 运行时依赖。
 
+## 来源与致谢
+
+本仓库（<https://github.com/Minerva2024/PerfOverlay>）是 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay) 的修改版：基于原作者 BillChen 的 v1.2.3.1（MIT，© 2026 BillChen）fork 后做了大幅改动（v2.x 起仅中文、纯展示浮窗、进程白名单、无联网更新、DLSS 生成帧显示等），**不是原作者官方版本**，与原作者无隶属或背书关系。原版权与许可声明保留在 [LICENSE](LICENSE) 中。
+
 ## 许可
 
-[MIT](LICENSE) © 2026 Minerva · 更新记录见 [Releases](https://github.com/cjx2022/PerfOverlay/releases)
+[MIT](LICENSE) © 2026 BillChen（原作）· © 2026 Minerva（修改）· 更新记录见 [Releases](https://github.com/Minerva2024/PerfOverlay/releases)
