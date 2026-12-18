@@ -60,9 +60,9 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// v2.3.0：DLSS 帧生成识别（估算）纯函数验证。
-        /// 用已知节奏的合成帧间隔序列验证「能认出的倍率」与「认不出时必须返回 0」，
-        /// 避免靠真开 DLSS 才能验证 —— 算法与边界用已知答案钉住。
+        /// v2.3.0：DLSS 帧生成识别纯函数验证（PresentId 出屏翻转计数口径）。
+        /// 真机实测（XC2 2X）：生成帧不占 Present 行，相邻真实帧的 PresentId 差分为 2；
+        /// 未开帧生成差分为 1（偶发卡顿帧 2）。用合成 PresentId 序列钉住各倍率与反例。
         /// </summary>
         private static void RunFrameGenChecks(Action<string> w)
         {
@@ -75,87 +75,53 @@ namespace PerfOverlay.Services
                     ok ? "通过" : "失败", name, actual, expect));
             };
 
-            // 已知周期节奏展开：每个周期一个「长」间隔（真实帧前）+ k-1 个「短」间隔（生成帧）
-            Func<double[], int, double, List<double>> build = (pattern, cycles, jitterAmp) =>
+            // 生成 PresentId 序列：每帧差分按 pattern 循环，起值 379051（真机量级）
+            Func<int[], int, ulong, List<ulong>> gen = (pattern, count, start) =>
             {
-                var list = new List<double>(pattern.Length * cycles);
-                uint seed = 20261218;
-                for (int c = 0; c < cycles; c++)
+                var list = new List<ulong>(count);
+                ulong id = start;
+                list.Add(id);
+                for (int i = 1; i < count; i++)
                 {
-                    for (int i = 0; i < pattern.Length; i++)
-                    {
-                        double v = pattern[i];
-                        if (jitterAmp > 0)
-                        {
-                            seed = seed * 1664525u + 1013904223u;
-                            double u = (seed >> 8) / 16777216.0;   // 0..1
-                            v += (u * 2.0 - 1.0) * jitterAmp;
-                        }
-                        list.Add(v);
-                    }
+                    id += (ulong)pattern[(i - 1) % pattern.Length];
+                    list.Add(id);
                 }
                 return list;
             };
 
-            // 1) 没有帧生成：均匀节奏（60fps / 120fps 各一组），必须返回 0（不显示）
-            var flat60 = new List<double>();
-            var flat120 = new List<double>();
-            for (int i = 0; i < 240; i++) { flat60.Add(16.67); flat120.Add(8.33); }
-            check("均匀 60fps（无生成）→ 0", FrameGen.EstimateMultiplier(flat60), 0);
-            check("均匀 120fps（无生成）→ 0", FrameGen.EstimateMultiplier(flat120), 0);
+            // 1) 未开帧生成：每帧 +1；偶发卡顿（约 8% 帧 +2）也不能误判成 2×
+            check("无帧生成：每帧 +1 → 0", FrameGen.EstimateMultiplier(gen(new[] { 1 }, 240, 379051)), 0);
+            var stutter = new List<ulong>(240);
+            { ulong id = 1000; stutter.Add(id); for (int i = 1; i < 240; i++) { id += (i % 12 == 0) ? 2UL : 1UL; stutter.Add(id); } }
+            check("无帧生成 + 8% 卡顿帧 → 0", FrameGen.EstimateMultiplier(stutter), 0);
 
-            // 2) 各倍率的典型节奏：长间隔 + k-1 个短间隔循环
-            check("2×：[3.0, 13.67] → 2",
-                FrameGen.EstimateMultiplier(build(new[] { 3.0, 13.67 }, 120, 0)), 2);
-            check("3×：[2.2, 4.5, 10.0] → 3",
-                FrameGen.EstimateMultiplier(build(new[] { 2.2, 4.5, 10.0 }, 80, 0)), 3);
-            check("4×：[2.0, 3.0, 3.5, 8.2] → 4",
-                FrameGen.EstimateMultiplier(build(new[] { 2.0, 3.0, 3.5, 8.2 }, 60, 0)), 4);
-            check("5×：[1.8, 2.0, 2.2, 2.5, 8.2] → 5",
-                FrameGen.EstimateMultiplier(build(new[] { 1.8, 2.0, 2.2, 2.5, 8.2 }, 48, 0)), 5);
-            check("6×：[1.5, 1.6, 1.7, 1.8, 1.9, 8.2] → 6",
-                FrameGen.EstimateMultiplier(build(new[] { 1.5, 1.6, 1.7, 1.8, 1.9, 8.2 }, 40, 0)), 6);
-            check("4× 三个短相位等长 → 4",
-                FrameGen.EstimateMultiplier(build(new[] { 2.0, 2.0, 2.0, 10.7 }, 60, 0)), 4);
-            check("逆序/旋转起点不敏感",
-                FrameGen.EstimateMultiplier(build(new[] { 13.67, 3.0 }, 120, 0)), 2);
-            var rev = build(new[] { 3.0, 13.67 }, 120, 0);
-            rev.Reverse();
+            // 2) 各倍率（真机 2× 实测差分≈2.02，混少量 1/3/4 噪声）
+            check("2×：每帧 +2 → 2", FrameGen.EstimateMultiplier(gen(new[] { 2 }, 240, 379051)), 2);
+            var noisy2 = new List<ulong>(240);
+            { ulong id = 379051; noisy2.Add(id); int[] pat = { 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2 };
+              for (int i = 1; i < 240; i++) { id += (ulong)pat[(i - 1) % pat.Length]; noisy2.Add(id); } }
+            check("2× 带少量 1/3 噪声 → 2", FrameGen.EstimateMultiplier(noisy2), 2);
+            check("3×：每帧 +3 → 3", FrameGen.EstimateMultiplier(gen(new[] { 3 }, 160, 5000)), 3);
+            check("4×：每帧 +4 → 4", FrameGen.EstimateMultiplier(gen(new[] { 4 }, 120, 5000)), 4);
+            check("5×：每帧 +5 → 5", FrameGen.EstimateMultiplier(gen(new[] { 5 }, 100, 5000)), 5);
+            check("6×：每帧 +6 → 6", FrameGen.EstimateMultiplier(gen(new[] { 6 }, 90, 5000)), 6);
+
+            // 3) 逆序（倒着喂）结论不变
+            var rev = gen(new[] { 2 }, 120, 9000); rev.Reverse();
             check("时间逆序仍 → 2", FrameGen.EstimateMultiplier(rev), 2);
 
-            // 3) 带抖动的真实感节奏：短相位 ±0.6ms、长相位 ±2ms
-            var jittered = new List<double>();
-            {
-                uint seed = 7;
-                for (int c = 0; c < 150; c++)
-                {
-                    seed = seed * 1664525u + 1013904223u;
-                    jittered.Add(3.0 + ((seed >> 8) / 16777216.0) * 1.0 - 0.5);
-                    seed = seed * 1664525u + 1013904223u;
-                    jittered.Add(13.67 + ((seed >> 8) / 16777216.0) * 3.0 - 1.5);
-                }
-            }
-            check("2× 带抖动 → 2", FrameGen.EstimateMultiplier(jittered), 2);
+            // 4) 反例：认不出必须返回 0
+            check("差分均值 1.4（灰区）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 1, 2, 1, 2, 1 }, 240, 0)), 0);
+            check("差分均值 2.5（非整数）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 2, 3 }, 240, 0)), 0);
 
-            // 4) 反例：认不出时必须返回 0
-            var noise = new List<double>();
-            {
-                uint seed = 99;
-                for (int i = 0; i < 240; i++)
-                {
-                    seed = seed * 1664525u + 1013904223u;
-                    noise.Add(4.0 + (seed >> 8) / 16777216.0 * 12.0);
-                }
-            }
-            check("随机间隔（无周期）→ 0", FrameGen.EstimateMultiplier(noise), 0);
+            var reset = gen(new[] { 2 }, 120, 50000);
+            reset.Add(10UL);   // PresentId 回退/重置
+            for (int i = 0; i < 10; i++) reset.Add((ulong)(10 + i * 2));
+            check("中途 PresentId 重置：丢弃重置对，其余仍判 2", FrameGen.EstimateMultiplier(reset), 2);
 
-            var shifted = build(new[] { 3.0, 13.67 }, 120, 0);
-            shifted.Insert(120, 3.0);   // 中途多一帧，把后半段相位打乱
-            check("半途掉帧打乱相位 → 0", FrameGen.EstimateMultiplier(shifted), 0);
-
-            check("帧数不足（20 帧）→ 0",
-                FrameGen.EstimateMultiplier(build(new[] { 3.0, 13.67 }, 10, 0)), 0);
-            check("空数据 → 0", FrameGen.EstimateMultiplier(new List<double>()), 0);
+            check("帧数不足（10 帧）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 2 }, 10, 0)), 0);
+            check("全 0（无 PresentId 列）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 0 }, 240, 0)), 0);
+            check("空数据 → 0", FrameGen.EstimateMultiplier(new List<ulong>()), 0);
             check("null → 0", FrameGen.EstimateMultiplier(null), 0);
 
             // 5) 设置项：默认关、排在末尾、改名可用、老配置保持关

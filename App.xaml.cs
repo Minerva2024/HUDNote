@@ -392,6 +392,7 @@ namespace PerfOverlay
                            || HasArg(e.Args, "--theme-probe") || HasArg(e.Args, "--tray-menu")
                            || HasArg(e.Args, "--tray-icon-test")
                            || HasArg(e.Args, "--pm-cols")
+                           || HasArg(e.Args, "--fg-probe")
                            || HasArg(e.Args, "--clean-etw-system");
             if (!PrivilegeHelper.IsElevated
                 && !uiProbe
@@ -589,6 +590,24 @@ namespace PerfOverlay
                 }
 
                 Shutdown(Services.PmColsProbe.Run(secs0));
+                return;
+            }
+
+            // ---- 帧生成探针：抓 PresentMon v2 原始 CSV（含 FrameType / GPU 列）分析 DLSS 信号 ----
+            if (HasArg(e.Args, "--fg-probe"))
+            {
+                int secs1 = 8;
+                string sv1 = ArgValue(e.Args, "--fg-probe");
+                if (!string.IsNullOrEmpty(sv1)) { if (!int.TryParse(sv1, out secs1)) secs1 = 8; }
+
+                if (!PrivilegeHelper.IsElevated && !HasArg(e.Args, "--elevated-attempt"))
+                {
+                    PrivilegeHelper.RestartElevated("--fg-probe " + secs1 + " --elevated-attempt");
+                    Shutdown(0);
+                    return;
+                }
+
+                Shutdown(Services.FgProbe.Run(secs1));
                 return;
             }
 
@@ -2554,7 +2573,7 @@ namespace PerfOverlay
                 "--selftest", "--measure", "--measure-settings", "--screen-audit", "--shot", "--live-shot",
                 "--readme-shot", "--menu-shot", "--window-audit", "--theme-probe", "--align",
                 "--tray-menu", "--tray-icon-test", "--hotkey-test", "--latency-test",
-                "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--replay",
+                "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--fg-probe", "--replay",
                 "--log-rotate-test"
             };
             foreach (var a in args)
@@ -3944,6 +3963,7 @@ namespace PerfOverlay
         private static bool IsWindowlessProbe(string[] args)
         {
             return HasArg(args, "--pm-cols")
+                || HasArg(args, "--fg-probe")
                 || HasArg(args, "--handle-cycle")
                 || HasArg(args, "--handle-probe")
                 || HasArg(args, "--latency-test")

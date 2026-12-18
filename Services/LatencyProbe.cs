@@ -78,6 +78,7 @@ namespace PerfOverlay.Services
             CompositionTarget.Rendering += onRendering;
 
             var engine = new PresentMonEngine(exe, excludeSelf: false);
+            engine.UseV1Metrics = true;   // 延迟列 msUntilDisplayed 只在 v1 CSV 里有
             engine.CaptureLatency = true;
             bool started = engine.Start();
             sb.AppendLine("   引擎启动: " + (started ? "OK" : "✗ " + engine.LastError));

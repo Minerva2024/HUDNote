@@ -606,9 +606,9 @@ namespace PerfOverlay.Services
                     snap.AppFps = f.AppFps;
                     snap.GenFps = f.GenFps;
                     snap.FrameGenDetail = string.Format(
-                        "DLSS 帧生成估算：约 {0}×（每个真实帧伴随 {1} 个生成帧）&#10;"
-                        + "真实帧 {2:0} FPS · 生成帧 {3:0} FPS&#10;"
-                        + "按真实帧与生成帧的呈现节奏推断；节奏被拉平（锁帧/垂直同步）或倍率动态变化时可能识别不出",
+                        "DLSS 帧生成 {0}×：每个真实帧伴随 {1} 个生成帧&#10;"
+                        + "真实帧 {2:0} FPS（即 FPS 项显示的数值，生成帧不占 Present 行）· 生成帧 {3:0} FPS&#10;"
+                        + "按出屏翻转计数（PresentId）识别；未开帧生成 / 倍率动态变化 / 30fps 被垂直同步重复显示时可能识别不出",
                         f.FrameGenMultiplier, f.FrameGenMultiplier - 1, f.AppFps, f.GenFps);
                 }
             }
