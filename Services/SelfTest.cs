@@ -124,24 +124,25 @@ namespace PerfOverlay.Services
             check("空数据 → 0", FrameGen.EstimateMultiplier(new List<ulong>()), 0);
             check("null → 0", FrameGen.EstimateMultiplier(null), 0);
 
-            // 5) 设置项：默认关、排在末尾、改名可用、老配置保持关
+            // 5) 设置项：只剩「生成帧」一项；默认关、排在末尾、改名可用、老配置保持关
             var fresh = new AppSettings();
-            bool defaultOff = !fresh.ShowAppFps && !fresh.ShowGenFps;
+            bool defaultOff = !fresh.ShowGenFps;
             var keys = fresh.OrderedKeys();
             bool tail = keys.Count == AppSettings.MetricKeys.Length
-                        && keys[keys.Count - 2] == "app" && keys[keys.Count - 1] == "gen"
-                        && keys[0] == "fps" && keys[1] == "low";
+                        && keys[keys.Count - 1] == "gen"
+                        && keys[0] == "fps" && keys[1] == "low"
+                        && !keys.Contains("app");
             var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
             AppSettings oldCfg;
             using (var ms = new MemoryStream(Encoding.UTF8.GetBytes("{\"ShowFps\":true,\"SchemaVersion\":5}")))
                 oldCfg = (AppSettings)ser.ReadObject(ms);
             oldCfg = AppSettings.Migrate(oldCfg);
-            bool oldOff = !oldCfg.ShowAppFps && !oldCfg.ShowGenFps;
-            fresh.SetDisplayName("app", "渲染帧");
-            bool nameOk = fresh.DisplayName("app") == "渲染帧" && fresh.DisplayName("gen") == "生成帧";
+            bool oldOff = !oldCfg.ShowGenFps;
+            fresh.SetDisplayName("gen", "出屏帧");
+            bool nameOk = fresh.DisplayName("gen") == "出屏帧" && fresh.DisplayName("uptime") == "UP";
             bool okSet = defaultOff && tail && oldOff && nameOk;
             if (okSet) pass++; else fail++;
-            w(string.Format("  [{0}] 新显示项：默认关 / 老配置保持关 / 追加在末尾 / 可改名",
+            w(string.Format("  [{0}] 新显示项：仅「生成帧」一项 / 默认关 / 老配置保持关 / 追加在末尾 / 可改名",
                 okSet ? "通过" : "失败"));
 
             w(string.Format("  帧生成识别：通过 {0} 项，失败 {1} 项", pass, fail));
@@ -887,11 +888,11 @@ namespace PerfOverlay.Services
             var cfg = SettingsStore.Load();
             w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}  （旧字段 ShowTemp={3}）",
                 cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp, cfg.ShowTemp));
-            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 真实帧={11} 生成帧={12} 跟随采集目标={13} 白名单={14}",
+            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 生成帧={11} 跟随采集目标={12} 白名单={13}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
                 OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime),
-                OnOff(cfg.ShowAppFps), OnOff(cfg.ShowGenFps),
+                OnOff(cfg.ShowGenFps),
                 OnOff(cfg.FollowTargetWindow), OnOff(cfg.WhitelistEnabled)));
             w("配置来源: " + (File.Exists(SettingsStore.FilePath) ? SettingsStore.FilePath : "无配置文件（首启默认值）"));
             RunSettingsMigrationChecks(w);

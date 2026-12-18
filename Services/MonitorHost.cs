@@ -82,13 +82,12 @@ namespace PerfOverlay.Services
         public int FrameTimeSamples;
         public string FrameTimeDetail = "";
 
-        // ---- 帧生成识别（DLSS，估算；默认关闭，新增显示项「真实帧 / 生成帧」）----
-        // 由 PresentMonEngine 按帧间隔节奏推断，只有识别到稳定生成节奏才为 true；
-        // 识别不到时界面隐藏这两项（不显示 0、不显示 N/A）。
+        // ---- 帧生成（DLSS；默认关闭，新增显示项「生成帧」）----
+        // 由 PresentMonEngine 按 PresentId 出屏翻转计数识别，只有识别到稳定倍率才为 true；
+        // 识别不到时界面隐藏该项（不显示 0、不显示 N/A）。
         public bool FrameGenOk;
         public int FrameGenMultiplier;
-        public double AppFps;      // 真实帧 FPS（估算）
-        public double GenFps;      // 生成帧 FPS（估算）
+        public double GenFps;      // 开启帧生成后的总出屏帧率（真实帧 + 生成帧）
         public string FrameGenDetail = "";
     }
 
@@ -594,32 +593,33 @@ namespace PerfOverlay.Services
                     : snap.FpsMessage;
             }
 
-            // 帧生成识别（DLSS，估算）：只在「真实帧」「生成帧」任一项打开时给出；
-            // 识别不到稳定生成节奏就保持 FrameGenOk=false，界面整项隐藏。
-            if (s != null && (s.ShowAppFps || s.ShowGenFps))
+            // 帧生成（DLSS）：只在「生成帧」显示项打开时给出；识别不到稳定倍率就保持
+            // FrameGenOk=false，界面整项隐藏。显示值 = 开启帧生成后的总出屏帧率（真实帧+生成帧）。
+            if (s != null && s.ShowGenFps)
             {
-                bool ok = snap.FpsOk && f.FrameGenOk && f.FrameGenMultiplier >= FrameGen.MinMultiplier;
+                bool ok = snap.FpsOk && f.FrameGenOk && f.FrameGenMultiplier >= FrameGen.MinMultiplier && f.TotalFps > 0;
                 snap.FrameGenOk = ok;
                 if (ok)
                 {
                     snap.FrameGenMultiplier = f.FrameGenMultiplier;
-                    snap.AppFps = f.AppFps;
-                    snap.GenFps = f.GenFps;
+                    snap.GenFps = f.TotalFps;
+                    double genOnly = f.TotalFps - snap.Fps;
+                    if (genOnly < 0) genOnly = 0;
                     snap.FrameGenDetail = string.Format(
-                        "DLSS 帧生成 {0}×：每个真实帧伴随 {1} 个生成帧&#10;"
-                        + "真实帧 {2:0} FPS（即 FPS 项显示的数值，生成帧不占 Present 行）· 生成帧 {3:0} FPS&#10;"
+                        "DLSS 帧生成 {0}×：总出屏帧率 {1:0} FPS（真实帧 {2:0} + 生成帧 {3:0}）&#10;"
+                        + "真实帧率即 FPS 项显示的数值（生成帧不占 Present 行）&#10;"
                         + "按出屏翻转计数（PresentId）识别；未开帧生成 / 倍率动态变化 / 30fps 被垂直同步重复显示时可能识别不出",
-                        f.FrameGenMultiplier, f.FrameGenMultiplier - 1, f.AppFps, f.GenFps);
+                        f.FrameGenMultiplier, f.TotalFps, snap.Fps, genOnly);
                 }
             }
 
             return snap;
         }
 
-        /// <summary>是否需要采帧生成识别：只要「真实帧」或「生成帧」任一项开着。</summary>
+        /// <summary>是否需要采集帧生成识别：只要「生成帧」显示项开着。</summary>
         private static bool WantsFrameGen(AppSettings s)
         {
-            return s != null && (s.ShowAppFps || s.ShowGenFps);
+            return s != null && s.ShowGenFps;
         }
 
         /// <summary>

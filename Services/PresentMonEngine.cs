@@ -39,14 +39,12 @@ namespace PerfOverlay.Services
         public double FrameTimeP95Ms;   // 最慢 5% 帧
         public int FrameTimeSamples;    // 参与统计的帧数
 
-        // ---- 帧生成识别（DLSS，估算；默认关闭，新增显示项「真实帧 / 生成帧」用）----
-        // 现状：PresentMon 2.6.0 的 FrameType 列对 DLSS 没有驱动上报，只能从帧间隔节奏
-        // 推断生成倍率（算法与判据见 FrameGen.cs）。识别到稳定节奏才置 FrameGenOk；
-        // 原有 FPS / 1% Low / 帧时口径不受影响（总 FPS 仍包含生成帧的 Present）。
+        // ---- 帧生成（DLSS；默认关闭，新增显示项「生成帧」用）----
+        // 实测 DLSS 生成帧不占 Present 行；FPS 项即真实帧率。按 PresentId 出屏翻转计数
+        // 识别倍率（算法见 FrameGen.cs），识别到才置 FrameGenOk；原有 FPS / 1% Low / 帧时口径不变。
         public bool FrameGenOk;
         public int FrameGenMultiplier;  // 每个真实帧对应的出屏次数（2..6）
-        public double AppFps;           // 真实帧 FPS（DLSS 生成帧不出现在 Present 行里，行速率即真实帧）
-        public double GenFps;           // 生成帧 FPS（= 真实帧 FPS × (倍率 - 1)）
+        public double TotalFps;         // 开启帧生成后的总出屏帧率 = FPS × 倍率（真实帧 + 生成帧）
     }
 
     /// <summary>
@@ -1018,11 +1016,10 @@ namespace PerfOverlay.Services
                     if (_fgK >= FrameGen.MinMultiplier && _fgHits >= FrameGenStableSnapshots)
                     {
                         // 真实帧 = 行速率（现有 FPS，生成帧不占 CSV 行）；
-                        // 出屏次数 = 行数 × 倍率 → 生成帧 = 每真实帧 (倍率-1) 帧。
+                        // 出屏总帧率 = 真实帧 × 倍率（含生成帧）。
                         snap.FrameGenOk = true;
                         snap.FrameGenMultiplier = _fgK;
-                        snap.AppFps = snap.Fps;
-                        snap.GenFps = snap.Fps * (_fgK - 1);
+                        snap.TotalFps = snap.Fps * _fgK;
                     }
                 }
 

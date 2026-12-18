@@ -110,8 +110,8 @@ namespace PerfOverlay.Services
                     snap.FrameTimeMs, snap.FrameTimeP95Ms, snap.FrameTimeSamples));
                 sb.AppendLine(string.Format("   帧生成: {0}",
                     snap.FrameGenOk
-                        ? string.Format("倍率={0}×  真实帧={1:0.00}  生成帧={2:0.00}",
-                            snap.FrameGenMultiplier, snap.AppFps, snap.GenFps)
+                        ? string.Format("倍率={0}×  真实帧={1:0.00}  总出屏帧={2:0.00}（生成帧={3:0.00}）",
+                            snap.FrameGenMultiplier, snap.Fps, snap.TotalFps, snap.TotalFps - snap.Fps)
                         : "未识别"));
                 sb.AppendLine(string.Format("   延迟: 样本={0}  P50={1:0.00}  P95={2:0.00}  {3}",
                     snap.LatencySamples, snap.LatencyP50Ms, snap.LatencyP95Ms,

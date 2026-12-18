@@ -1433,7 +1433,7 @@ namespace PerfOverlay
             double bubGapMin = double.MaxValue, bubGapMax = double.MinValue;
             double bubRightMin = double.MaxValue;
             string gapTight = "", gapLoose = "";
-            foreach (var k in new[] { "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime", "app", "gen" })
+            foreach (var k in new[] { "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime", "gen" })
             {
                 var lbl = w.MetricNameLabelFor(k);
                 var bub = w.MetricNameBoxFor(k);
@@ -4078,7 +4078,7 @@ namespace PerfOverlay
             bool rowsChanged = rebuild
                 || cfg.ShowCpu != _settings.ShowCpu || cfg.ShowMemory != _settings.ShowMemory
                 || cfg.ShowFps != _settings.ShowFps || cfg.ShowLowFps != _settings.ShowLowFps
-                || cfg.ShowAppFps != _settings.ShowAppFps || cfg.ShowGenFps != _settings.ShowGenFps
+                || cfg.ShowGenFps != _settings.ShowGenFps
                 || cfg.ShowVram != _settings.ShowVram
                 || cfg.ShowClock != _settings.ShowClock || cfg.ShowGpu != _settings.ShowGpu
                 || cfg.ShowCpuTemp != _settings.ShowCpuTemp || cfg.ShowGpuTemp != _settings.ShowGpuTemp

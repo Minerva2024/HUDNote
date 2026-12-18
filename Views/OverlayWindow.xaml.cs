@@ -384,8 +384,7 @@ namespace PerfOverlay.Views
                     case "fps":  on = _settings.ShowFps;      ph = "888";  break;
                     case "low":  on = _settings.ShowLowFps;   ph = "888";  break;
                     case "ft":   on = _settings.ShowFrameTime; ph = "88.8"; break;
-                    // v2.3.0：DLSS 帧生成估算的真实帧 / 生成帧（与 FPS 同宽模板）
-                    case "app":  on = _settings.ShowAppFps;   ph = "888";  break;
+                    // v2.3.0：DLSS 帧生成后的总出屏帧率（真实帧 + 生成帧，与 FPS 同宽模板）
                     case "gen":  on = _settings.ShowGenFps;   ph = "888";  break;
                     case "cpu":  on = _settings.ShowCpu;      ph = "100%"; break;
                     case "mem":  on = _settings.ShowMemory;   ph = "100%"; break;
@@ -630,12 +629,8 @@ namespace PerfOverlay.Views
                     s.FrameTimeDetail, "--");
             }
 
-            // v2.3.0：DLSS 帧生成估算的真实帧 / 生成帧。
-            // 只有识别到稳定的生成节奏才显示（FrameGenOk），识别不到整项隐藏，不填 0。
-            if (_settings.ShowAppFps)
-                Set("app", s.FrameGenOk ? ((int)Math.Round(s.AppFps)).ToString() : null,
-                    s.FrameGenOk ? s.FrameGenDetail : null);
-
+            // v2.3.0：DLSS 帧生成后的总出屏帧率（真实帧 + 生成帧）。
+            // 只有识别到稳定倍率才显示（FrameGenOk），识别不到整项隐藏，不填 0。
             if (_settings.ShowGenFps)
                 Set("gen", s.FrameGenOk ? ((int)Math.Round(s.GenFps)).ToString() : null,
                     s.FrameGenOk ? s.FrameGenDetail : null);

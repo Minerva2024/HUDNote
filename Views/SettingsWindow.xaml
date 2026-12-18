@@ -234,11 +234,7 @@
                                       ToolTip="{DynamicResource L.LowTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
 
-                            <!-- v2.3.0：DLSS 帧生成估算的真实帧 / 生成帧（默认关闭，不影响原有 FPS 口径） -->
-                            <CheckBox x:Name="ChkAppFps"
-                                      Style="{StaticResource Switch}" Content="{DynamicResource L.AppFps}"
-                                      ToolTip="{DynamicResource L.AppFpsTip}"
-                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+                            <!-- v2.3.0：DLSS 帧生成后的总出屏帧率（真实帧+生成帧；默认关闭，不影响原有 FPS 口径） -->
                             <CheckBox x:Name="ChkGenFps"
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.GenFps}"
                                       ToolTip="{DynamicResource L.GenFpsTip}"

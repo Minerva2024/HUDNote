@@ -97,11 +97,10 @@ Settings live in `%APPDATA%\PerfOverlay\settings.json`; the capture binaries are
 
 **Added (off by default; existing items unchanged)**
 
-- Two new display items, "真实帧" (real frames) and "生成帧" (generated frames), enabled in Settings > Display items: when DLSS Frame Generation is active they show the real render rate and the generated-frame rate.
-  - On real hardware DLSS generated frames do not appear as separate Present rows in PresentMon CSV (FrameType stays Application). Capture now uses `--v2_metrics --track_frame_type --write_display_metadata` (PresentId stays 0 without `--track_frame_type`) and reads the display-flip count from the `PresentId` delta between consecutive real frames (+2 per frame at 2x, +1 with frame generation off) to detect the 2x-6x multiplier; values appear only after two consecutive snapshots agree, otherwise both items stay hidden.
-  - When kx is detected, the existing FPS item already shows the real frame rate (generated frames do not occupy Present rows); the "generated frames" item equals real FPS x (k-1).
-  - Limits: a 30 fps game repeated on a 60 Hz display also flips twice per row and cannot be told apart from 2x generation; a rapidly changing dynamic multiplier is averaged over the window and hidden when unstable.
-- Settings panel: two new display items (unchecked by default, stay off after upgrading); drag-to-reorder, rename and default tail order follow the existing items.
+- One new display item, "生成帧" (generated frames), enabled in Settings > Display items: when DLSS Frame Generation is active it shows the total presented frame rate (real frames + generated frames), e.g. a steady 60 fps with 2x enabled shows 120. The existing FPS item remains the real frame rate (DLSS generated frames do not occupy Present rows).
+  - On real hardware DLSS generated frames do not appear as separate Present rows in PresentMon CSV (FrameType stays Application). Capture now uses `--v2_metrics --track_frame_type --write_display_metadata` (PresentId stays 0 without `--track_frame_type`) and reads the display-flip count from the `PresentId` delta between consecutive real frames (+2 per frame at 2x, +1 with frame generation off) to detect the 2x-6x multiplier; the value appears only after two consecutive snapshots agree, otherwise the item stays hidden. The tooltip breaks the total down into real and generated rates.
+  - Limits: a 30 fps game repeated on a 60 Hz display also flips twice per row and cannot be told apart from 2x generation; a rapidly changing dynamic multiplier is averaged over the window and hidden when unstable; when the game goes to the background (desktop composition) the ratio drops to about 1 and the item hides until it returns to the foreground.
+- Settings panel: one new display item (unchecked by default, stays off after upgrading); drag-to-reorder, rename and default tail order follow the existing items.
 
 ### v2.2.0 (vs v2.1.0)
 

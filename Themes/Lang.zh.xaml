@@ -15,10 +15,8 @@
     <sys:String x:Key="L.Fps">FPS</sys:String>
     <sys:String x:Key="L.FpsTip">前台程序的帧数（游戏 / 播放器）</sys:String>
     <sys:String x:Key="L.LowTip">最近 10 秒最差 1% 帧的平均帧率</sys:String>
-    <sys:String x:Key="L.AppFps">真实帧</sys:String>
-    <sys:String x:Key="L.AppFpsTip">DLSS 帧生成开启时，估算的游戏真实渲染帧率（不含生成帧）；按帧节奏识别，识别不到就不显示</sys:String>
     <sys:String x:Key="L.GenFps">生成帧</sys:String>
-    <sys:String x:Key="L.GenFpsTip">DLSS 帧生成开启时，估算的生成帧（插入帧）帧率；按帧节奏识别，识别不到就不显示</sys:String>
+    <sys:String x:Key="L.GenFpsTip">DLSS 帧生成开启后的总出屏帧率（真实帧 + 生成帧，例如真实 60 帧开 2× 显示 120）；识别不到就不显示</sys:String>
     <sys:String x:Key="L.FrameTime">FT</sys:String>
     <sys:String x:Key="L.FrameTimeTip">相邻两次 Present 的间隔（毫秒），取 1 秒窗口的中位数</sys:String>
     <sys:String x:Key="L.FrameTimeWhat">什么是帧时</sys:String>
@@ -175,8 +173,7 @@
     <sys:String x:Key="L.TipMemFail">内存读取失败</sys:String>
     <sys:String x:Key="L.TipForeground">前台：{0}</sys:String>
     <sys:String x:Key="L.TipLowFps">最近 10 秒最差 1% 帧</sys:String>
-    <sys:String x:Key="L.TipAppFps">DLSS 帧生成：估算的真实渲染帧率（不含生成帧）</sys:String>
-    <sys:String x:Key="L.TipGenFps">DLSS 帧生成：估算的生成帧帧率（插入帧）</sys:String>
+    <sys:String x:Key="L.TipGenFps">DLSS 帧生成开启后的总出屏帧率（真实帧 + 生成帧）</sys:String>
     <sys:String x:Key="L.TipUsedTotal">已用 {0:0.0} GB / 共 {1:0.0} GB</sys:String>
     <sys:String x:Key="L.TipUptime">当前采集目标进程的运行时长（时:分:秒）</sys:String>
     <sys:String x:Key="L.TipVramNA">显存不可用</sys:String>
