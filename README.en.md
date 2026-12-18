@@ -112,46 +112,7 @@ The whitelist is **enabled by default and starts empty: an empty whitelist means
 
 ## Changelog
 
-> Entries below cover this fork (v2.x). v1.2.3.1 and earlier belong to the original author; see the [upstream repo](https://github.com/cjx2022/PerfOverlay/releases).
-
-### v2.3.0 (vs v2.2.0)
-
-**Added (off by default; existing items unchanged)**
-
-- New display item "生成帧" (generated / total presented fps): with DLSS Frame Generation on it shows the **total presented frame rate (real + generated)** — steady real 60 fps at 2x shows 120. The FPS item stays the real frame rate (generated frames do not occupy Present rows).
-  - Capture now uses `--v2_metrics --track_frame_type --write_display_metadata` (`PresentId` stays 0 without `--track_frame_type`) and infers the 2x–6x multiplier from the `PresentId` delta between consecutive real frames; shown only after two consecutive snapshots agree, otherwise hidden; tooltip shows multiplier, real and generated rates.
-  - See "Known limitations" above.
-- Settings: one new display item (unchecked by default, stays off after upgrading); drag-to-reorder and rename behave like other items, default order at the tail.
-- About window: added links to this repository and the upstream repository; README and LICENSE credit the original author; README rewritten for the current version; screenshots regenerated from v2.3.0.
-
-### v2.2.0 (vs v2.1.0)
-
-**Added / Changed**
-
-- The "show overlay hotkey" becomes the "whitelist hotkey": pressing it toggles the foreground program in the whitelist (adds it, enabling the whitelist if off, or removes it when already listed); result saved and shown in a tray balloon; does nothing when the foreground is this app or cannot be identified.
-- Hotkey rule is stricter: must be a combo containing at least Ctrl / Alt / Shift (Win alone no longer valid; Shift+key valid).
-
-### v2.1.0 (vs v2.0.1)
-
-**Changed**
-
-- The overlay is display-only: no dragging, double-click, context menu or any mouse interaction; always click-through.
-- Removed "lock position" and "mouse pass-through" toggles; overlay position is fixed to top-left / top-center / top-right (top-anchored).
-- Whitelist manual input removed; replaced by two equal-width buttons "add whitelist program" and "manage whitelist programs".
-- Language switching and English resources removed; UI is Chinese-only.
-- Old custom positions are migrated to the nearest of the three presets (default top-right) and old offsets cleared.
-
-### v2.0.1 (vs upstream v1.2.3.1)
-
-**Changed**
-
-- Whitelist quick add / manage, follow capture target, uptime, whitelist hotkey and other v1.3–v2.0 work added on top of upstream v1.2.3.1; online update check and auto-update removed; the "open GitHub" button removed; author credit changed to Minerva; Chinese-only UI.
-
-**Fixed**
-
-- **Control panel would not open after long fullscreen sessions**: the topmost guard called an API it had no privilege for every 250 ms, leaking a USER handle each time (~4/s); once the handle limit was reached the window manager stopped handing out handles. Now the API is disabled after a failure.
-- Null-reference crash when opening the panel before the overlay was created.
-- Version label stayed on the old value after an update; all four version parts are now shown.
+See the release notes of each version in [Releases](https://github.com/Minerva2024/PerfOverlay/releases) (covers all releases of this fork).
 
 ## Third-party components
 
