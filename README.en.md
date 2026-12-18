@@ -35,7 +35,7 @@
 | **Frame rate** | | |
 | FPS | **On** | Present rate of the capture target (1-second window). Measured at the Present layer; DLSS generated frames do not occupy Present rows, so this stays the **real frame rate** even with frame generation on |
 | 1% Low | **On** | Average frame rate of the slowest 1% frames in the last 10 seconds (CapFrameX / MSI Afterburner definition) |
-| 生成帧 (generated) | Off | **Total presented frame rate (real + generated)** when DLSS Frame Generation is on: steady real 60 fps at 2x shows 120. Hidden when it cannot be detected; tooltip shows multiplier and breakdown |
+| 生成帧 (generated) | Off | **DLSS Frame Generation only** (tested; FSR / XeSS not supported): **total presented frame rate (real + generated)** when DLSS Frame Generation is on, e.g. steady real 60 fps at 2x shows 120. Hidden when it cannot be detected; tooltip shows multiplier and breakdown |
 | FT frame time | Off | Median interval between consecutive Presents (1-second window), ms; slowest 5% in tooltip |
 | **System resources** | | |
 | CPU | Off | System-wide CPU utilization |
@@ -75,7 +75,7 @@ The whitelist is **enabled by default and starts empty: an empty whitelist means
 - **FPS**: number of Presents by the capture target in the last second divided by the actual span (at least 4 frames). With multiple swapchains only the densest one is counted, so a frame is never counted twice; Electron / Chromium apps fall back by process name to the GPU process that actually presents.
 - **FT frame time**: median interval between consecutive Presents in the same 1-second window; reciprocal of frame rate (16.7 ms ≈ 60 FPS, 6.9 ms ≈ 144 FPS). The median is not dragged away by a single hitch; the slowest 5% is in the tooltip. It is the submission cadence only — **not display latency or input latency**.
 - **1% Low**: take the slowest 1% frames (rounded up, at least 1 frame) by frame time in the last 10 seconds, average their frame times and take the reciprocal (CapFrameX / MSI Afterburner definition); requires at least 100 frames.
-- **生成帧 (generated / total presented fps)**: total presented frame rate with DLSS Frame Generation (2x–6x) = real frame rate × multiplier.
+- **生成帧 (generated / total presented fps)**: total presented frame rate with **DLSS Frame Generation** (2x–6x; currently verified on DLSS only — FSR Frame Generation / XeSS Frame Generation are not supported, see Known limitations) = real frame rate × multiplier.
   - Measured on real hardware (XC2 + DLSS 2x + RTX 5080 + PresentMon 2.6.0): DLSS generated frames do **not** appear as Present rows in PresentMon's CSV (`FrameType` stays `Application`), so the FPS item stays the real frame rate.
   - Capture uses `--v2_metrics --track_frame_type --write_display_metadata`; the multiplier is inferred from the `PresentId` delta between consecutive real frames (+2 per frame at 2x, +1 with frame generation off, about +1.1 while the game is composed in background). It counts only when the mean delta is close to an integer 2–6 and most deltas share that value; two consecutive snapshots must agree before anything is shown, otherwise the item stays hidden (never shows 0).
   - Tooltip breaks it down, e.g. `DLSS 帧生成 2×：总出屏帧率 120 FPS（真实帧 60 + 生成帧 60）`.
@@ -97,6 +97,7 @@ The whitelist is **enabled by default and starts empty: an empty whitelist means
   - Dynamic Multi Frame Generation changes the multiplier; the window average is used and the item hides when it is unstable.
   - After the game goes to background desktop composition the ratio drops to about 1 and the item hides until it returns to the foreground.
   - Requires administrator privileges (PresentMon capture); when detection fails the item is hidden and nothing is fabricated.
+  - **FSR / XeSS frame generation not supported**: the feature has only been measured and verified with DLSS Frame Generation. If FSR FG / XeSS XeFG report generated frames as separate Present rows, the `PresentId` delta between consecutive rows is about 1, so "生成帧" cannot be detected and hides (it will not misreport); supporting them requires separate validation.
 - **Unavailable items are hidden**: when a metric temporarily has no value (capture not ready, temperature unavailable, no whitelisted program running, etc.) the whole field is hidden; it re-appears when the value returns, and the overlay keeps anchoring to the chosen top-left / top-center / top-right preset (top-center stays centered).
 - **Anti-cheat / security software** may block ETW and make frame metrics unavailable; the UI says "采集被拦截", recovers after the game exits, or use "恢复" in the panel to rebuild capture.
 - **Display-only overlay**: no mouse interaction (always click-through); position is fixed to top-left / top-center / top-right (top-anchored), not placeable into the taskbar area; old custom positions are migrated to the nearest preset (default top-right). The control panel opens from the tray only.
