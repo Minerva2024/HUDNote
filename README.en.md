@@ -26,20 +26,28 @@
 
 ## Features
 
+> **Positioning and usage advice**: this app is designed as an **in-game performance overlay** and is not recommended as a persistent desktop monitor (use Task Manager or a dedicated system monitor for CPU / memory / temperature). Other windowed programs are only meant to be added to the whitelist temporarily to check frame rates.
+>
+> **Whitelist mode (enabled by default, keep it on)**: only programs on the whitelist are captured and shown on the overlay; **an empty whitelist means no capture and no overlay**. Multiple games can be listed and captured at the same time. Turning the whitelist off captures and shows every foreground program indiscriminately, so keeping it on is recommended; see "Process whitelist and capture target" below for how to add programs.
+
 | Item | Default | Notes |
 |---|---|---|
+| **Frame rate** | | |
 | FPS | **On** | Present rate of the capture target (1-second window). Measured at the Present layer; DLSS generated frames do not occupy Present rows, so this stays the **real frame rate** even with frame generation on |
 | 1% Low | **On** | Average frame rate of the slowest 1% frames in the last 10 seconds (CapFrameX / MSI Afterburner definition) |
+| 生成帧 (generated) | Off | **Total presented frame rate (real + generated)** when DLSS Frame Generation is on: steady real 60 fps at 2x shows 120. Hidden when it cannot be detected; tooltip shows multiplier and breakdown |
 | FT frame time | Off | Median interval between consecutive Presents (1-second window), ms; slowest 5% in tooltip |
+| **System resources** | | |
 | CPU | Off | System-wide CPU utilization |
 | Memory | Off | System-wide memory utilization; used / total in tooltip |
 | VRAM | Off | Dedicated VRAM usage, same source as Task Manager |
 | GPU | Off | Whole-GPU utilization (busiest engine), NVIDIA / AMD / Intel |
+| **Temperature** | | |
 | CT | Off | CPU temperature: PawnIO register route when the optional temperature component is installed, otherwise ACPI thermal zone |
 | GT | Off | GPU temperature: WDDM adapter performance data, no driver / no admin needed |
+| **Time** | | |
 | Time | Off | `HH:mm:ss`, default prefix "时", renamable and sortable |
 | Uptime | **On** | Running time of the current capture target process (by PID, Task Manager definition), `HH:mm:ss` |
-| 生成帧 (generated) | Off | **Total presented frame rate (real + generated)** when DLSS Frame Generation is on: steady real 60 fps at 2x shows 120. Hidden when it cannot be detected; tooltip breaks down multiplier, real and generated rates |
 
 A fresh install enables only **FPS, 1% Low and Uptime**. Unchecked metrics do not open counters or hold handles. When a value is unavailable the whole item is hidden — no `N/A` or `--`.
 
