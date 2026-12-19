@@ -35,7 +35,7 @@
 | Frame rate | | |
 | FPS | **On** | Present rate of the capture target, counted over the last second. Measured at the Present layer; DLSS generated frames do not occupy Present rows, so with frame generation on this is still the **real frame rate** |
 | 1% Low | **On** | Average frame rate of the slowest 1% frames in the last 10 seconds, same definition as CapFrameX / MSI Afterburner |
-| 生成帧 (generated) | Off | **DLSS Frame Generation only** (tested; FSR / XeSS not supported). Shows the **total presented frame rate (real + generated)**: steady real 60 fps at 2× reads 120. Hidden when it cannot be detected; the tooltip shows the multiplier and the breakdown |
+| 生成帧 (generated) | Off | **DLSS Frame Generation only** (tested; FSR / XeSS not supported). Shows the **total presented frame rate (real + generated)**: steady real 60 fps at 2× reads 120. Hidden when it cannot be detected |
 | FT frame time | Off | Median interval between consecutive Presents in the last second, in milliseconds. The slowest 5% are in the tooltip |
 | System resources | | |
 | CPU | Off | System-wide CPU utilization |
@@ -87,7 +87,6 @@ The "帧数采集" (frame capture) card in the control panel shows the current t
 - **生成帧 (generated frames)**: the total presented frame rate with DLSS Frame Generation on, equal to the real frame rate times the generation multiplier. The multiplier is the mean of the `PresentId` deltas and may be fractional. Only DLSS Frame Generation has been verified; FSR Frame Generation and XeSS Frame Generation are not supported at all, see "Known limitations".
   - The test setup was XC2 + DLSS 2× + RTX 5080 + PresentMon 2.6.0. In that setup, DLSS generated frames do not show up as separate Present rows in PresentMon's CSV (`FrameType` stays `Application`), so the FPS item keeps showing the real frame rate.
   - Capture uses `--v2_metrics --track_frame_type --write_display_metadata`. The multiplier is inferred from the `PresentId` delta between consecutive real frames: +2 per frame at 2×, +1 with frame generation off, and around +1.1 when the game is in the background under desktop composition. The multiplier is the mean of those deltas, so fractions are allowed: an even multiplier with a few odd deltas mixed in, or a dynamic multiplier landing between integers, is still reported correctly. A value between 1.5 and 6.5 counts as detected, and two consecutive snapshots with close multipliers must agree before the item appears; otherwise the whole item is hidden, never shown as 0.
-  - The tooltip gives the multiplier and the breakdown, for example `DLSS 帧生成 2.0×（平均）：总出屏帧率 120 FPS（真实帧 60 + 生成帧 60）`.
 - **Uptime**: time since the capture target process started, read from its PID the same way Task Manager does, formatted `HH:mm:ss`. Hours are not taken modulo 24: a day and two hours reads `26:05:09`. The timer keeps running in the background; when the capture target switches, the item shows that process's own uptime.
 - **Time**: 24-hour `HH:mm:ss`, with a "时" prefix on the overlay by default. Click the name bubble in settings to rename it or restore the default.
 - **VRAM**: `\GPU Adapter Memory(*)\Dedicated Usage` matched to the right adapter by LUID, same as Task Manager. On multi-GPU systems the adapter with the largest physical VRAM is used; there is no per-GPU switching.

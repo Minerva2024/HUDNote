@@ -631,9 +631,9 @@ namespace PerfOverlay.Views
 
             // v2.3.0：DLSS 帧生成后的总出屏帧率（真实帧 + 生成帧）。
             // 只有识别到稳定倍率才显示（FrameGenOk），识别不到整项隐藏，不填 0。
+            // 生成帧项不挂 tooltip：浮窗不做任何鼠标交互，倍率拆分由「生成帧」与 FPS 两项直接相减可读。
             if (_settings.ShowGenFps)
-                Set("gen", s.FrameGenOk ? ((int)Math.Round(s.GenFps)).ToString() : null,
-                    s.FrameGenOk ? s.FrameGenDetail : null);
+                Set("gen", s.FrameGenOk ? ((int)Math.Round(s.GenFps)).ToString() : null, null);
 
             if (_settings.ShowVram)
             {

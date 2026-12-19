@@ -88,7 +88,6 @@ namespace PerfOverlay.Services
         public bool FrameGenOk;
         public double FrameGenMultiplier;  // 平均出屏倍率（1.5..6.5，允许小数）
         public double GenFps;      // 开启帧生成后的总出屏帧率（真实帧 + 生成帧）
-        public string FrameGenDetail = "";
     }
 
     /// <summary>
@@ -603,14 +602,6 @@ namespace PerfOverlay.Services
                 {
                     snap.FrameGenMultiplier = f.FrameGenMultiplier;
                     snap.GenFps = f.TotalFps;
-                    double genOnly = f.TotalFps - snap.Fps;
-                    if (genOnly < 0) genOnly = 0;
-                    snap.FrameGenDetail = string.Format(
-                        "DLSS 帧生成 {0:0.0}×（平均）：总出屏帧率 {1:0} FPS（真实帧 {2:0} + 生成帧 {3:0}）&#10;"
-                        + "真实帧率即 FPS 项显示的数值（生成帧不占 Present 行）&#10;"
-                        + "倍率取 PresentId 出屏翻转差分的均值，可为小数；"
-                        + "未开帧生成 / 30fps 被垂直同步重复显示时可能识别不出",
-                        f.FrameGenMultiplier, f.TotalFps, snap.Fps, genOnly);
                 }
             }
 
