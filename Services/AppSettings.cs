@@ -62,6 +62,22 @@ namespace PerfOverlay.Services
         /// <summary>生成帧（总出屏帧率）：真实帧 + DLSS 生成帧的合计出屏帧率。</summary>
         [DataMember(Order = 57)] public bool ShowGenFps = false;
 
+        // ---- v2.4.0 新增：CPU / GPU 实时功耗（W），默认关闭 ----
+        [DataMember(Order = 62)] public bool ShowCpuPower = false;
+        [DataMember(Order = 63)] public bool ShowGpuPower = false;
+        [DataMember(Order = 64)] public string NameCpuPower = "";
+        [DataMember(Order = 65)] public string NameGpuPower = "";
+
+        // ---- v2.4.0 分组与逐项标签 ----
+        // 四个固定分组（帧数 / CPU / GPU / 其他）的显示名：空串 = 内置默认名。
+        // 分组顺序与成员固定，不随用户拖动改变；组名与组内项名都可改。
+        [DataMember(Order = 66)] public string NameGroupFps = "";
+        [DataMember(Order = 67)] public string NameGroupCpu = "";
+        [DataMember(Order = 68)] public string NameGroupGpu = "";
+        [DataMember(Order = 69)] public string NameGroupOther = "";
+        /// <summary>不显示名称前缀的项（逗号分隔 key，如 "cpu,ct"）。空串 = 全部显示名称。</summary>
+        [DataMember(Order = 70)] public string HideLabels = "";
+
         /// <summary>
         /// 浮窗定位基准：true = 跟随帧数采集目标窗口（贴在目标窗口客户区内），false = 屏幕工作区定位。
         /// 默认开启。老配置里没有这个字段，反序列化只会得到 false —— 升级用户的「默认开启」
@@ -118,7 +134,7 @@ namespace PerfOverlay.Services
         /// 4 = 新增进程白名单（默认开启）；5 = 取消浮窗拖动/锁定/穿透，位置收敛为三档固定档位（旧自定义位置待归档）。
         /// 新对象直接是 5，旧文件读出来是 0~4。
         /// </summary>
-        [DataMember(Order = 27)] public int SchemaVersion = 5;
+        [DataMember(Order = 27)] public int SchemaVersion = 6;
 
         // ---- 外观 ----
         /// <summary>
@@ -211,8 +227,154 @@ namespace PerfOverlay.Services
         {
             // 新增项一律追加在末尾：老配置里缺的项自动补到末尾，默认顺序不被打乱。
             "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime",
-            "gen"
+            "gen", "cpup", "gpup"
         };
+
+        /// <summary>四个固定分组的 key（顺序即浮窗/面板上的组顺序）。</summary>
+        public static readonly string[] GroupKeys = { "fps", "cpu", "gpu", "other" };
+
+        /// <summary>显示项 → 所属分组（固定归属，不提供跨组移动）。</summary>
+        public static string GroupOf(string key)
+        {
+            switch (key)
+            {
+                case "fps":
+                case "low":
+                case "ft":
+                case "gen":
+                    return "fps";
+                case "cpu":
+                case "ct":
+                case "cpup":
+                    return "cpu";
+                case "gpu":
+                case "vram":
+                case "gt":
+                case "gpup":
+                    return "gpu";
+                default:
+                    return "other";
+            }
+        }
+
+        public static string DefaultGroupName(string group)
+        {
+            switch (group)
+            {
+                case "fps": return "帧数";
+                case "cpu": return "CPU";
+                case "gpu": return "GPU";
+                default: return "其他";
+            }
+        }
+
+        /// <summary>分组显示名：自定义优先，空串回落默认。</summary>
+        public string GroupDisplayName(string group)
+        {
+            string v = RawGroupName(group);
+            return v.Length > 0 ? v : DefaultGroupName(group);
+        }
+
+        public string RawGroupName(string group)
+        {
+            string v;
+            switch (group)
+            {
+                case "fps": v = NameGroupFps; break;
+                case "cpu": v = NameGroupCpu; break;
+                case "gpu": v = NameGroupGpu; break;
+                case "other": v = NameGroupOther; break;
+                default: v = ""; break;
+            }
+            return (v ?? "").Trim();
+        }
+
+        public void SetGroupName(string group, string value)
+        {
+            string v = value == null ? "" : value.Trim();
+            switch (group)
+            {
+                case "fps": NameGroupFps = v; break;
+                case "cpu": NameGroupCpu = v; break;
+                case "gpu": NameGroupGpu = v; break;
+                case "other": NameGroupOther = v; break;
+            }
+        }
+
+        /// <summary>各组内置的项顺序（首次启动 / 未自定义顺序时使用，比旧的平铺默认顺序更符合组内阅读习惯）。</summary>
+        public static string[] DefaultGroupMetricOrder(string group)
+        {
+            switch (group)
+            {
+                case "fps": return new[] { "fps", "low", "ft", "gen" };
+                case "cpu": return new[] { "cpu", "ct", "cpup" };
+                case "gpu": return new[] { "gpu", "vram", "gt", "gpup" };
+                case "other": return new[] { "mem", "clock", "uptime" };
+                default: return new string[0];
+            }
+        }
+
+        /// <summary>
+        /// 按 ItemOrder 排出的组内项顺序（组内相对顺序来自拖动，缺项补末尾）。
+        /// 未设置过 ItemOrder 的老配置用内置组内顺序，不沿用旧平铺顺序（否则 GPU 组会变成 显存/GPU/GT 的怪序）。
+        /// </summary>
+        public List<string> OrderedKeysInGroup(string group)
+        {
+            var result = new List<string>();
+            string[] defs = DefaultGroupMetricOrder(group);
+            if (string.IsNullOrEmpty(ItemOrder))
+            {
+                for (int i = 0; i < defs.Length; i++) result.Add(defs[i]);
+                return result;
+            }
+            var all = OrderedKeys();
+            for (int i = 0; i < all.Count; i++)
+                if (GroupOf(all[i]) == group) result.Add(all[i]);
+            for (int i = 0; i < defs.Length; i++)
+                if (!result.Contains(defs[i])) result.Add(defs[i]);
+            return result;
+        }
+
+        /// <summary>该项是否隐藏名称前缀（逐项开关，独立于全局 ShowLabels）。</summary>
+        public bool IsLabelHidden(string key)
+        {
+            if (string.IsNullOrEmpty(HideLabels) || string.IsNullOrEmpty(key)) return false;
+            string[] parts = HideLabels.Split(',');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string k = (parts[i] ?? "").Trim().ToLowerInvariant();
+                if (k.Length > 0 && k == key.ToLowerInvariant()) return true;
+            }
+            return false;
+        }
+
+        public void SetLabelHidden(string key, bool hidden)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            string k = key.Trim().ToLowerInvariant();
+            if (Array.IndexOf(MetricKeys, k) < 0) return;
+            var list = new List<string>();
+            if (!string.IsNullOrEmpty(HideLabels))
+            {
+                string[] parts = HideLabels.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string p = (parts[i] ?? "").Trim().ToLowerInvariant();
+                    if (p.Length == 0 || Array.IndexOf(MetricKeys, p) < 0 || list.Contains(p)) continue;
+                    list.Add(p);
+                }
+            }
+            int idx = list.IndexOf(k);
+            if (hidden)
+            {
+                if (idx < 0) list.Add(k);      // 已在列表里保持原位置，重复设置不挪动
+            }
+            else if (idx >= 0)
+            {
+                list.RemoveAt(idx);
+            }
+            HideLabels = string.Join(",", list.ToArray());
+        }
 
         /// <summary>浮窗上的默认标签（前缀）。时间默认带「时」前缀（v1.3 起），与其它项一样可改名。</summary>
         public static string DefaultMetricName(string key)
@@ -231,6 +393,8 @@ namespace PerfOverlay.Services
                 case "clock": return "时";
                 case "uptime": return "UP";
                 case "gen": return "生成帧";
+                case "cpup": return "功耗";
+                case "gpup": return "功耗";
                 default: return "";
             }
         }
@@ -294,6 +458,8 @@ namespace PerfOverlay.Services
                 case "clock": v = NameClock; break;
                 case "uptime": v = NameUptime; break;
                 case "gen": v = NameGenFps; break;
+                case "cpup": v = NameCpuPower; break;
+                case "gpup": v = NameGpuPower; break;
             }
             if (string.IsNullOrEmpty(v)) return DefaultMetricName(key);
             return v;
@@ -319,6 +485,8 @@ namespace PerfOverlay.Services
                 case "clock": return NameClock ?? "";
                 case "uptime": return NameUptime ?? "";
                 case "gen": return NameGenFps ?? "";
+                case "cpup": return NameCpuPower ?? "";
+                case "gpup": return NameGpuPower ?? "";
                 default: return "";
             }
         }
@@ -340,6 +508,8 @@ namespace PerfOverlay.Services
                 case "clock": NameClock = v; break;
                 case "uptime": NameUptime = v; break;
                 case "gen": NameGenFps = v; break;
+                case "cpup": NameCpuPower = v; break;
+                case "gpup": NameGpuPower = v; break;
             }
         }
 
@@ -386,13 +556,13 @@ namespace PerfOverlay.Services
         {
             return ShowCpu || ShowMemory || ShowFps || ShowLowFps || ShowVram
                 || ShowClock || ShowGpu || ShowCpuTemp || ShowGpuTemp || ShowFrameTime || ShowUptime
-                || ShowGenFps;
+                || ShowGenFps || ShowCpuPower || ShowGpuPower;
         }
 
-        /// <summary>是否需要向 nvml.dll 要数据（GPU 温度与 GPU 利用率共用一份句柄）。</summary>
+        /// <summary>是否需要向 nvml.dll 要数据（GPU 温度、利用率与功耗共用一份句柄）。</summary>
         public bool NeedsGpuProbe()
         {
-            return ShowGpu || ShowGpuTemp;
+            return ShowGpu || ShowGpuTemp || ShowGpuPower;
         }
 
         /// <summary>
@@ -451,6 +621,20 @@ namespace PerfOverlay.Services
                 }
                 s.SchemaVersion = 5;
             }
+
+            // 2.4.0 新增 CPU/GPU 功耗与分组名/逐项标签隐藏：全部默认「功耗关、组名默认、标签显示」，
+            // 老配置不需要补任何值，只把版本号推到 6 作为后续迁移的分界。
+            if (s.SchemaVersion < 6)
+            {
+                s.SchemaVersion = 6;
+            }
+            if (s.NameCpuPower == null) s.NameCpuPower = "";
+            if (s.NameGpuPower == null) s.NameGpuPower = "";
+            if (s.NameGroupFps == null) s.NameGroupFps = "";
+            if (s.NameGroupCpu == null) s.NameGroupCpu = "";
+            if (s.NameGroupGpu == null) s.NameGroupGpu = "";
+            if (s.NameGroupOther == null) s.NameGroupOther = "";
+            if (s.HideLabels == null) s.HideLabels = "";
 
             // 0.9.6 起有主题了。老配置里没有这个字段，反序列化得到 null，
             // 这里补成 light 并落盘，避免「null / "light"」两种写法在不同地方各自判空。

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.45 MB single file &nbsp;|&nbsp; <b>Version</b> v2.3.0 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.5 MB single file &nbsp;|&nbsp; <b>Version</b> v2.4.0 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -22,7 +22,7 @@
 
 ![PerfOverlay control panel and overlay](docs/screenshot.png)
 
-> Rendered by the current build (v2.3.0): the control panel on the left, and the overlay over dark / light backgrounds on the right.
+> Rendered by the current build (v2.4.0): the control panel on the left, and the overlay over dark / light backgrounds on the right.
 
 ## Features
 
@@ -30,28 +30,34 @@
 >
 > **Whitelist mode (on by default, keep it on)**: only programs on the whitelist get captured and shown on the overlay. An empty whitelist means no capture and no overlay. Several games can be listed and captured at once. If you turn the whitelist off, every foreground program gets captured and displayed without distinction, so there is usually no reason to turn it off. See "Process whitelist and capture target" below for how to add programs.
 
-| Item | Default | Notes |
+| Group / item | Default | Notes |
 |---|---|---|
-| Frame rate | | |
+| **Frame rate** | | |
 | FPS | **On** | Present rate of the capture target, counted over the last second. Measured at the Present layer; DLSS generated frames do not occupy Present rows, so with frame generation on this is still the **real frame rate** |
 | 1% Low | **On** | Average frame rate of the slowest 1% frames in the last 10 seconds, same definition as CapFrameX / MSI Afterburner |
 | 生成帧 (generated) | Off | **DLSS Frame Generation only** (tested; FSR / XeSS not supported). Shows the **total presented frame rate (real + generated)**: steady real 60 fps at 2× reads 120. Hidden when it cannot be detected |
 | FT frame time | Off | Median interval between consecutive Presents in the last second, in milliseconds. The slowest 5% are in the tooltip |
-| System resources | | |
+| **CPU** | | |
 | CPU | Off | System-wide CPU utilization |
-| Memory | Off | System-wide memory utilization; used and total in the tooltip |
-| VRAM | Off | Dedicated VRAM usage, same source as Task Manager |
-| GPU | Off | Whole-GPU utilization from the busiest engine, works on NVIDIA / AMD / Intel |
-| Temperature | | |
 | CT | Off | CPU temperature. With the optional PawnIO temperature component installed it reads the die registers (SMN / MSR) first, otherwise it falls back to the ACPI thermal zone |
+| CPU 功耗 (CPU power) | Off | Real-time CPU package power (W). Reads the Intel RAPL energy counter through PawnIO, smoothed over about a second; hidden when unreadable |
+| **GPU** | | |
+| GPU | Off | Whole-GPU utilization from the busiest engine, works on NVIDIA / AMD / Intel |
+| 显存 (VRAM) | Off | Dedicated VRAM usage, same source as Task Manager |
 | GT | Off | GPU temperature from WDDM adapter performance data; no driver or admin rights needed |
-| Time | | |
+| GPU 功耗 (GPU power) | Off | Real-time GPU board power (W) through NVML (NVIDIA cards); hidden when unreadable |
+| **Other** | | |
+| 内存 (memory) | Off | System-wide memory utilization; used and total in the tooltip |
 | Time | Off | `HH:mm:ss`, with a "时" prefix by default; renamable and sortable |
 | Uptime | **On** | Running time of the current capture target process, read from its PID like Task Manager does, formatted `HH:mm:ss` |
 
 A fresh install turns on only FPS, 1% Low and Uptime. Unchecked metrics do not open counters or hold handles. When a value is unavailable the whole item hides; you will never see `N/A` or `--`.
 
-Display items live in Settings > Display items. Drag to reorder: the left column top-to-bottom, then the right column, is the order on the overlay. Click a name bubble to rename the item on the overlay or restore the default; long names are cut off with an ellipsis.
+The overlay is split into four groups: Frame rate, CPU, GPU and Other, with those names shown by default. In horizontal layout a vertical bar separates the groups; in vertical layout each group title gets its own row. If a group has no checked item, the whole group hides along with its title.
+
+Display items live in Settings > Display items, split into the same four sections. Click a group pill to rename the group; the new name shows on the overlay, and an empty name restores the default. Items inside a group can be dragged as a block to reorder (left column top to bottom, then the right column). They cannot move to another group, and the four groups keep their fixed order. Click a name bubble to rename an item on the overlay or restore its default; long names are cut off with an ellipsis.
+
+Each item also has a small "名" toggle on the right. Turn it off and the overlay shows just the value, without that item's label prefix, which makes the line more compact. Custom names are kept and come back when you turn the toggle on again.
 
 The overlay is display-only. It is always click-through and ignores mouse input: no dragging, no double-click, no context menu. Position is limited to three presets (top-left, top-center, top-right), all anchored to the top edge. Show/hide and exit are in the tray icon's context menu; the control panel also opens from the tray, by double-clicking the icon or choosing "控制面板" in that menu.
 
@@ -93,6 +99,8 @@ The "帧数采集" (frame capture) card in the control panel shows the current t
 - **GPU**: the busiest engine from `\GPU Engine`, the same source Task Manager uses.
 - **CT**: when the optional PawnIO temperature component is installed and readable, the app prefers the embedded AMDFamily17 (AMD Zen1–Zen5) or IntelMSR (Intel Core) module and reads the SMN / MSR registers directly. If the component is missing, unreadable, or stuck on a constant value while the other source keeps moving, it falls back to the firmware ACPI thermal zone. ACPI needs no driver and no admin rights, but plenty of boards only report a fixed placeholder. Installing the temperature component is opt-in: the app opens the official signed installer (about 3.3 MB, requires admin consent). The PawnIO driver itself is not distributed here, and skipping the component does not affect other metrics. PawnIO devices are accessible only to SYSTEM and Administrators, so reading them needs admin rights.
 - **GT**: WDDM adapter performance data, no driver and no admin needed, works on NVIDIA and AMD alike. NVML is used as a fallback when unavailable.
+- **CPU 功耗 (CPU power)**: the IntelMSR module of PawnIO reads the Intel RAPL registers: `0x606` gives the energy unit, `0x611` is the package energy counter. Consecutive readings are differenced into watts and smoothed over about a second. It needs admin rights and the optional PawnIO component (shared with CT; without it the item hides). The item also hides when the CPU is not an Intel Core.
+- **GPU 功耗 (GPU power)**: calls `nvmlDeviceGetPowerUsage` in the driver's `nvml.dll` and converts milliwatts to watts. NVIDIA cards expose it without admin rights; readings usually sit between tens and hundreds of watts.
 
 ## Known limitations
 
@@ -102,6 +110,9 @@ The "帧数采集" (frame capture) card in the control panel shows the current t
 - Invisible over exclusive fullscreen. The app does not inject into games or hook their rendering, and Windows does not compose overlay windows over exclusive fullscreen. Use borderless or windowed fullscreen instead.
 - Detection limits of "生成帧". A 30 fps game doubled to 60 Hz by vsync flips the screen twice per row as well, which looks the same as 2× generation in `PresentId`. With Dynamic Multi Frame Generation the multiplier changes and the app shows the window average with one decimal place; it hides only when the average drops below 1.5 or climbs above 6.5. When the game goes to the background under desktop composition the flip ratio drops to about 1 and the item hides until the game is foreground again. PresentMon capture requires admin rights. When detection fails the item is hidden; no number is made up.
 - FSR / XeSS frame generation is not supported. Only DLSS Frame Generation has been measured; if FSR FG or XeSS XeFG report generated frames as separate Present rows, the `PresentId` delta between rows is around 1, so "生成帧" will not detect anything and will hide rather than show a wrong value. Supporting them would need separate testing.
+- CPU power only supports Intel RAPL on Intel Core processors; AMD is not supported and the item hides. It needs admin rights and the optional PawnIO component (shared with CT), and without the component it hides too. The value is an estimate smoothed over about a second and can differ from tools such as HWiNFO by a few watts.
+- GPU power only supports NVIDIA cards. AMD / Intel cards, or drivers without that export, hide the item.
+- Groups are fixed. Items cannot be dragged into another group, and the four groups keep their order. Group names, in-group order and item names can all be edited.
 - Unavailable values hide the whole item. If a metric has no value for the moment (capture not ready, temperature unreadable, no whitelisted program running, etc.), the label and value both disappear and come back once there is data. When the width changes, the top-left / top-center / top-right presets keep their anchor, with top-center staying centered. Frame-rate items hiding while the foreground app is not presenting is expected, not a capture failure.
 - Anti-cheat or security software may block ETW and make frame metrics unavailable. The UI states "采集被拦截" (capture blocked); it clears after the game exits, or click "恢复" in the panel to rebuild capture.
 - Display-only overlay: no mouse interaction, always click-through. Position is fixed to top-left / top-center / top-right and anchored to the top edge; it cannot be placed in the taskbar area. Old configs with a custom position are migrated on upgrade to the nearest preset, defaulting to top-right. The control panel opens from the tray only.
@@ -113,15 +124,15 @@ The "帧数采集" (frame capture) card in the control panel shows the current t
 
 ## Download and usage
 
-1. Download `PerfOverlay-2.3.0.exe` from [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest).
-2. Run it. On first launch it asks once for administrator rights, which frame capture needs. If you decline, the app still runs, but FPS, 1% Low, FT and generated frames cannot open ETW sessions and stay hidden. CPU, memory, VRAM, GPU, GT and ACPI-based CT (when readable) still work.
+1. Download `PerfOverlay-2.4.0.exe` from [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest).
+2. Run it. On first launch it asks once for administrator rights, which frame capture needs. If you decline, the app still runs, but FPS, 1% Low, FT and generated frames cannot open ETW sessions and stay hidden. CPU, memory, VRAM, GPU, GT and ACPI-based CT (when readable) still work; CPU power hides because it needs PawnIO access.
 3. Double-click the tray icon, or right-click it and choose "控制面板", to open the settings panel.
 4. The whitelist is on by default and empty. Go to Behavior > whitelist programs, click "添加白名单程序", tick the program you want the overlay for and confirm. Nothing is captured or displayed until you do.
 5. The overlay starts at the top-right preset; change it under Behavior > overlay position. Hide, show and exit are all in the tray context menu.
 
 Config lives in `%APPDATA%\PerfOverlay\settings.json`; the capture binary and embedded components are unpacked to `%LOCALAPPDATA%\PerfOverlay\bin\<version>\`. A `tools\PresentMon.exe` next to the exe takes priority. To uninstall, delete those two folders and the exe.
 
-Frame metrics rely on ETW DXGI events and need administrator rights, or an account in the local **Performance Log Users** group. The PawnIO temperature component needs admin as well. Beyond the system-provided .NET Framework 4.8 there are no runtime dependencies.
+Frame metrics rely on ETW DXGI events and need admin rights, or an account in the local **Performance Log Users** group. CT and CPU power share the PawnIO temperature component, which needs admin as well. Beyond the system-provided .NET Framework 4.8 there are no runtime dependencies.
 
 ## Changelog
 
@@ -133,13 +144,13 @@ Release notes for each version are in [Releases](https://github.com/Minerva2024/
 |---|---|---|---|
 | [PresentMon](https://github.com/GameTechDev/PresentMon) | 2.6.0 | MIT (Intel Corporation) | Reads GPU present events for FPS, 1% Low, FT and generated frames |
 | [PawnIO module AMDFamily17](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads AMD SMN registers for CPU temperature (optional) |
-| [PawnIO module IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads Intel MSR registers for CPU temperature (optional) |
+| [PawnIO module IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads Intel MSR registers for CPU temperature and RAPL CPU power (optional) |
 
 All three are embedded in the exe as resources. Full copyright and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `LICENSES/`. The PawnIO driver itself is not distributed here; it is fetched from upstream only when the user clicks install. Apart from these, only WPF, Windows Forms and System.Drawing from .NET Framework are used, with no third-party NuGet runtime dependencies.
 
 ## Credits
 
-This repository (<https://github.com/Minerva2024/PerfOverlay>) is a modified version of [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay). It is forked from the original author BillChen's v1.2.3.1 (MIT, © 2026 BillChen), with heavy changes since v2.x: a Chinese-only UI, a display-only overlay, a process whitelist, follow capture target, no online update, generated-frame display, and more. It is not a release by the original author and has no affiliation with or endorsement from them. The original copyright and license notice is kept in [LICENSE](LICENSE). The screenshots in this README were rendered by this build with `--shot`.
+This repository (<https://github.com/Minerva2024/PerfOverlay>) is a modified version of [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay), forked from the original author BillChen's v1.2.3.1 (MIT, © 2026 BillChen). Since v2.x it has changed quite a bit: the UI is Chinese-only, the overlay is display-only, and it adds a process whitelist, follow capture target, generated-frame display, power readings and grouped display, while dropping the online update. It is not a release by the original author and has no affiliation with or endorsement from them. The original copyright and license notice is kept in [LICENSE](LICENSE). The screenshots in this README were rendered by this build with `--shot`.
 
 ## License
 

@@ -145,7 +145,8 @@ namespace PerfOverlay.Services
             bool defaultOff = !fresh.ShowGenFps;
             var keys = fresh.OrderedKeys();
             bool tail = keys.Count == AppSettings.MetricKeys.Length
-                        && keys[keys.Count - 1] == "gen"
+                        && keys[keys.Count - 3] == "gen"
+                        && keys[keys.Count - 2] == "cpup" && keys[keys.Count - 1] == "gpup"
                         && keys[0] == "fps" && keys[1] == "low"
                         && !keys.Contains("app");
             var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
@@ -646,7 +647,7 @@ namespace PerfOverlay.Services
 
             var fresh = new AppSettings();
             check("新配置默认右上档、无旧偏移",
-                fresh.HAlign == 2 && fresh.CenterOffsetX == 0 && fresh.SchemaVersion == 5,
+                fresh.HAlign == 2 && fresh.CenterOffsetX == 0 && fresh.SchemaVersion == 6,
                 "HAlign=" + fresh.HAlign + " SchemaVersion=" + fresh.SchemaVersion);
             check("锁定位置 / 鼠标穿透字段已从配置移除",
                 typeof(AppSettings).GetField("LockPosition") == null
@@ -669,12 +670,12 @@ namespace PerfOverlay.Services
 
             var migFixed = AppSettings.Migrate(read("{\"ShowFps\":true,\"SchemaVersion\":4,\"HAlign\":1,\"OffsetX\":-611,\"OffsetY\":20}"));
             check("迁移：三档配置清偏移并升到 v5",
-                migFixed.SchemaVersion == 5 && migFixed.HAlign == 1 && migFixed.OffsetX == 0 && migFixed.OffsetY == 0,
+                migFixed.SchemaVersion >= 5 && migFixed.HAlign == 1 && migFixed.OffsetX == 0 && migFixed.OffsetY == 0,
                 "Schema=" + migFixed.SchemaVersion + " HAlign=" + migFixed.HAlign + " OX=" + migFixed.OffsetX);
 
             var migCustom = AppSettings.Migrate(read("{\"ShowFps\":true,\"SchemaVersion\":4,\"HAlign\":-1,\"CenterOffsetX\":-123.5}"));
             check("迁移：自定义位置保留待归档信息",
-                migCustom.SchemaVersion == 5 && migCustom.HAlign == -1 && Math.Abs(migCustom.CenterOffsetX + 123.5) < 0.001,
+                migCustom.SchemaVersion >= 5 && migCustom.HAlign == -1 && Math.Abs(migCustom.CenterOffsetX + 123.5) < 0.001,
                 "Schema=" + migCustom.SchemaVersion + " HAlign=" + migCustom.HAlign + " CX=" + migCustom.CenterOffsetX);
 
             var c1 = read(write(new AppSettings { HAlign = 1 }));
@@ -874,6 +875,156 @@ namespace PerfOverlay.Services
             w(string.Format("  采集自恢复：通过 {0} 项，失败 {1} 项", pass, fail));
         }
 
+        /// <summary>
+        /// v2.4.0：四分组（帧数 / CPU / GPU / 其他）固定归属、组名可改、逐项隐藏名称、
+        /// CPU/GPU 功耗显示项（默认关、老配置保持关）。纯配置逻辑 + 探针可用性实测。
+        /// </summary>
+        private static void RunGroupPowerChecks(Action<string> w)
+        {
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            var fresh = new AppSettings();
+            check("新显示项「CPU 功耗 / GPU 功耗」默认关闭",
+                !fresh.ShowCpuPower && !fresh.ShowGpuPower, "");
+            check("MetricKeys 末尾追加 cpup / gpup",
+                AppSettings.MetricKeys.Length == 14
+                && AppSettings.MetricKeys[12] == "cpup" && AppSettings.MetricKeys[13] == "gpup", "");
+
+            // 1) 分组归属：每个 key 恰属一组，四组默认成员固定
+            int mapped = 0;
+            bool groupOk = true;
+            var seen = new System.Collections.Generic.HashSet<string>();
+            foreach (string k in AppSettings.MetricKeys)
+            {
+                string g = AppSettings.GroupOf(k);
+                if (Array.IndexOf(AppSettings.GroupKeys, g) < 0 || !seen.Add(k)) groupOk = false;
+                else mapped++;
+            }
+            foreach (string g in AppSettings.GroupKeys)
+            {
+                foreach (string k in AppSettings.DefaultGroupMetricOrder(g))
+                    if (AppSettings.GroupOf(k) != g || Array.IndexOf(AppSettings.MetricKeys, k) < 0) groupOk = false;
+            }
+            check("每个显示项恰属一个固定分组（4 组 / 14 项）",
+                groupOk && mapped == AppSettings.MetricKeys.Length
+                && AppSettings.DefaultGroupMetricOrder("fps").Length == 4
+                && AppSettings.DefaultGroupMetricOrder("cpu").Length == 3
+                && AppSettings.DefaultGroupMetricOrder("gpu").Length == 4
+                && AppSettings.DefaultGroupMetricOrder("other").Length == 3, "");
+
+            check("默认组名：帧数 / CPU / GPU / 其他",
+                fresh.GroupDisplayName("fps") == "帧数" && fresh.GroupDisplayName("cpu") == "CPU"
+                && fresh.GroupDisplayName("gpu") == "GPU" && fresh.GroupDisplayName("other") == "其他", "");
+
+            fresh.SetGroupName("cpu", "处理器");
+            bool grpRenamed = fresh.GroupDisplayName("cpu") == "处理器";
+            fresh.SetGroupName("cpu", "");
+            check("分组可改名，清空回落默认",
+                grpRenamed && fresh.GroupDisplayName("cpu") == "CPU", "");
+
+            // 2) 组内默认顺序 & 自定义顺序
+            var og = fresh.OrderedKeysInGroup("gpu");
+            bool gpuDef = og.Count == 4 && og[0] == "gpu" && og[1] == "vram" && og[2] == "gt" && og[3] == "gpup";
+            fresh.SetOrder(new[] { "low", "fps", "gt", "vram" });
+            var ofps = fresh.OrderedKeysInGroup("fps");
+            var ogpus = fresh.OrderedKeysInGroup("gpu");
+            check("组内默认顺序（GPU：GPU/显存/GT/功耗）", gpuDef, string.Join(",", og.ToArray()));
+            check("ItemOrder 决定组内相对顺序，缺项补末尾",
+                ofps.Count == 4 && ofps[0] == "low" && ofps[1] == "fps" && ofps[2] == "ft" && ofps[3] == "gen"
+                && ogpus[0] == "gt" && ogpus[1] == "vram" && ogpus[2] == "gpu" && ogpus[3] == "gpup", "");
+
+            // 3) 逐项隐藏名称
+            var hl = new AppSettings();
+            bool hideDef = !hl.IsLabelHidden("ct") && !hl.IsLabelHidden("fps");
+            hl.SetLabelHidden("ct", true);
+            hl.SetLabelHidden("cpu", true);
+            hl.SetLabelHidden("ct", true);         // 重复不叠加
+            hl.SetLabelHidden("bogus", true);      // 未知 key 丢弃
+            bool hideSet = hl.IsLabelHidden("ct") && hl.IsLabelHidden("cpu") && !hl.IsLabelHidden("fps")
+                           && hl.HideLabels == "ct,cpu";
+            hl.SetLabelHidden("ct", false);
+            bool hideClear = !hl.IsLabelHidden("ct") && hl.IsLabelHidden("cpu") && hl.HideLabels == "cpu";
+            check("逐项隐藏名称：默认全显示 / 开关独立 / 去重与白名单", hideDef && hideSet && hideClear,
+                "[" + hl.HideLabels + "]");
+
+            // 4) JSON 往返 & 旧配置迁移（SchemaVersion 5 → 6）
+            var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
+            Func<string, AppSettings> read = text =>
+            {
+                using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+                    return AppSettings.Migrate((AppSettings)ser.ReadObject(ms));
+            };
+            Func<AppSettings, string> write = o =>
+            {
+                using (var ms = new MemoryStream())
+                {
+                    ser.WriteObject(ms, o);
+                    return Encoding.UTF8.GetString(ms.ToArray());
+                }
+            };
+            var o2 = new AppSettings { ShowCpuPower = true, ShowGpuPower = true };
+            o2.SetGroupName("gpu", "显卡");
+            o2.SetLabelHidden("gt", true);
+            var back = read(write(o2));
+            check("功耗开关 / 组名 / 隐藏名称 JSON 往返一致",
+                back.ShowCpuPower && back.ShowGpuPower
+                && back.GroupDisplayName("gpu") == "显卡" && back.IsLabelHidden("gt") && !back.IsLabelHidden("fps")
+                && back.SchemaVersion >= 6, "");
+
+            var old5 = read("{\"ShowFps\":true,\"SchemaVersion\":5}");
+            check("旧配置（v5）升级：功耗默认关、组名默认、标签全显示、版本到 6",
+                !old5.ShowCpuPower && !old5.ShowGpuPower
+                && old5.GroupDisplayName("fps") == "帧数" && old5.GroupDisplayName("cpu") == "CPU"
+                && old5.GroupDisplayName("gpu") == "GPU" && old5.GroupDisplayName("other") == "其他"
+                && !old5.IsLabelHidden("ct") && !old5.IsLabelHidden("cpu")
+                && old5.SchemaVersion >= 6, "v=" + old5.SchemaVersion);
+            var oldOff = read("{\"ShowFps\":true,\"ShowCpuPower\":false,\"ShowGpuPower\":false,\"SchemaVersion\":6}");
+            check("用户关掉功耗后保存不被迁移重新打开",
+                !oldOff.ShowCpuPower && !oldOff.ShowGpuPower, "");
+
+            // 5) 探针可用性（读不到不算失败，记录原因；读到则校验量程）
+            var nv = new NvmlProbe();
+            bool nvInit = nv.EnsureInit();
+            double gpW = 0;
+            string gpWhy = "";
+            bool gpOk = nvInit && nv.TryReadPower(out gpW, out gpWhy);
+            w(string.Format("  GPU 功耗探针: NVML={0}  PowerAvailable={1}  读取={2}",
+                nvInit ? "就绪" : "不可用", nv.PowerAvailable,
+                gpOk ? string.Format("{0:0.0} W", gpW) : ("未读到（" + (gpWhy.Length > 0 ? gpWhy : nv.Status) + "）")));
+            check("GPU 功耗（N 卡）：读到则量程合理", !gpOk || (gpW >= 0 && gpW <= 1200), "");
+            nv.Dispose();
+
+            var cp = new CpuPowerProbe();
+            bool cpProbe = cp.Probe();
+            double cpW = 0;
+            string cpWhy = "";
+            bool cpOk = false;
+            if (cpProbe)
+            {
+                Thread.Sleep(350);
+                cpOk = cp.TryRead(out cpW, out cpWhy);
+            }
+            string cpState = cp.State;
+            w(string.Format("  CPU 功耗探针: 状态={0}  就绪={1}  读取={2}{3}",
+                cpState.Length > 0 ? cpState : "(未探测)", cpProbe,
+                cpOk ? string.Format("{0:0.0} W", cpW) : "未读到",
+                cpWhy.Length > 0 ? "（" + cpWhy + "）" : ""));
+            bool knownState = cpState == "ready" || cpState == "unsupported" || cpState == "not_installed"
+                              || cpState == "no_access" || cpState == "module_missing"
+                              || cpState == "module_failed" || cpState == "read_failed";
+            check("CPU 功耗（RAPL）：状态可解释、读到则量程合理",
+                knownState && (!cpOk || (cpW > 0 && cpW <= 1000)), cpState);
+            cp.Dispose();
+
+            w(string.Format("  分组/功耗：通过 {0} 项，失败 {1} 项", pass, fail));
+        }
+
         public static void Run()
         {            var sb = new StringBuilder();
             Action<string> w = line => sb.AppendLine(line);
@@ -904,11 +1055,11 @@ namespace PerfOverlay.Services
             var cfg = SettingsStore.Load();
             w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}  （旧字段 ShowTemp={3}）",
                 cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp, cfg.ShowTemp));
-            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 生成帧={11} 跟随采集目标={12} 白名单={13}",
+            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 生成帧={11} CPU功耗={12} GPU功耗={13} 跟随采集目标={14} 白名单={15}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
                 OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime),
-                OnOff(cfg.ShowGenFps),
+                OnOff(cfg.ShowGenFps), OnOff(cfg.ShowCpuPower), OnOff(cfg.ShowGpuPower),
                 OnOff(cfg.FollowTargetWindow), OnOff(cfg.WhitelistEnabled)));
             w("配置来源: " + (File.Exists(SettingsStore.FilePath) ? SettingsStore.FilePath : "无配置文件（首启默认值）"));
             RunSettingsMigrationChecks(w);
@@ -1109,6 +1260,10 @@ namespace PerfOverlay.Services
 
             w("--- 帧生成识别（DLSS，估算：真实帧 / 生成帧）---");
             RunFrameGenChecks(w);
+            w("");
+
+            w("--- 分组显示 / 逐项名称 / 功耗（v2.4.0）---");
+            RunGroupPowerChecks(w);
             w("");
 
             w("--- ETW 会话清理（不得误杀当前采集会话）---");

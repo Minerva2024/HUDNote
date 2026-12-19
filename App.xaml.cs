@@ -1724,165 +1724,131 @@ namespace PerfOverlay
             if (!subOk) fails++;
             sb.AppendLine("   子窗排版   = " + subDetail + " => " + (subOk ? "OK" : "FAIL"));
 
-            // ---- 「显示项目」：v1.2.0 起是可拖动模块（UniformGrid 两列；v1.3 起 11 项，含运行时长）----
-            // 断言按用户要的三件事写：
-            //   1) 逻辑顺序 = 左列自上而下，再右列自上而下（左列 (n+1)/2 项，同一顺序也是浮窗顺序）；
-            //   2) 组内（开关/名称气泡）与组外（模块之间）间距恒定，且没有三横线手柄；
-            //   3) 改名不会把模块挤变形 —— 气泡宽度固定，长名字只在气泡内省略。
-            // 老断言（写死下标 5 的「左右各 5 项」、固定行距）在模块化之后已经失效，
-            // 它量的是「两列网格」，而现在是「两列模块」。
-            var modules = w.MetricModules();
-            var modRect = new System.Windows.Rect[modules.Length];
-            for (int i = 0; i < modules.Length; i++)
-            {
-                var p = modules[i].TranslatePoint(new System.Windows.Point(0, 0), w);
-                modRect[i] = new System.Windows.Rect(p.X, p.Y, modules[i].ActualWidth, modules[i].ActualHeight);
-            }
-            int modCount = modules.Length;
-            bool modCountOk = modCount == AppSettings.MetricKeys.Length;
-
-            // 两列：所有模块的左缘只允许落在两个值上（1.25 DPI 的量化误差 0.8 DIP，容差给 1）
-            bool modTwoCols = modCount >= 2;
-            double colLeft0 = modCount > 0 ? modRect[0].Left : 0;
-            double colLeft1 = modCount > 1 ? modRect[1].Left : 0;
-            if (modCount >= 2 && colLeft1 - colLeft0 < 40) modTwoCols = false;
-
-            // 逐个模块核对「网格坐标」：第 i 个必须落在第 i%2 列、第 i/2 行
-            bool modGrid = modTwoCols;
-            bool modEqualW = true;
+            // ---- 「显示项目」：v2.4.0 起按四个固定分组（帧数 / CPU / GPU / 其他）分块 ----
+            // 每组 = 组名胶囊（点击改名）+ 两列模块网格（UniformGrid）。断言：
+            //   1) 每组的项齐全且只属于该组，组内按列优先排布；
+            //   2) 模块等宽、行距恒定、互不重叠，开关/名称气泡/「名称」小开关都在模块内；
+            //   3) 文字放得下（开关文案不被压窄），每组都有组头胶囊。
+            bool modCountOk, modTwoCols = true, modGrid = true, modEqualW = true, modRowsEven = true;
+            bool modApart = true, metTextFits = true, metInside = true, logicalGrid = true;
+            double colGapDip = 0, rowPitch = 0;
             var gridBad = new StringBuilder();
-            double rowPitch = 0;
-            for (int i = 0; i < modCount; i++)
-            {
-                int wantCol = i % 2;
-                int wantRow = i / 2;
-                double wantLeft = wantCol == 0 ? colLeft0 : colLeft1;
-                if (Math.Abs(modRect[i].Left - wantLeft) > 1.0)
-                {
-                    modGrid = false;
-                    gridBad.AppendFormat("#{0}(左{1:0.0}≠{2:0.0}) ", i, modRect[i].Left, wantLeft);
-                }
-                // 行号对应的 Top 基准取该行首列那个模块
-                int baseIdx = wantRow * 2;
-                if (baseIdx < modCount && Math.Abs(modRect[i].Top - modRect[baseIdx].Top) > 1.0)
-                {
-                    modGrid = false;
-                    gridBad.AppendFormat("#{0}(上{1:0.0}≠{2:0.0}) ", i, modRect[i].Top, modRect[baseIdx].Top);
-                }
-                // 等宽只对「没吃右边距」的行成立：CT 行要在气泡右侧多放一枚感叹号，
-                // 它把 7 DIP 的列间距让给自己，所以恰好宽 7 —— 这是设计，不是错位。
-                bool wideRow = modules[i].Tag as string == "ct";
-                double wTol = wideRow ? 8.0 : 1.0;
-                if (Math.Abs(modRect[i].Width - modRect[0].Width) > wTol) modEqualW = false;
-                if (i >= 2 && rowPitch == 0) rowPitch = modRect[2].Top - modRect[0].Top;
-            }
-
-            // 行距恒定：同一列上相邻两行的间距必须处处相同（模块少写一个 Margin 只会让下面那项贴上来）
-            bool modRowsEven = true;
             var rowGapDetail = new StringBuilder();
-            double[] colGapsX = new double[Math.Max(0, modCount / 2 - 1)];
-            for (int r = 1; r * 2 + 1 < modCount; r++)
-            {
-                double g = modRect[r * 2].Top - modRect[(r - 1) * 2].Top;
-                if (Math.Abs(g - rowPitch) > 0.5)
-                {
-                    modRowsEven = false;
-                    rowGapDetail.AppendFormat("行{0}距{1:0.0}≠{2:0.0} ", r, g, rowPitch);
-                }
-                if (r < colGapsX.Length) colGapsX[r] = g;
-            }
-            // 列间空隙：模块宽度 + 空隙 = 两列左缘之差（7 DIP 是模块右边距，两侧拼起来是一条缝）
-            double colPitch = modCount >= 2 ? colLeft1 - colLeft0 : 0;
-            double colGapDip = colPitch - (modCount >= 2 ? modRect[0].Width : 0);
-
-            // 模块之间不许重叠（改名把格子挤宽、或 Margin 写成负数时最先出现的就是这个）
-            bool modApart = true;
-            for (int i = 0; i < modCount && modApart; i++)
-            {
-                for (int j = i + 1; j < modCount; j++)
-                {
-                    var a = modRect[i];
-                    var b = modRect[j];
-                    if (a.Left < b.Right - 0.5 && b.Left < a.Right - 0.5
-                        && a.Top < b.Bottom - 0.5 && b.Top < a.Bottom - 0.5)
-                    {
-                        modApart = false;
-                        gridBad.AppendFormat("重叠#{0}-#{1} ", i, j);
-                        break;
-                    }
-                }
-            }
-
-            // 文字够不够、名称框有没有跑到模块外面、开关有没有被名称框挤窄
-            bool metTextFits = true, metInside = true;
             var tight = new StringBuilder();
-            for (int i = 0; i < modCount; i++)
-            {
-                string key = w.MetricKeyOf(modules[i]);
-                var cbx = w.MetricSwitchFor(key) as System.Windows.Controls.CheckBox;
-                if (cbx == null) { metInside = false; tight.Append("缺开关:").Append(key).Append(' '); continue; }
-                string label = cbx.Content == null ? "" : cbx.Content.ToString();
-                double needW = TextWidthDip(label, 13, FontWeights.Normal);
-                double avail = cbx.ActualWidth - 40 - 12;      // 轨道占 40，内边距 12
-                if (needW > avail + 0.5)
-                {
-                    metTextFits = false;
-                    tight.AppendFormat("{0}({1:0.0}>{2:0.0}) ", label, needW, avail);
-                }
+            var logicalBad = new StringBuilder();
+            double px = 1.5 / (dpi > 0 ? dpi : 1.0);
 
-                var cbPos = cbx.TranslatePoint(new System.Windows.Point(0, 0), w);
-                if (cbPos.X < modRect[i].Left - 0.5
-                    || cbPos.X + cbx.ActualWidth > modRect[i].Right + 0.5)
+            var modules = w.MetricModules();
+            int modCount = modules.Length;
+            modCountOk = modCount == AppSettings.MetricKeys.Length;
+
+            var seen = new System.Collections.Generic.HashSet<string>();
+            double refWidth = double.NaN;
+            double refColPitch = double.NaN;
+            foreach (string g in AppSettings.GroupKeys)
+            {
+                var host = w.GroupHostForAudit(g) as System.Windows.Controls.Primitives.UniformGrid;
+                if (host == null) { modGrid = false; gridBad.Append("缺组:" + g + " "); continue; }
+                int n = host.Children.Count;
+                var kids = new System.Windows.FrameworkElement[n];
+                var r = new System.Windows.Rect[n];
+                for (int i = 0; i < n; i++)
                 {
-                    metInside = false;
-                    tight.Append("开关出格:").Append(key).Append(' ');
+                    kids[i] = host.Children[i] as System.Windows.FrameworkElement;
+                    var p = kids[i].TranslatePoint(new System.Windows.Point(0, 0), w);
+                    r[i] = new System.Windows.Rect(p.X, p.Y, kids[i].ActualWidth, kids[i].ActualHeight);
                 }
-                var box = w.MetricNameBoxFor(key);
-                if (box != null)
+                if (n < 2) { modTwoCols = false; continue; }
+                double col0 = r[0].Left, col1 = r[1].Left;
+                if (col1 - col0 < 40) { modTwoCols = false; gridBad.Append("组" + g + "列距过小 "); }
+                double pitch = col1 - col0 - r[0].Width;
+                if (double.IsNaN(refColPitch)) refColPitch = pitch;
+                else if (Math.Abs(pitch - refColPitch) > 1.0) gridBad.AppendFormat("组{0}列缝{1:0.0}≠{2:0.0} ", g, pitch, refColPitch);
+                colGapDip = pitch;
+                for (int i = 0; i < n; i++)
                 {
-                    var bp = box.TranslatePoint(new System.Windows.Point(0, 0), w);
-                    // 名称框必须在模块内、且不压到开关。
-                    // 容差取「一个半设备像素」而不是 0.5 DIP：Grid 在 UseLayoutRounding 下
-                    // 按设备像素取整 star 列，1.25 DPI 时列总宽会比 ActualWidth 多 0.8 DIP ——
-                    // 那是半像素对齐，肉眼不可见；写死 0.5 会把它误报成十条出格。
-                    // 取 1.5 倍是为了躲开「差值恰好等于 1 像素」时的浮点抖动（215.2+0.8
-                    // 在 double 里是 215.99999，左列报、右列不报，纯属舍入差异）。
-                    double px = 1.5 / (dpi > 0 ? dpi : 1.0);
-                    if (bp.X + box.ActualWidth > modRect[i].Right + px || bp.X < cbPos.X - 0.5)
+                    string key = w.MetricKeyOf(kids[i]);
+                    if (AppSettings.GroupOf(key) != g) { modGrid = false; gridBad.AppendFormat("{0}不在组{1} ", key, g); }
+                    if (!seen.Add(key)) gridBad.AppendFormat("重复:{0} ", key);
+                    int wantCol = i % 2, wantRow = i / 2;
+                    double wantLeft = wantCol == 0 ? col0 : col1;
+                    if (Math.Abs(r[i].Left - wantLeft) > 1.0) { modGrid = false; gridBad.AppendFormat("{0}(左{1:0.0}≠{2:0.0}) ", key, r[i].Left, wantLeft); }
+                    int baseIdx = wantRow * 2;
+                    if (Math.Abs(r[i].Top - r[baseIdx].Top) > 1.0) { modGrid = false; gridBad.AppendFormat("{0}(上{1:0.0}≠{2:0.0}) ", key, r[i].Top, r[baseIdx].Top); }
+                    if (double.IsNaN(refWidth)) refWidth = r[i].Width;
+                    else if (Math.Abs(r[i].Width - refWidth) > 1.0) modEqualW = false;
+
+                    var cbx = w.MetricSwitchFor(key) as System.Windows.Controls.CheckBox;
+                    if (cbx == null) { metInside = false; tight.Append("缺开关:").Append(key).Append(' '); continue; }
+                    string label = cbx.Content == null ? "" : cbx.Content.ToString();
+                    double needW = TextWidthDip(label, 13, FontWeights.Normal);
+                    double avail = cbx.ActualWidth - 40 - 12;
+                    if (needW > avail + 0.5) { metTextFits = false; tight.AppendFormat("{0}({1:0.0}>{2:0.0}) ", label, needW, avail); }
+                    var cbPos = cbx.TranslatePoint(new System.Windows.Point(0, 0), w);
+                    if (cbPos.X < r[i].Left - 0.5 || cbPos.X + cbx.ActualWidth > r[i].Right + 0.5) { metInside = false; tight.Append("开关出格:").Append(key).Append(' '); }
+                    var box = w.MetricNameBoxFor(key);
+                    if (box != null)
                     {
-                        metInside = false;
-                        tight.AppendFormat("名字框出格:{0}(框 {1:0.0}..{2:0.0} / 模 {3:0.0}..{4:0.0}) ",
-                            key, bp.X, bp.X + box.ActualWidth, modRect[i].Left, modRect[i].Right);
+                        var bp = box.TranslatePoint(new System.Windows.Point(0, 0), w);
+                        if (bp.X + box.ActualWidth > r[i].Right + px || bp.X < cbPos.X - 0.5) { metInside = false; tight.AppendFormat("名字框出格:{0} ", key); }
+                    }
+                    var tog = w.LabelToggleForAudit(key);
+                    if (tog == null) { metInside = false; tight.Append("缺名称开关:").Append(key).Append(' '); }
+                    else
+                    {
+                        var tp = tog.TranslatePoint(new System.Windows.Point(0, 0), w);
+                        if (tp.X < r[i].Left - px || tp.X + tog.ActualWidth > r[i].Right + px) { metInside = false; tight.Append("名称开关出格:").Append(key).Append(' '); }
+                    }
+                    if (r[i].Left < rects[0].Left - 0.5 || r[i].Right > rects[0].Right + 0.5) metInside = false;
+                }
+                for (int rr = 1; rr * 2 < n; rr++)
+                {
+                    double gtop = r[rr * 2].Top - r[(rr - 1) * 2].Top;
+                    if (rowPitch == 0) rowPitch = gtop;
+                    else if (Math.Abs(gtop - rowPitch) > 0.5)
+                    {
+                        modRowsEven = false;
+                        rowGapDetail.AppendFormat("组{0}行{1}距{2:0.0}≠{3:0.0} ", g, rr, gtop, rowPitch);
                     }
                 }
-                if (modRect[i].Left < rects[0].Left - 0.5 || modRect[i].Right > rects[0].Right + 0.5)
-                    metInside = false;
-            }
-
-            // 逻辑顺序 → 物理格：左列第 k 项在 #2k，右列第 k 项在 #(2(k-half)+1)。
-            // half = (n+1)/2 是左列行数（10 项时是 5，11 项时是 6）—— 按实际项数算，不写死。
-            // 只验「两列网格」不够 —— 上一版就是网格对了但顺序是行优先，被用户当场指出。
-            bool logicalGrid = true;
-            var logicalBad = new StringBuilder();
-            var logicalOrder = w.MetricOrderForAudit;
-            int gridHalf = (modCount + 1) / 2;
-            for (int k = 0; k < logicalOrder.Length; k++)
-            {
-                int want = k < gridHalf ? k * 2 : (k - gridHalf) * 2 + 1;
-                int got = w.MetricPhysicalIndexForAudit(logicalOrder[k]);
-                if (got != want)
+                for (int i = 0; i < n && modApart; i++)
                 {
-                    logicalGrid = false;
-                    logicalBad.AppendFormat("{0}→#{1}≠#{2} ", logicalOrder[k], got, want);
+                    for (int j = i + 1; j < n; j++)
+                    {
+                        if (r[i].Left < r[j].Right - 0.5 && r[j].Left < r[i].Right - 0.5
+                            && r[i].Top < r[j].Bottom - 0.5 && r[j].Top < r[i].Bottom - 0.5)
+                        {
+                            modApart = false;
+                            gridBad.AppendFormat("重叠:{0}-{1} ", w.MetricKeyOf(kids[i]), w.MetricKeyOf(kids[j]));
+                            break;
+                        }
+                    }
                 }
+                var logical = w.GroupOrderForAudit(g);
+                int gh = (n + 1) / 2;
+                for (int k = 0; k < logical.Length; k++)
+                {
+                    int want = k < gh ? k * 2 : (k - gh) * 2 + 1;
+                    int got = w.MetricPhysicalIndexForAudit(logical[k]);
+                    if (got != want) { logicalGrid = false; logicalBad.AppendFormat("{0}→#{1}≠#{2} ", logical[k], got, want); }
+                }
+                var pill = w.GroupPillForAudit(g);
+                if (pill == null || string.IsNullOrEmpty(w.GroupHeaderTextForAudit(g))) { modGrid = false; gridBad.Append("缺组头:" + g + " "); }
             }
+            if (seen.Count != modCount || modCount != AppSettings.MetricKeys.Length) modCountOk = false;
             int gripCount = w.MetricGripCount;
             bool noGrip = gripCount == 0;
             if (!logicalGrid || !noGrip) fails++;
 
-            bool metricsOk = modCountOk && modGrid && modEqualW && modRowsEven && modApart
+            bool metricsOk = modCountOk && modTwoCols && modGrid && modEqualW && modRowsEven && modApart
                              && metTextFits && metInside && logicalGrid && noGrip;
             if (!metricsOk) fails++;
+            var modRect = new System.Windows.Rect[modCount];
+            for (int i = 0; i < modCount; i++)
+            {
+                var p = modules[i].TranslatePoint(new System.Windows.Point(0, 0), w);
+                modRect[i] = new System.Windows.Rect(p.X, p.Y, modules[i].ActualWidth, modules[i].ActualHeight);
+            }
 
             // 「行为」开关（v1.3 起五项）按行优先两列排布（左/右、左/右、左）：列内左对齐、
             // 同一行顶对齐、列间有缝、文字放得下。「开机自动启动」「显示托盘图标」「跟随采集目标」
@@ -2201,12 +2167,7 @@ namespace PerfOverlay
             sb.AppendLine(string.Format("   蓝底占比  = {0}%（阈值 25%，不随主题切近黑底）=> {1}",
                 bluePct, logoBlue ? "OK" : "FAIL"));
 
-            // ---- 感叹号点亮时的 CT 行 ----
-            // 它平时是 Collapsed，光看默认布局等于没测。这里临时点亮再量四件事：
-            //   1) 在气泡右侧、中间留出空隙（它原来挤在名称右边，气泡一靠左就被压住）；
-            //   2) 不越出卡片内容区；
-            //   3) 不把气泡挤走（点亮前后气泡左沿必须一致）；
-            //   4) CT 行的气泡左沿仍与同列下一行对齐 —— 多出来的宽度全花在气泡右侧。
+            // ---- 感叹号点亮时的 CPU 组标题行（v2.4.0 起挂在 CPU 组头胶囊右侧）----
             string warnLine;
             bool warnOk = true;
             {
@@ -2214,40 +2175,41 @@ namespace PerfOverlay
                 var chk = row[0];
                 var btn = row[1];
                 double chkBefore = chk.ActualWidth;
-
-                var bubble = w.MetricNameBoxFor("ct");
-                var peer = w.MetricNameBoxFor("gt");
-                double bubBefore = bubble == null ? 0 : bubble.TranslatePoint(new System.Windows.Point(0, 0), w).X;
+                var cpuPill = w.GroupPillForAudit("cpu");
+                var cpuHost = w.GroupHostForAudit("cpu");
+                double pillBefore = cpuPill == null ? 0 : cpuPill.TranslatePoint(new System.Windows.Point(0, 0), w).X;
+                double hostBefore = cpuHost == null ? 0 : cpuHost.TranslatePoint(new System.Windows.Point(0, 0), w).Y;
 
                 btn.Visibility = System.Windows.Visibility.Visible;
                 w.UpdateLayout();
 
-                var chkT = chk.TransformToAncestor(w).Transform(new System.Windows.Point(0, 0));
                 var btnT = btn.TransformToAncestor(w).Transform(new System.Windows.Point(0, 0));
+                var pillT = cpuPill.TransformToAncestor(w).Transform(new System.Windows.Point(0, 0));
                 var cardT = w.Cards()[0].TransformToAncestor(w).Transform(new System.Windows.Point(0, 0));
 
                 double btnLeft = btnT.X;
                 double btnRight = btnLeft + btn.ActualWidth;
-                double limitRight = cardT.X + w.Cards()[0].ActualWidth - 2;   // 卡片内边距 15，允许借 2 DIP 余量
+                double pillRight = pillT.X + cpuPill.ActualWidth;
+                double cardRight = cardT.X + w.Cards()[0].ActualWidth;
+                double warnGap = btnLeft - pillRight;
+                double pillAfter = cpuPill.TranslatePoint(new System.Windows.Point(0, 0), w).X;
+                double hostAfter = cpuHost.TranslatePoint(new System.Windows.Point(0, 0), w).Y;
 
-                double bubLeft = bubble.TranslatePoint(new System.Windows.Point(0, 0), w).X;
-                double bubRight = bubLeft + bubble.ActualWidth;
-                double warnGap = btnLeft - bubRight;
-                double peerLeft = peer == null ? bubLeft : peer.TranslatePoint(new System.Windows.Point(0, 0), w).X;
-
-                bool afterBubble = warnGap >= 2.0;                       // 与气泡之间真有缝，不是压着
-                bool inCard = btnRight <= limitRight + 0.5;
-                bool bubbleKept = bubble != null && Math.Abs(bubLeft - bubBefore) < 0.5;
-                bool bubbleAligned = Math.Abs(bubLeft - peerLeft) < 1.0;
+                bool afterPill = warnGap >= 2.0;
+                bool inCard = btnRight <= cardRight + 0.5;
+                bool pillKept = Math.Abs(pillAfter - pillBefore) < 0.5;
                 bool chkKept = Math.Abs(chk.ActualWidth - chkBefore) < 0.5;
-                warnOk = afterBubble && inCard && bubbleKept && bubbleAligned && chkKept;
+                bool hostKept = Math.Abs(hostAfter - hostBefore) < 0.5;
+                bool sameRow = Math.Abs((btnT.Y + btn.ActualHeight / 2)
+                                        - (pillT.Y + cpuPill.ActualHeight / 2)) <= 1.0;
+                warnOk = afterPill && inCard && pillKept && chkKept && hostKept && sameRow;
 
                 warnLine = string.Format(
-                    "   温度感叹号 = 在气泡右侧 {0}（气泡右沿 {1:0.0} → 感叹号 {2:0.0}，隙 {3:0.0} DIP）"
-                    + " / 不越界 {4} / 不挤气泡 {5} / 气泡与同列对齐 {6} / 开关未被挤窄 {7} => {8}",
-                    afterBubble ? "OK" : "FAIL", bubRight, btnLeft, warnGap,
-                    inCard ? "OK" : "FAIL", bubbleKept ? "OK" : "FAIL",
-                    bubbleAligned ? "OK" : "FAIL", chkKept ? "OK" : "FAIL", warnOk ? "OK" : "FAIL");
+                    "   温度感叹号 = CPU 组头胶囊右侧 {0}（胶囊右沿 {1:0.0} → 感叹号 {2:0.0}，隙 {3:0.0} DIP）"
+                    + " / 卡内 {4} / 不改组头 {5} / 不挤开关 {6} / 不推布局 {7} / 同中线 {8} => {9}",
+                    afterPill ? "OK" : "FAIL", pillRight, btnLeft, warnGap,
+                    inCard ? "OK" : "FAIL", pillKept ? "OK" : "FAIL", chkKept ? "OK" : "FAIL",
+                    hostKept ? "OK" : "FAIL", sameRow ? "OK" : "FAIL", warnOk ? "OK" : "FAIL");
 
                 btn.Visibility = System.Windows.Visibility.Collapsed;
                 w.UpdateLayout();
@@ -2292,37 +2254,38 @@ namespace PerfOverlay
             sb.AppendLine(elevLine);
             sb.AppendLine();
 
-            // ---- v1.2.0 三项新功能：拖动排序 / 自定义显示名 / 全屏自动隐藏 ----
-            // 规矩是「当次新增的每一项都要有断言」。这三项都不改界面尺寸，
-            // 截图和排版数字都不会动，只能靠来回改一遍再读回来定案。
+            // ---- v1.2.0 三项（分组后）：组内拖动排序 / 显示项与分组改名 / 逐项名称开关 ----
             {
                 var set = w.SettingsForAudit;
                 string orderRawBefore = set.ItemOrder;
                 string fpsNameBefore = set.RawName("fps");
+                string hideBefore = set.HideLabels;
+                string grpCpuBefore = set.RawGroupName("cpu");
                 bool colBefore = set.ColumnLayout;
-                // 全开一遍：顺序与名字都只对「看得见的项」有意义，
-                // 用户关掉某项时，把它拖到第一位也不会出现在浮窗上 —— 断言会假红。
-                bool[] showBefore =
+                bool sbFps = set.ShowFps, sbLow = set.ShowLowFps, sbFt = set.ShowFrameTime, sbGen = set.ShowGenFps;
+                bool sbCpu = set.ShowCpu, sbMem = set.ShowMemory, sbVram = set.ShowVram, sbGpu = set.ShowGpu;
+                bool sbCt = set.ShowCpuTemp, sbGt = set.ShowGpuTemp, sbClock = set.ShowClock, sbUp = set.ShowUptime;
+                bool sbCp = set.ShowCpuPower, sbGp = set.ShowGpuPower;
+
+                // 1) 组内顺序：把 GPU 组的 gt 拖到组内第一位（全局位置不再变化）
+                set.SetOrder(new string[0]);
+                w.RebuildMetricOrderForAudit();
+                w.UpdateLayout();
+                var seqAfter = w.MoveMetricForAudit("gt", 0);
+                var gpuAfter = w.GroupOrderForAudit("gpu");
+                bool orderMoved = seqAfter.Length == AppSettings.MetricKeys.Length
+                                  && gpuAfter.Length == 4 && gpuAfter[0] == "gt";
+                bool orderSaved = set.OrderedKeysInGroup("gpu")[0] == "gt";
+                bool orderMatchesPanel = true;
+                foreach (string g in AppSettings.GroupKeys)
                 {
-                    set.ShowFps, set.ShowLowFps, set.ShowFrameTime, set.ShowCpu, set.ShowMemory,
-                    set.ShowVram, set.ShowGpu, set.ShowCpuTemp, set.ShowGpuTemp, set.ShowClock, set.ShowUptime
-                };
+                    var a = w.GroupOrderForAudit(g);
+                    var b = set.OrderedKeysInGroup(g);
+                    if (a.Length != b.Count) { orderMatchesPanel = false; break; }
+                    for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) orderMatchesPanel = false;
+                }
 
-                var seqBefore = set.OrderedKeys();
-                string movedKey = "gt";                          // 末尾那一项，拖到最前
-                var seqAfter = w.MoveMetricForAudit(movedKey, 0);
-
-                // 1) 顺序：界面上第一位变了、设置里也变了、面板顺序与设置逐项一致
-                bool orderMoved = seqAfter.Length == AppSettings.MetricKeys.Length && seqAfter[0] == movedKey;
-                var seqSaved = set.OrderedKeys();
-                bool orderSaved = seqSaved.Count == AppSettings.MetricKeys.Length && seqSaved[0] == movedKey;
-                var orderFromPanel = w.MetricOrderForAudit;
-                bool orderMatchesPanel = orderFromPanel.Length == seqSaved.Count;
-                for (int i = 0; i < orderFromPanel.Length && orderMatchesPanel; i++)
-                    if (orderFromPanel[i] != seqSaved[i]) orderMatchesPanel = false;
-
-                // 2) 名字：超长名字被裁到 12 字，落盘 + 控件文字 + 浮窗标签三处一致
-                // 故意超 12 字：不超的话「裁到 12 字」这条断言永远为真，等于没验。
+                // 2) 显示项名称：超长被裁到 12 字，落盘 + 控件文字 + 浮窗标签三处一致
                 string longName = "帧率峰值统计口径与采样说明";
                 bool popupOpens = w.OpenNamePopupForAudit("fps");
                 string committed = w.CommitMetricNameForAudit("fps", longName);
@@ -2332,159 +2295,197 @@ namespace PerfOverlay
                 bool nameSaved = set.DisplayName("fps") == committed && bubbleText == committed;
                 string restored = w.ResetMetricNameForAudit("fps");
                 bool nameReset = set.RawName("fps").Length == 0 && restored == AppSettings.DefaultMetricName("fps");
-                // 还原断言留下的名字，后面浮窗那几项要用自定义名验证
                 w.CommitMetricNameForAudit("fps", committed);
 
-                // 3) 浮窗：顺序按 ItemOrder、名字按自定义、超长标签被省略号收掉
+                // 3) 分组改名：点组头胶囊改名、落盘、恢复默认
+                bool grpPopupOpens = w.OpenNamePopupForAudit("grp:cpu");
+                string grpCommitted = w.CommitMetricNameForAudit("grp:cpu", "处理器");
+                bool grpPopupClosed = !w.NamePopupOpenForAudit("grp:cpu");
+                bool grpSaved = set.GroupDisplayName("cpu") == "处理器" && grpCommitted == "处理器"
+                                && w.GroupHeaderTextForAudit("cpu") == "处理器";
+                string grpRestored = w.ResetMetricNameForAudit("grp:cpu");
+                bool grpReset = set.RawGroupName("cpu").Length == 0 && grpRestored == "CPU"
+                                && w.GroupHeaderTextForAudit("cpu") == "CPU";
+
+                // 4) 浮窗：四分组 + 组名可改 + 逐项隐藏名称
+                set.SetOrder(new string[0]);
+                w.RebuildMetricOrderForAudit();
                 set.ColumnLayout = false;
                 set.ShowFps = set.ShowLowFps = set.ShowFrameTime = set.ShowCpu = set.ShowMemory = true;
                 set.ShowVram = set.ShowGpu = set.ShowCpuTemp = set.ShowGpuTemp = set.ShowClock = set.ShowUptime = true;
+                set.ShowGenFps = set.ShowCpuPower = set.ShowGpuPower = true;
+                set.SetGroupName("cpu", "处理器");
+                set.SetGroupName("gpu", "显卡");
+
+                // 逐项「名称」小开关：关掉 CT 的标签
+                var ctToggle = w.LabelToggleForAudit("ct");
+                bool ctToggleBefore = ctToggle != null && ctToggle.IsChecked == true;
+                if (ctToggle != null) ctToggle.IsChecked = false;
+                bool hideSet = set.IsLabelHidden("ct");
+                // 点小开关会走 Emit→Collect（从面板开关读回配置），直接改在 set 上的显示位会被刷回去，这里重新置一遍
+                set.ShowFps = set.ShowLowFps = set.ShowFrameTime = set.ShowCpu = set.ShowMemory = true;
+                set.ShowVram = set.ShowGpu = set.ShowCpuTemp = set.ShowGpuTemp = set.ShowClock = set.ShowUptime = true;
+                set.ShowGenFps = set.ShowCpuPower = set.ShowGpuPower = true;
 
                 var ov = new OverlayWindow();
                 ov.ApplySettings(set, true);
-                ov.Opacity = 0;                 // 离屏验证：布局照跑，屏幕上不出现
+                ov.Opacity = 0;
                 ov.Show();
                 ov.UpdateLayout();
-                var labels = ov.GroupLabelsForAudit();
-                bool ovOrder = labels.Length > 0 && labels[0].StartsWith(movedKey + "|", StringComparison.Ordinal);
 
-                string fpsLabel = "";
-                double fpsLabelW = 0, labelCap = 0;
-                foreach (var line in labels)
-                {
-                    var parts = line.Split('|');
-                    if (parts.Length < 3 || parts[0] != "fps") continue;
-                    fpsLabel = parts[1];
-                    double.TryParse(parts[2], out fpsLabelW);
-                }
-                labelCap = ov.GroupLabelCapForAudit;
-                // 浮窗上的标签再被 FitLabel 按「6 字宽」裁一次：
-                // 中文 8 个字在这里就只剩 5 个 + 省略号，所以判据是
-                // 「等于原名的前缀，且被裁时以省略号收尾」，不是逐字相等。
-                bool labelIsPrefix = fpsLabel.Length > 0
-                    && (fpsLabel.EndsWith("…", StringComparison.Ordinal)
-                        ? committed.StartsWith(fpsLabel.Substring(0, fpsLabel.Length - 1), StringComparison.Ordinal)
-                        : fpsLabel == committed);
-                bool ovTrunc = fpsLabelW <= labelCap + 1.5;   // 裁断上限按字号算（6 字高）
-
-                // 4) 改名之后组与组之间不许贴到一起：喂一帧真实读数再量墨迹缝。
                 ov.UpdateMetrics(new MetricsSnapshot
                 {
                     CpuOk = true, CpuPercent = 23,
                     MemoryTotal = 32UL << 30, MemoryUsed = 13UL << 30, MemoryPercent = 42,
                     FpsOk = true, Fps = 144, LowFps = 118, TargetProcess = "game",
                     FrameTimeOk = true, FrameTimeMs = 6.9,
+                    FrameGenOk = true, FrameGenMultiplier = 2, GenFps = 240,
                     VramOk = true, VramPercent = 42,
                     GpuOk = true, GpuPercent = 87,
                     TempCpuOk = true, TempCpuC = 62,
                     TempGpuOk = true, TempGpuC = 71,
                     ClockText = "21:47:00",
                     UptimeText = "03:25:40",
+                    CpuPowerOk = true, CpuPowerW = 88,
+                    GpuPowerOk = true, GpuPowerW = 240,
                 });
                 ov.UpdateLayout();
+
+                var labels = ov.GroupLabelsForAudit();
+                bool ovOrder = labels.Length == AppSettings.MetricKeys.Length
+                               && labels[0].StartsWith("fps|", StringComparison.Ordinal);
+                var ovTitleLines = ov.GroupTitlesForAudit();
+                bool ovTitles = ovTitleLines.Length == 4;
+                string titleFps = "", titleCpu = "", titleGpu = "", titleOther = "", visFlags = "";
+                foreach (var line in ovTitleLines)
+                {
+                    var p = line.Split('|');
+                    if (p.Length < 4) continue;
+                    visFlags += p[3];
+                    if (p[0] == "fps") titleFps = p[1];
+                    if (p[0] == "cpu") titleCpu = p[1];
+                    if (p[0] == "gpu") titleGpu = p[1];
+                    if (p[0] == "other") titleOther = p[1];
+                }
+                bool ovGroupNames = titleFps == "帧数" && titleCpu == "处理器" && titleGpu == "显卡"
+                                    && titleOther == "其他" && visFlags == "1111";
+
+                string fpsLabel = "", ctLabel = "", cpupLabel = "", gpupLabel = "";
+                double fpsLabelW = 0, ctLabelW = 0, labelCap = 0;
+                foreach (var line in labels)
+                {
+                    var parts = line.Split('|');
+                    if (parts.Length < 3) continue;
+                    double lw;
+                    double.TryParse(parts[2], out lw);
+                    if (parts[0] == "fps") { fpsLabel = parts[1]; fpsLabelW = lw; }
+                    if (parts[0] == "ct") { ctLabel = parts[1]; ctLabelW = lw; }
+                    if (parts[0] == "cpup") cpupLabel = parts[1];
+                    if (parts[0] == "gpup") gpupLabel = parts[1];
+                }
+                labelCap = ov.GroupLabelCapForAudit;
+                bool labelIsPrefix = fpsLabel.Length > 0
+                    && (fpsLabel.EndsWith("…", StringComparison.Ordinal)
+                        ? committed.StartsWith(fpsLabel.Substring(0, fpsLabel.Length - 1), StringComparison.Ordinal)
+                        : fpsLabel == committed);
+                bool ovTrunc = fpsLabelW <= labelCap + 1.5;
+                bool ctHidden = ctLabel.Length == 0 && ctLabelW <= 0.01 && ov.ItemLabelWidthForAudit("ct") <= 0.01;
+                bool powerLabels = cpupLabel == "功耗" && gpupLabel == "功耗";
+
                 double gapMin = double.MaxValue;
                 foreach (var gp in ov.InkGaps()) if (gp < gapMin) gapMin = gp;
                 bool noOverlap = gapMin > 0.5;
                 ov.Close();
 
-                // 5) 实时挤压拖拽：左侧「名称」必须能起手，且落位按列优先。
-                //    这一条走 LiveDragForAudit —— 内部就是真实拖动用的 BeginDrag /
-                //    SetPreviewOrder / Reordered，只是坐标由探针喂进来。
-                var host = w.MetricHostElement;
-                // 两列布局的左列行数 = (n+1)/2（11 项时 6 行、10 项时 5 行），坐标按实际行数折算。
-                int halfRows = (AppSettings.MetricKeys.Length + 1) / 2;
-                double cellW = host.ActualWidth / 2.0, cellH = host.ActualHeight / halfRows;
-                var preLive = set.OrderedKeys();
-                int srcPos = preLive.IndexOf("clock");
-                int srcPhysical = srcPos < halfRows ? srcPos * 2 : (srcPos - halfRows) * 2 + 1;
-                var from = new System.Windows.Point((srcPhysical % 2 + 0.5) * cellW,
-                                                    (srcPhysical / 2 + 0.5) * cellH);
-                var to = new System.Windows.Point(cellW * 0.5, cellH * 0.5);
-                var seqLive = w.LiveDragForAudit("clock", from, to);
-                bool liveOrder = seqLive.Length == AppSettings.MetricKeys.Length && seqLive[0] == "clock"
-                                 && set.OrderedKeys()[0] == "clock";
+                if (ctToggle != null) ctToggle.IsChecked = true;
+                bool hideRestored = !set.IsLabelHidden("ct");
+
+                // 5) 实时挤压拖拽（组内）：清零回到默认顺序，把 gt（GPU 组内第 3 项）拖到组首
+                set.SetOrder(new string[0]);
+                w.RebuildMetricOrderForAudit();
+                w.UpdateLayout();
+                var gpuHost = w.GroupHostForAudit("gpu") as System.Windows.FrameworkElement;
+                double cellW = gpuHost.ActualWidth / 2.0, cellH = gpuHost.ActualHeight / 2.0;
+                var from = new System.Windows.Point(cellW * 1.5, cellH * 0.5);   // 物理 #1 = gt（右列第一行）
+                var to = new System.Windows.Point(cellW * 0.5, cellH * 0.5);     // 物理 #0 = 组首
+                var seqLive = w.LiveDragForAudit("gt", from, to);
+                var gpuOrderLive = w.GroupOrderForAudit("gpu");
+                bool liveOrder = seqLive.Length == AppSettings.MetricKeys.Length
+                                 && gpuOrderLive[0] == "gt" && set.OrderedKeysInGroup("gpu")[0] == "gt";
                 string handleProbe = w.DragHandleProbeForAudit("fps");
                 bool handleOk = handleProbe == "ok";
                 if (!liveOrder || !handleOk) fails++;
 
-                // 6) 往返拖拽回归：cpu(逻辑3) 扫过 low(逻辑1) 再落回 ft 上面(逻辑2)。
-                //    修复前 Reordered 在 target>from 时多减一次，cpu 会被钉在逻辑1、把 low 挤下去 ——
-                //    正是「想拖到 X 上面，结果 X 上面的 Y 动了」。
-                set.SetOrder(AppSettings.MetricKeys);
-                w.RebuildMetricOrderForAudit();
-                w.UpdateLayout();
-                // 喂「格顶 + 8 DIP」：探针内 grabOffset 归零，_dragGhost 即该点。
-                // 判据按内容顶边算，且带 6 DIP 死区，所以点必须真正深入目标格才该换位。
-                System.Func<int, System.Windows.Point> cellTopLeft = pos =>
+                // 组内格子坐标（GPU 组 4 项，列优先）：逻辑 k → 物理格中心
+                // （用格心而不是格线：格线上会触发 5 DIP 死区把换列挡回去）
+                System.Func<int, System.Windows.Point> cellCenter = k =>
                 {
-                    int phys = pos < halfRows ? pos * 2 : (pos - halfRows) * 2 + 1;
-                    return new System.Windows.Point((phys % 2) * cellW,
-                                                    (phys / 2) * cellH + 8.0);
+                    int phys = k < 2 ? k * 2 : (k - 2) * 2 + 1;
+                    return new System.Windows.Point((phys % 2 + 0.5) * cellW, (phys / 2 + 0.5) * cellH);
                 };
                 var zeroGrab = new System.Windows.Point(0, 0);
-                var seqBack = w.LiveDragSequenceForAudit("cpu", new[]
-                {
-                    cellTopLeft(3), cellTopLeft(1), cellTopLeft(2)
-                }, zeroGrab);
-                bool roundTrip = seqBack.Length == AppSettings.MetricKeys.Length && seqBack[1] == "low"
-                                 && seqBack[2] == "cpu" && seqBack[3] == "ft";
 
-                // 7) 用户原场景：从上到下 cpu / FT / 内存，把内存拖到 FT 上方。
-                //    抓点在模块下部（模拟抓名称偏下）。落点只认模块中心，不认指针：
-                //    若仍按指针判，指针进 cpu 格会把 cpu 挤到内存位置。
-                set.SetOrder(new[] { "fps", "low", "cpu", "ft", "mem",
-                                     "vram", "gpu", "ct", "gt", "clock" });
+                // 6) 往返拖拽回归：vram（逻辑 1）先扫过组首（目标 0）再落到逻辑 2 → 最终 [gpu, gt, vram, gpup]
+                set.SetOrder(new string[0]);
+                w.RebuildMetricOrderForAudit();
+                w.UpdateLayout();
+                var seqBack = w.LiveDragSequenceForAudit("vram", new[] { cellCenter(0), cellCenter(2) }, zeroGrab);
+                var gpuBack = w.GroupOrderForAudit("gpu");
+                bool roundTrip = seqBack.Length == AppSettings.MetricKeys.Length
+                                 && gpuBack.Length == 4 && gpuBack[0] == "gpu" && gpuBack[1] == "gt" && gpuBack[2] == "vram";
+
+                // 7) 抓点中性：抓在模块下部把 gt（逻辑 2）拖到逻辑 1 的格子上 → [gpu, gt, vram, gpup]
+                set.SetOrder(new string[0]);
                 w.RebuildMetricOrderForAudit();
                 w.UpdateLayout();
                 var lowGrab = new System.Windows.Point(cellW * 0.5, cellH * 0.75);
-                var seqMem = w.LiveDragSequenceForAudit("mem", new[]
-                {
-                    cellTopLeft(4), cellTopLeft(3)
-                }, lowGrab);
-                bool grabNeutral = seqMem.Length == AppSettings.MetricKeys.Length && seqMem[2] == "cpu"
-                                   && seqMem[3] == "mem" && seqMem[4] == "ft";
+                var seqGrab = w.LiveDragSequenceForAudit("gt", new[] { cellCenter(2), cellCenter(1) }, lowGrab);
+                var gpuGrab = w.GroupOrderForAudit("gpu");
+                bool grabNeutral = seqGrab.Length == AppSettings.MetricKeys.Length
+                                   && gpuGrab.Length == 4 && gpuGrab[0] == "gpu" && gpuGrab[1] == "gt" && gpuGrab[2] == "vram";
 
-                // 8) 真实收尾链路：抓在开关文字区起手，抬起必须真的落地。
-                //    v1.2.0 在这里写只读 DP IsPressedProperty → InvalidOperationException，
-                //    异常发生在 SetOrder 之前：顺序不落盘、拖动状态不清，而且被 AppDomain
-                //    处理器吞掉，所以「没崩」不等于「没坏」。这条断言直接调 CommitDrag。
-                set.SetOrder(new[] { "fps", "low", "cpu", "ft", "mem",
-                                     "vram", "gpu", "ct", "gt", "clock" });
+                // 8) 真实收尾链路：抓在开关文字区起手，抬起必须真的落地
+                set.SetOrder(new string[0]);
                 w.RebuildMetricOrderForAudit();
                 w.UpdateLayout();
-                string commitProbe = w.CommitDragForAudit("mem", cellTopLeft(4), cellTopLeft(3));
+                string commitProbe = w.CommitDragForAudit("vram", cellCenter(1), cellCenter(0));
+                var gpuCommit = w.GroupOrderForAudit("gpu");
                 bool commitOk = commitProbe.StartsWith("ok|", StringComparison.Ordinal)
-                                && commitProbe.EndsWith("|idle|clean|changed=True", StringComparison.Ordinal);
+                                && commitProbe.EndsWith("|idle|clean|changed=True", StringComparison.Ordinal)
+                                && gpuCommit[0] == "vram";
 
-                bool popupLayered = w.NamePopupLayeredForAudit("fps");
+                bool popupLayered = w.NamePopupLayeredForAudit("fps")
+                                    && w.NamePopupLayeredForAudit("grp:gpu");
                 if (!roundTrip || !popupLayered) fails++;
 
-                // [诊断] mem 从自己的格子一路往上走，打印每次 target 跳变点与当时顺序。
-                // 定案「没碰到 CPU 却动了 CPU」落在哪个 y 边界，不靠猜。
-                // 前面的断言已经把顺序改过了，这里显式回到 cpu/ft/mem 相邻那一版。
-                set.SetOrder(new[] { "fps", "low", "cpu", "ft", "mem",
-                                     "vram", "gpu", "ct", "gt", "clock" });
+                set.SetOrder(new string[0]);
                 w.RebuildMetricOrderForAudit();
                 w.UpdateLayout();
-                sb.AppendLine("     [drag-trace] mem 上移："
-                    + w.DragTraceForAudit("mem", 4.0, cellH * 4.0, 0.0, 2.0,
+                sb.AppendLine("     [drag-trace] gt 上移："
+                    + w.DragTraceForAudit("gt", cellW * 0.7, cellH * 2.0, 0.0, 2.0,
                         new System.Windows.Point(cellW * 0.7, cellH * 0.5)));
-
                 bool newOk = orderMoved && orderSaved && orderMatchesPanel && nameClamped
                              && nameSaved && popupOpens && popupClosed && nameReset
-                             && ovOrder && labelIsPrefix && ovTrunc && noOverlap
-                             && liveOrder && handleOk && roundTrip && popupLayered && grabNeutral
-                             && commitOk;
+                             && grpPopupOpens && grpPopupClosed && grpSaved && grpReset
+                             && ctToggleBefore && hideSet && hideRestored
+                             && ovOrder && ovGroupNames && labelIsPrefix && ovTrunc && ctHidden && powerLabels && noOverlap
+                             && liveOrder && handleOk && roundTrip && popupLayered && grabNeutral && commitOk;
                 if (!newOk) fails++;
-                sb.AppendLine(string.Format("   v1.2.0 三项 = 顺序 {0}（首位 {1}）/ 落盘 {2} / 面板一致 {3} / 改名裁到 {4} 字 {5} / 落盘 {6} / 浮窗首位 {7} / 标签「{8}」是原名前缀 {9} / 宽 {10:0.0}≤{11:0.0} {12} / 改名后墨迹缝 {13:0.0} {14} / 实时拖拽 {15} / 名称起手 {16} => {17}",
-                    orderMoved ? "OK" : "FAIL", seqAfter.Length > 0 ? seqAfter[0] : "-",
+                sb.AppendLine(string.Format("   v1.2.0 三项 = 组内顺序 {0}（GPU 组首位 {1}）/ 落盘 {2} / 面板一致 {3} / 改名裁到 {4} 字 {5} / 落盘 {6} / 浮窗首组 {7} / 标签「{8}」是原名前缀 {9} / 宽 {10:0.0}≤{11:0.0} {12} / 分组改名 {13}/{14} / 隐藏名称 {15}/{16}/{17} / 功耗标签 {18} / 改名后墨迹缝 {19:0.0} {20} / 实时拖拽 {21} / 名称起手 {22} => {23}",
+                    orderMoved ? "OK" : "FAIL", gpuAfter.Length > 0 ? gpuAfter[0] : "-",
                     orderSaved ? "OK" : "FAIL", orderMatchesPanel ? "OK" : "FAIL",
                     committed.Length, nameClamped ? "OK" : "FAIL", nameSaved ? "OK" : "FAIL",
                     ovOrder ? "OK" : "FAIL", fpsLabel, labelIsPrefix ? "OK" : "FAIL",
                     fpsLabelW, labelCap, ovTrunc ? "OK" : "FAIL",
+                    grpSaved ? "OK" : "FAIL", grpReset ? "OK" : "FAIL",
+                    ctToggleBefore ? "OK" : "FAIL", hideSet ? "OK" : "FAIL", hideRestored ? "OK" : "FAIL",
+                    powerLabels ? "OK" : "FAIL",
                     gapMin, noOverlap ? "OK" : "FAIL",
                     liveOrder ? "OK" : "FAIL", handleProbe, newOk ? "OK" : "FAIL"));
-                sb.AppendLine(string.Format("   拖动回归  = 往返落位 {0}（cpu→ft 上面，low 不动）/ 抓点中性 {1}（mem 抓下部→ft 上面，cpu 不动）/ 弹窗内嵌浮层 {2} / 抬起落地 {3} => {4}",
+                sb.AppendLine(string.Format("   分组标题  = 浮窗四组 {0}（{1}/{2}/{3}/{4}，可见 {5}）=> {6}",
+                    ovTitles ? "存在" : "缺失", titleFps, titleCpu, titleGpu, titleOther,
+                    visFlags, ovGroupNames ? "OK" : "FAIL"));
+                sb.AppendLine(string.Format("   拖动回归  = 组内往返落位 {0}（vram→组首→逻辑2）/ 抓点中性 {1}（gt 抓下部→逻辑1）/ 弹窗内嵌浮层 {2} / 抬起落地 {3} => {4}",
                     roundTrip ? "OK" : "FAIL", grabNeutral ? "OK" : "FAIL", popupLayered ? "OK" : "FAIL",
                     commitProbe, (roundTrip && grabNeutral && popupLayered && commitOk) ? "OK" : "FAIL"));
                 sb.AppendLine(string.Format("     名称气泡  = 点开 {0} / 保存后关闭 {1} / 恢复默认 {2}（{3}）=> {4}",
@@ -2497,13 +2498,14 @@ namespace PerfOverlay
                     ? new string[0]
                     : orderRawBefore.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
                 set.SetDisplayName("fps", fpsNameBefore);
+                set.SetGroupName("cpu", grpCpuBefore);
+                set.SetGroupName("gpu", "");
+                set.HideLabels = hideBefore;
                 set.ColumnLayout = colBefore;
-                set.ShowFps = showBefore[0]; set.ShowLowFps = showBefore[1];
-                set.ShowFrameTime = showBefore[2]; set.ShowCpu = showBefore[3];
-                set.ShowMemory = showBefore[4]; set.ShowVram = showBefore[5];
-                set.ShowGpu = showBefore[6]; set.ShowCpuTemp = showBefore[7];
-                set.ShowGpuTemp = showBefore[8]; set.ShowClock = showBefore[9];
-                set.ShowUptime = showBefore[10];
+                set.ShowFps = sbFps; set.ShowLowFps = sbLow; set.ShowFrameTime = sbFt; set.ShowGenFps = sbGen;
+                set.ShowCpu = sbCpu; set.ShowMemory = sbMem; set.ShowVram = sbVram; set.ShowGpu = sbGpu;
+                set.ShowCpuTemp = sbCt; set.ShowGpuTemp = sbGt; set.ShowClock = sbClock; set.ShowUptime = sbUp;
+                set.ShowCpuPower = sbCp; set.ShowGpuPower = sbGp;
                 w.RebuildMetricOrderForAudit();
                 w.RefreshMetricNamesForAudit();
             }
@@ -2573,8 +2575,7 @@ namespace PerfOverlay
                 "--selftest", "--measure", "--measure-settings", "--screen-audit", "--shot", "--live-shot",
                 "--readme-shot", "--menu-shot", "--window-audit", "--theme-probe", "--align",
                 "--tray-menu", "--tray-icon-test", "--hotkey-test", "--latency-test",
-                "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--fg-probe", "--replay",
-                "--log-rotate-test"
+                "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--fg-probe", "--replay"
             };
             foreach (var a in args)
             {
@@ -3968,7 +3969,6 @@ namespace PerfOverlay
                 || HasArg(args, "--handle-probe")
                 || HasArg(args, "--latency-test")
                 || HasArg(args, "--replay")
-                || HasArg(args, "--log-rotate-test")
                 || HasArg(args, "--band-leak")
                 || HasArg(args, "--selftest")
                 || HasArg(args, "--measure")
@@ -4082,6 +4082,10 @@ namespace PerfOverlay
                 || cfg.ShowVram != _settings.ShowVram
                 || cfg.ShowClock != _settings.ShowClock || cfg.ShowGpu != _settings.ShowGpu
                 || cfg.ShowCpuTemp != _settings.ShowCpuTemp || cfg.ShowGpuTemp != _settings.ShowGpuTemp
+                || cfg.ShowCpuPower != _settings.ShowCpuPower || cfg.ShowGpuPower != _settings.ShowGpuPower
+                || cfg.HideLabels != _settings.HideLabels
+                || cfg.NameGroupFps != _settings.NameGroupFps || cfg.NameGroupCpu != _settings.NameGroupCpu
+                || cfg.NameGroupGpu != _settings.NameGroupGpu || cfg.NameGroupOther != _settings.NameGroupOther
                 || cfg.SizeMode != _settings.SizeMode
                 || cfg.TextColor != _settings.TextColor
                 || cfg.ShowOutline != _settings.ShowOutline

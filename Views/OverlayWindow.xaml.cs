@@ -19,6 +19,8 @@ namespace PerfOverlay.Views
     {
         private AppSettings _settings = new AppSettings();
         private readonly Dictionary<string, GroupUi> _groups = new Dictionary<string, GroupUi>();
+        /// <summary>四个固定分组的界面块（顺序 = GroupKeys），空组折叠；分组本身不可重排。</summary>
+        private readonly List<GroupBlockUi> _groupBlocks = new List<GroupBlockUi>();
         /// <summary>所有启用字段都可见时的完整内容宽度（DIP）；只用于带旧 OffsetX 的配置换算中心偏移以归档到固定档位。</summary>
         private double _fullContentWidth;
 
@@ -129,26 +131,46 @@ namespace PerfOverlay.Views
             double pad = strokeW / 2.0;
 
             double prevRight = double.NaN;
-            foreach (var child in RowsHost.Children)
+            foreach (var fe in VisualSequence())
             {
-                var fe = child as FrameworkElement;
-                if (fe == null || fe.Visibility != Visibility.Visible) continue;
-
                 double inkLeft = fe.TranslatePoint(new Point(0, 0), this).X - pad;
-
-                GroupUi g = null;
-                foreach (var kv in _groups)
-                {
-                    if (ReferenceEquals(kv.Value.Root, child)) { g = kv.Value; break; }
-                }
+                GroupUi g = FindGroupUi(fe);
 
                 if (g != null && g.Value != null && !double.IsNaN(prevRight))
                     gaps.Add(inkLeft - prevRight);
 
                 if (g != null && g.Value != null) prevRight = InkRight(g.Value, strokeW);
-                else prevRight = fe.TranslatePoint(new Point(0, 0), this).X + fe.ActualWidth;
+                else prevRight = fe.TranslatePoint(new Point(0, 0), this).X + fe.ActualWidth + pad;
             }
             return gaps.ToArray();
+        }
+
+        /// <summary>按视觉顺序列出参与排版的元素：可见组的分隔符 → 组头 → 组内可见项。</summary>
+        private List<FrameworkElement> VisualSequence()
+        {
+            var list = new List<FrameworkElement>();
+            foreach (var block in _groupBlocks)
+            {
+                if (block.Root.Visibility != Visibility.Visible) continue;
+                if (block.Separator != null && block.Separator.Visibility == Visibility.Visible)
+                    list.Add(block.Separator);
+                if (block.Header != null) list.Add(block.Header);
+                for (int k = 0; k < block.Keys.Count; k++)
+                {
+                    GroupUi g;
+                    if (_groups.TryGetValue(block.Keys[k], out g) && g.Root != null
+                        && g.Root.Visibility == Visibility.Visible)
+                        list.Add(g.Root);
+                }
+            }
+            return list;
+        }
+
+        private GroupUi FindGroupUi(FrameworkElement root)
+        {
+            foreach (var kv in _groups)
+                if (ReferenceEquals(kv.Value.Root, root)) return kv.Value;
+            return null;
         }
 
         /// <summary>诊断用：逐组打印 标签宽 / 格子宽 / 当前值的墨迹宽。</summary>
@@ -157,19 +179,18 @@ namespace PerfOverlay.Views
             var list = new List<string>();
             double fs = ScaledFontSize();
             double strokeW = ScaledStrokeWidth();
-            foreach (var child in RowsHost.Children)
+            foreach (var block in _groupBlocks)
             {
-                var fe = child as FrameworkElement;
-                if (fe == null || fe.Visibility != Visibility.Visible) continue;
-                GroupUi g = null;
-                foreach (var kv in _groups)
-                    if (ReferenceEquals(kv.Value.Root, child)) { g = kv.Value; break; }
-                if (g == null || g.Value == null) continue;
-                double cell = g.Value.ActualWidth > 0 ? g.Value.ActualWidth : g.Value.Width;
-                double ink = TextWidth(g.Value.Text ?? "", g.Value.FontSize, g.Value.FontWeight);
-                string lab = g.Label == null ? "(时间)" :
-                    (g.Label.Text + "=" + g.Label.ActualWidth.ToString("0.0"));
-                list.Add(string.Format("{0,-14} 格={1,5:0.0} 墨={2,5:0.0} 空={3,5:0.0}", lab, cell, ink, cell - ink));
+                foreach (string key in block.Keys)
+                {
+                    GroupUi g;
+                    if (!_groups.TryGetValue(key, out g) || g.Value == null) continue;
+                    double cell = g.Value.ActualWidth > 0 ? g.Value.ActualWidth : g.Value.Width;
+                    double ink = TextWidth(g.Value.Text ?? "", g.Value.FontSize, g.Value.FontWeight);
+                    string lab = g.Label == null ? "(无标签)" :
+                        (g.Label.Text.Length == 0 ? "（隐藏）" : (g.Label.Text + "=" + g.Label.ActualWidth.ToString("0.0")));
+                    list.Add(string.Format("{0,-14} 格={1,5:0.0} 墨={2,5:0.0} 空={3,5:0.0}", lab, cell, ink, cell - ink));
+                }
             }
             return list.ToArray();
         }
@@ -198,23 +219,42 @@ namespace PerfOverlay.Views
         {
             var list = new List<string>();
             double fs = ScaledFontSize();
-            foreach (var child in RowsHost.Children)
+            foreach (var block in _groupBlocks)
             {
-                GroupUi g = null;
-                string key = "";
-                foreach (var kv in _groups)
+                for (int k = 0; k < block.Keys.Count; k++)
                 {
-                    if (!ReferenceEquals(kv.Value.Root, child)) continue;
-                    g = kv.Value;
-                    key = kv.Key;
-                    break;
+                    string key = block.Keys[k];
+                    GroupUi g;
+                    if (!_groups.TryGetValue(key, out g) || g.Root == null) continue;
+                    string text = g.Label == null ? "" : (g.Label.Text ?? "");
+                    double w = TextWidth(text, fs, FontWeights.Normal);
+                    list.Add(key + "|" + text + "|" + w.ToString("0.0"));
                 }
-                if (g == null) continue;
-                string text = g.Label == null ? "" : (g.Label.Text ?? "");
-                double w = TextWidth(text, fs, FontWeights.Normal);
-                list.Add(key + "|" + text + "|" + w.ToString("0.0"));
             }
             return list.ToArray();
+        }
+
+        /// <summary>诊断用：分组标题与可见性，格式 "group|标题|宽度|可见"。</summary>
+        public string[] GroupTitlesForAudit()
+        {
+            var list = new List<string>();
+            double fs = ScaledFontSize();
+            foreach (var block in _groupBlocks)
+            {
+                string text = block.Header == null ? "" : (block.Header.Text ?? "");
+                double w = TextWidth(text, fs, FontWeights.SemiBold);
+                list.Add(block.Group + "|" + text + "|" + w.ToString("0.0") + "|"
+                         + (block.Root.Visibility == Visibility.Visible ? "1" : "0"));
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>诊断用：某项的标签当前宽度（隐藏名称时为 0）。</summary>
+        public double ItemLabelWidthForAudit(string key)
+        {
+            GroupUi g;
+            if (!_groups.TryGetValue(key, out g) || g.Label == null) return 0;
+            return g.Label.ActualWidth > 0 ? g.Label.ActualWidth : g.Label.Width;
         }
 
         /// <summary>
@@ -338,9 +378,10 @@ namespace PerfOverlay.Views
         {
             RowsHost.Children.Clear();
             _groups.Clear();
+            _groupBlocks.Clear();
 
             bool column = ColumnMode;
-            // 形态跟着设置走：横排 = 一整行，竖排 = 每项占一行。
+            // 形态跟着设置走：横排 = 四组横着排成一行，竖排 = 每组一块纵向堆叠。
             RowsHost.Orientation = column ? Orientation.Vertical : Orientation.Horizontal;
 
             // 字号**不做**按屏折算，见 ScaledFontSize 的注释：
@@ -350,14 +391,14 @@ namespace PerfOverlay.Views
             // 标签与数值的间隙：0.34 偏松（"FPS   60" 中间能塞进两个字），先收到 0.22；
             // 换字体后字宽整体变大，0.22 仍显松，v1.1.0 再减半到 0.11。
             double labelGap = Math.Round(fs * 0.11);
-            // 组间距：用户量到的「FT 6 和 CPU 1% 之间那条缝」其实是两段叠起来的 ——
-            // 数值格子按最宽数字定宽、又左对齐，短数字后面那段**空出来的格子**才是主犯。
-            // v1.2.0 把数值改成格内居中（空出来的部分左右对半分），
-            // 这段显式间距就只负责「组与组之间真的要有呼吸」这一件事，所以给得很克制。
-            double groupGap = Math.Round(fs * 0.18);
-            // 竖排的行距：groupGap 是横向呼吸，3 DIP 在纵向只够贴边。
-            // 行高约 1.2 字高，行间给到 0.42 字高才分得开，又不至于散成一堆孤立数字。
+            // 组内项间隙：数值格子按最宽数字定宽、格内居中后，只需要一小段呼吸。
+            double itemGap = Math.Round(fs * 0.18);
+            // 竖排的行距：行高约 1.2 字高，行间给到 0.42 字高才分得开。
             double rowGap = Math.Round(fs * 0.42);
+            // 横排分组分隔符「│」两侧的呼吸；竖排组与组之间额外多留一截。
+            double sepGap = Math.Round(fs * 0.28);
+            double headerGap = Math.Round(fs * 0.24);
+            double groupBlockGap = Math.Round(fs * 0.5);
 
             // 颜色与描边：描边关掉时 strokeW=0，宽度和绘制都不再预留外扩空间
             Color textColor = ParseColor(_settings.TextColor);
@@ -367,11 +408,9 @@ namespace PerfOverlay.Views
             double strokeW = ScaledStrokeWidth();
 
             // 每一项自带「数值宽度模板」：按该项上限定宽，既防抖动，又不会让
-            // "144" 在按 100% 定的格子里右端空出一大截、把组间空隙撑得忽大忽小。
-            // v1.3 起时间与运行时长也走这张表：时间默认带「时」前缀（可改名），格式时:分:秒。
-
+            // "144" 在按 100% 定的格子里右端空出一大截。
             // 顺序由用户拖动决定（ItemOrder），缺省即内置顺序；隐藏的项不参与。
-            // 每项 = { key, 显示名（浮窗前缀，可自定义）, 数值宽度模板 }。
+            // 每项 = { key, 显示名（浮窗前缀，可自定义；隐藏名称时为空串）, 数值宽度模板, 所属分组 }。
             var items = new List<string[]>();
             List<string> order = _settings.OrderedKeys();
             for (int k = 0; k < order.Count; k++)
@@ -392,19 +431,25 @@ namespace PerfOverlay.Views
                     case "gpu":  on = _settings.ShowGpu;      ph = "100%"; break;
                     case "ct":   on = _settings.ShowCpuTemp;  ph = "100°"; break;
                     case "gt":   on = _settings.ShowGpuTemp;  ph = "100°"; break;
+                    // v2.4.0：CPU / GPU 实时功耗（W）
+                    case "cpup": on = _settings.ShowCpuPower; ph = "888W"; break;
+                    case "gpup": on = _settings.ShowGpuPower; ph = "888W"; break;
                     // 时间：时:分:秒（v1.3 起统一到秒）；默认带「时」前缀，可像其它项一样改名。
                     case "clock":  on = _settings.ShowClock;  ph = "88:88:88"; break;
-                    // 运行时长固定 8 位（时:分:秒，小时可扩成三位）；格子按占位符定宽，
-                    // 秒数跳动（59→00）时不会把相邻组挤来挤去。
+                    // 运行时长固定 8 位（时:分:秒，小时可扩成三位）
                     case "uptime": on = _settings.ShowUptime; ph = "88:88:88"; break;
                     default:     on = false; ph = ""; break;
                 }
                 if (!on) continue;
 
-                // 重命名后标签变长是用户的自由，但不能长到把整行撑爆：
+                // 逐项「显示名称」开关（v2.4.0）：关掉只渲染数值，不占标签列。
+                // 开启时重命名后标签变长是用户的自由，但不能长到把整行撑爆：
                 // 超过 6 字宽就截断加省略号，宽度上限按字号算，不写死 DIP。
-                string label = FitLabel(_settings.DisplayName(key), fs, FontWeights.Normal, fs * 6.0);
-                items.Add(new[] { key, label, ph });
+                bool hideLabel = _settings.IsLabelHidden(key);
+                string label = hideLabel
+                    ? ""
+                    : FitLabel(_settings.DisplayName(key), fs, FontWeights.Normal, fs * 6.0);
+                items.Add(new[] { key, label, ph, AppSettings.GroupOf(key) });
             }
 
             // 占位符宽度必须算进格子：N/A 比 "888" 还宽，格子只按数字定宽时它会顶出去，
@@ -416,7 +461,8 @@ namespace PerfOverlay.Views
             double[] cellWs = new double[items.Count];
             for (int i = 0; i < items.Count; i++)
             {
-                labelWs[i] = Math.Ceiling(TextWidth(items[i][1], fs, FontWeights.Normal)) + strokeW;
+                bool hidden = items[i][1].Length == 0;
+                labelWs[i] = hidden ? 0 : Math.Ceiling(TextWidth(items[i][1], fs, FontWeights.Normal)) + strokeW;
                 cellWs[i] = Math.Max(
                     Math.Ceiling(TextWidth(items[i][2], fs, FontWeights.SemiBold)),
                     placeholderW) + strokeW;
@@ -440,27 +486,87 @@ namespace PerfOverlay.Views
                 }
             }
 
-            // 全量宽度：用于旧版自定义偏移换算「中心锚点」（旧版无论数值是否缺失都保留分组布局）
+            // 全量宽度（旧版自定义偏移换算用）：只按项宽累计，不含组头与分隔符。
             double fullContentW = 0;
             for (int i = 0; i < items.Count; i++)
             {
-                double one = labelWs[i] + labelGap + cellWs[i];
+                double one = labelWs[i] + (labelWs[i] > 0 ? labelGap : 0) + cellWs[i];
                 if (column) { if (one > fullContentW) fullContentW = one; }
-                else fullContentW += one + (i == items.Count - 1 ? 0 : groupGap);
+                else fullContentW += one + (i == items.Count - 1 ? 0 : itemGap);
             }
             _fullContentWidth = 4.0 + fullContentW;     // RowsHost 左右边距 2+2
 
-            for (int i = 0; i < items.Count; i++)
+            // 四个固定分组：空组（组内没有勾选项）连同组头一起折叠；组名可改，
+            // 超长同样按 6 字宽截断。组头与数值同色加粗，横排组间用「│」分隔。
+            for (int gi = 0; gi < AppSettings.GroupKeys.Length; gi++)
             {
-                bool isLast = i == items.Count - 1;
-                double gapAfter = isLast ? 0 : (column ? rowGap : groupGap);
-                AddGroup(items[i][0], items[i][1], fs, labelWs[i], cellWs[i],
-                         labelGap, gapAfter, strokeW,
-                         labelBrush, valueBrush, outlineBrush, column);
+                string group = AppSettings.GroupKeys[gi];
+                var block = new GroupBlockUi { Group = group };
+                block.Root = new StackPanel
+                {
+                    Orientation = column ? Orientation.Vertical : Orientation.Horizontal,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = column ? new Thickness(0, 0, 0, groupBlockGap) : new Thickness(0),
+                    Visibility = Visibility.Collapsed
+                };
+
+                string headerText = FitLabel(_settings.GroupDisplayName(group), fs, FontWeights.SemiBold, fs * 6.0);
+                block.Header = new OutlineText
+                {
+                    Text = headerText,
+                    FontSize = fs,
+                    FontWeight = FontWeights.SemiBold,
+                    Fill = valueBrush,
+                    Outline = outlineBrush,
+                    OutlineWidth = strokeW,
+                    TextAlignment = TextAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = column ? new Thickness(0, 0, 0, headerGap)
+                                    : new Thickness(0, 0, Math.Round(fs * 0.30), 2),
+                    IsHitTestVisible = false
+                };
+                block.Root.Children.Add(block.Header);
+
+                if (!column && gi > 0)
+                {
+                    block.Separator = new OutlineText
+                    {
+                        Text = "│",
+                        FontSize = fs,
+                        Fill = labelBrush,
+                        Outline = outlineBrush,
+                        OutlineWidth = strokeW,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(sepGap, 0, sepGap, 0),
+                        IsHitTestVisible = false
+                    };
+                    RowsHost.Children.Add(block.Separator);
+                }
+                RowsHost.Children.Add(block.Root);
+
+                // 组内项按 ItemOrder 的相对顺序摆放
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i][3] != group) continue;
+                    bool isLast = true;
+                    for (int j = i + 1; j < items.Count; j++)
+                        if (items[j][3] == group) { isLast = false; break; }
+
+                    double lg = labelWs[i] > 0 ? labelGap : 0;
+                    double after = isLast ? 0 : (column ? rowGap : itemGap);
+                    AddItem(block.Root, items[i][0], group, items[i][1], fs,
+                            labelWs[i], cellWs[i], lg,
+                            column ? new Thickness(0, 0, 0, after) : new Thickness(0, 0, after, 0),
+                            strokeW, labelBrush, valueBrush, outlineBrush, column);
+                    block.Keys.Add(items[i][0]);
+                }
+
+                _groupBlocks.Add(block);
             }
 
             // 重建会把文字刷回占位符；手上有最近一次读数就直接回填，避免换屏瞬间闪 N/A。
             if (_lastSnap != null) UpdateMetrics(_lastSnap);
+            else RefreshGroupVisibility();
         }
 
         /// <summary>
@@ -529,19 +635,16 @@ namespace PerfOverlay.Views
             }
         }
 
-        private void AddGroup(string key, string label, double fs,
-                              double labelW, double valueW, double labelGap, double groupGap,
-                              double strokeW, Brush labelBrush, Brush valueBrush, Brush outlineBrush,
-                              bool column)
+        private void AddItem(Panel host, string key, string group, string label, double fs,
+                             double labelW, double valueW, double labelGap, Thickness rootMargin,
+                             double strokeW, Brush labelBrush, Brush valueBrush, Brush outlineBrush,
+                             bool column)
         {
             var root = new StackPanel
             {
                 Visibility = Visibility.Collapsed,     // 有值才显示，无值整项隐藏（不再显示 N/A）
                 Orientation = Orientation.Horizontal,
-                // 间距方向必须跟着排列方向走：横排的间隙在右边，竖排的要换到底边。
-                // 只写一边，另一形态就变成「全都挤在一起」。
-                Margin = column ? new Thickness(0, 0, 0, groupGap)
-                                : new Thickness(0, 0, groupGap, 0),
+                Margin = rootMargin,
                 VerticalAlignment = VerticalAlignment.Center
             };
 
@@ -554,6 +657,8 @@ namespace PerfOverlay.Views
                 OutlineWidth = strokeW,
                 TextAlignment = TextAlignment.Left,
                 Width = labelW,
+                // 逐项隐藏名称：整枚标签折叠，不占任何宽度（Width=0 仍会被 OutlineText 留出描边余量）
+                Visibility = label.Length == 0 ? Visibility.Collapsed : Visibility.Visible,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, labelGap, 2),
                 IsHitTestVisible = false
@@ -580,9 +685,37 @@ namespace PerfOverlay.Views
 
             root.Children.Add(lbl);
             root.Children.Add(val);
-            RowsHost.Children.Add(root);
+            host.Children.Add(root);
 
-            _groups[key] = new GroupUi { Root = root, Label = lbl, Value = val, BaseFill = valueBrush };
+            _groups[key] = new GroupUi { Root = root, Label = lbl, Value = val, BaseFill = valueBrush, Group = group };
+        }
+
+        /// <summary>
+        /// 四分组可见性：组内没有任何可见项 → 整组（含组头）折叠；
+        /// 横排分隔符「│」只在前后两组都可见时出现，空组不会留下孤零零的竖线。
+        /// </summary>
+        private void RefreshGroupVisibility()
+        {
+            bool prevVisible = false;
+            for (int i = 0; i < _groupBlocks.Count; i++)
+            {
+                var block = _groupBlocks[i];
+                bool vis = false;
+                for (int k = 0; k < block.Keys.Count; k++)
+                {
+                    GroupUi g;
+                    if (_groups.TryGetValue(block.Keys[k], out g) && g.Root != null
+                        && g.Root.Visibility == Visibility.Visible) { vis = true; break; }
+                }
+                var want = vis ? Visibility.Visible : Visibility.Collapsed;
+                if (block.Root.Visibility != want) block.Root.Visibility = want;
+                if (block.Separator != null)
+                {
+                    var sepWant = (vis && prevVisible) ? Visibility.Visible : Visibility.Collapsed;
+                    if (block.Separator.Visibility != sepWant) block.Separator.Visibility = sepWant;
+                }
+                if (vis) prevVisible = true;
+            }
         }
 
         // ==================================================================
@@ -593,7 +726,7 @@ namespace PerfOverlay.Views
         {
             if (s == null) return;
             _lastSnap = s;
-            if (!_settings.AnyMetricVisible()) return;
+            if (!_settings.AnyMetricVisible()) { RefreshGroupVisibility(); return; }
 
             if (_settings.ShowCpu)
                 Set("cpu", s.CpuOk ? FormatPercent(s.CpuPercent) : null,
@@ -673,6 +806,30 @@ namespace PerfOverlay.Views
                                 : (string.IsNullOrEmpty(s.TempGpuDetail) ? UiText.T("L.TipGpuTempNA") : s.TempGpuDetail),
                     "--");
             }
+
+            // v2.4.0：CPU / GPU 实时功耗（W）。读不到就整项隐藏（连同空组一起折叠），原因挂 tooltip。
+            if (_settings.ShowCpuPower)
+            {
+                Set("cpup", s.CpuPowerOk ? FormatWatt(s.CpuPowerW) : null,
+                    s.CpuPowerOk ? s.CpuPowerDetail
+                                 : (string.IsNullOrEmpty(s.CpuPowerDetail) ? UiText.T("L.TipCpuPowerNA") : s.CpuPowerDetail),
+                    "--");
+            }
+
+            if (_settings.ShowGpuPower)
+            {
+                Set("gpup", s.GpuPowerOk ? FormatWatt(s.GpuPowerW) : null,
+                    s.GpuPowerOk ? s.GpuPowerDetail
+                                 : (string.IsNullOrEmpty(s.GpuPowerDetail) ? UiText.T("L.TipGpuPowerNA") : s.GpuPowerDetail),
+                    "--");
+            }
+
+            RefreshGroupVisibility();
+        }
+
+        private static string FormatWatt(double w)
+        {
+            return ((int)Math.Round(w)).ToString() + "W";
         }
 
         private static string FormatTemp(double celsius)
@@ -1404,6 +1561,19 @@ namespace PerfOverlay.Views
             public OutlineText Value;
             /// <summary>该项的常规字色。阈值变色是「临时覆盖」，回落时要还原成这支笔刷。</summary>
             public Brush BaseFill;
+            /// <summary>所属分组的 key（fps / cpu / gpu / other）。</summary>
+            public string Group;
+        }
+
+        private sealed class GroupBlockUi
+        {
+            public string Group;
+            public StackPanel Root;
+            public OutlineText Header;
+            /// <summary>横排时本组前面的分隔符「│」；第一组为 null。</summary>
+            public OutlineText Separator;
+            /// <summary>本组内的项 key（按拖动后的组内顺序）。</summary>
+            public readonly List<string> Keys = new List<string>();
         }
     }
 

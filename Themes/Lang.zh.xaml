@@ -25,8 +25,8 @@
     <sys:String x:Key="L.FrameTimeRef">体感参考（中位帧时）</sys:String>
     <sys:String x:Key="L.FrameTimeList">· ≤ 6.9 ms　很顺（≥144 FPS）&#x0a;· 6.9–11.1 ms　顺（90–144 FPS）&#x0a;· 11.1–16.7 ms　够用（60–90 FPS）&#x0a;· 16.7–33.3 ms　能感到节奏（30–60 FPS）&#x0a;· 33.3–50 ms　明显卡（20–30 FPS）&#x0a;· &gt; 50 ms　不可玩（&lt;20 FPS）</sys:String>
     <sys:String x:Key="L.FrameTimeP3">帧时只说画面提交的节拍，不含渲染排队、合成与出屏，所以它比真实延迟小；不能当成输入延迟来比。</sys:String>
-    <sys:String x:Key="L.DisplayOrderTip">按住小模块（名称气泡即可）拖动排序：左列从上到下，接着右列从上到下，就是浮窗的显示顺序。点气泡可改浮窗名称或恢复默认。</sys:String>
-    <sys:String x:Key="L.MetricNameTip">点一下改名或恢复默认；按住整块拖动排序（浮窗外一行放不下时会用省略号收尾）</sys:String>
+    <sys:String x:Key="L.DisplayOrderTip">显示项分成四组（帧数 / CPU / GPU / 其他），每组最多两列，组内按列优先排列：左列从上到下，再右列从上到下。按住整块可拖动调整组内顺序（不能跨组），点组名可改分组名，点名称气泡可改浮窗名称或恢复默认；关掉「名称」小开关只显示数值。</sys:String>
+    <sys:String x:Key="L.MetricNameTip">点一下改名或恢复默认；按住整块在本组内拖动排序（浮窗外一行放不下时会用省略号收尾）</sys:String>
     <sys:String x:Key="L.MetricNameEditTitle">浮窗显示名称</sys:String>
     <sys:String x:Key="L.MetricNameSave">保存</sys:String>
     <sys:String x:Key="L.MetricNameResetDefault">恢复默认</sys:String>
@@ -175,7 +175,6 @@
     <sys:String x:Key="L.TipMemFail">内存读取失败</sys:String>
     <sys:String x:Key="L.TipForeground">前台：{0}</sys:String>
     <sys:String x:Key="L.TipLowFps">最近 10 秒最差 1% 帧</sys:String>
-    <sys:String x:Key="L.TipGenFps">DLSS 帧生成开启后的总出屏帧率（真实帧 + 生成帧）</sys:String>
     <sys:String x:Key="L.TipUsedTotal">已用 {0:0.0} GB / 共 {1:0.0} GB</sys:String>
     <sys:String x:Key="L.TipUptime">当前采集目标进程的运行时长（时:分:秒）</sys:String>
     <sys:String x:Key="L.TipVramNA">显存不可用</sys:String>
@@ -235,5 +234,15 @@
     <sys:String x:Key="L.WhyAcpiOdd">ACPI 热区读数异常（{0:0.0} ℃），不像 CPU 温度</sys:String>
     <sys:String x:Key="L.WhyAcpiNo">ACPI 热区不可用：{0}</sys:String>
     <sys:String x:Key="L.WhyAcpiFail">ACPI 热区读取失败：{0}</sys:String>
+    <sys:String x:Key="L.TipCpuPowerNA">CPU 功耗不可用</sys:String>
+    <sys:String x:Key="L.TipGpuPowerNA">GPU 功耗不可用</sys:String>
+    <sys:String x:Key="L.CpuPower">CPU 功耗</sys:String>
+    <sys:String x:Key="L.CpuPowerTip">CPU 封装功耗（W）：通过 PawnIO 读 Intel RAPL 能量计数器差分，约 1 秒平滑；不支持或读不到时不显示</sys:String>
+    <sys:String x:Key="L.GpuPower">GPU 功耗</sys:String>
+    <sys:String x:Key="L.GpuPowerTip">GPU 板卡功耗（W）：NVML 读取，N 卡可用；读不到时不显示</sys:String>
+    <sys:String x:Key="L.GroupEditTitle">分组名称</sys:String>
+    <sys:String x:Key="L.GroupRenameTip">点一下改分组名称（同时显示在浮窗上，留空恢复默认）</sys:String>
+    <sys:String x:Key="L.ShowLabel">名称</sys:String>
+    <sys:String x:Key="L.ShowLabelTip">显示该项的名称前缀（关掉后只显示数值，排列更紧凑）</sys:String>
 
 </ResourceDictionary>

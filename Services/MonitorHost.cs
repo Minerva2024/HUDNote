@@ -88,6 +88,16 @@ namespace PerfOverlay.Services
         public bool FrameGenOk;
         public double FrameGenMultiplier;  // 平均出屏倍率（1.5..6.5，允许小数）
         public double GenFps;      // 开启帧生成后的总出屏帧率（真实帧 + 生成帧）
+
+        // ---- v2.4.0 功耗（W，默认关闭）----
+        /// <summary>CPU 封装功耗（RAPL，PawnIO）：读不到就整项隐藏。</summary>
+        public double CpuPowerW;
+        public bool CpuPowerOk;
+        public string CpuPowerDetail = "";
+        /// <summary>GPU 板卡功耗（NVML）：N 卡可读，其余整项隐藏。</summary>
+        public double GpuPowerW;
+        public bool GpuPowerOk;
+        public string GpuPowerDetail = "";
     }
 
     /// <summary>
@@ -132,6 +142,9 @@ namespace PerfOverlay.Services
         private PawnIoCpuTemp _pawnTemp;
         /// <summary>保护 _pawnTemp 的创建/替换/释放：采样线程与 UI 线程都会碰它。</summary>
         private readonly object _tempGate = new object();
+
+        // CPU 功耗（v2.4.0）：RAPL 能量计数差分，开关打开时才创建
+        private CpuPowerProbe _cpuPower;
 
         private bool _framesStarted;
         private string _framesWhy = "";
@@ -506,8 +519,20 @@ namespace PerfOverlay.Services
                 }
             }
 
+            // ---- CPU 功耗（RAPL，PawnIO）----
+            if (s.ShowCpuPower)
+            {
+                if (_cpuPower == null) _cpuPower = new CpuPowerProbe();
+                _cpuPower.Probe();
+            }
+            else if (_cpuPower != null)
+            {
+                _cpuPower.Dispose();
+                _cpuPower = null;
+            }
+
             // 两条普适路径都关掉时，NVML 缓存也一并退掉
-            if (!s.ShowGpu && !s.ShowGpuTemp && _nvml != null)
+            if (!s.ShowGpu && !s.ShowGpuTemp && !s.ShowGpuPower && _nvml != null)
             {
                 _nvml.Dispose();
                 _nvml = null;
@@ -552,6 +577,8 @@ namespace PerfOverlay.Services
             if (s != null && s.ShowGpu) FillGpuUsage(snap);
             if (s != null && s.ShowGpuTemp) FillGpuTemp(snap);
             if (s != null && s.ShowCpuTemp) FillCpuTemp(snap);
+            if (s != null && s.ShowCpuPower) FillCpuPower(snap);
+            if (s != null && s.ShowGpuPower) FillGpuPower(snap);
 
             ulong used, total;
             if (Gpu.TrySample(out used, out total))
@@ -834,6 +861,63 @@ namespace PerfOverlay.Services
 
             if (pawnWhy.Length > 0) snap.TempCpuDetail = pawnWhy;
             else if (acpiWhy.Length > 0) snap.TempCpuDetail = acpiWhy;
+        }
+
+        /// <summary>
+        /// CPU 功耗（RAPL 封装功耗，PawnIO 读 MSR 0x606/0x611 差分）：单路数据源，
+        /// 不支持的架构 / 没装驱动 / 没权限 / 读不到就保持 CpuPowerOk=false，界面整项隐藏。
+        /// </summary>
+        private void FillCpuPower(MetricsSnapshot snap)
+        {
+            double w;
+            string why = "";
+            if (_cpuPower != null && _cpuPower.TryRead(out w, out why))
+            {
+                snap.CpuPowerOk = true;
+                snap.CpuPowerW = w;
+                snap.CpuPowerDetail = "CPU 封装功耗（RAPL，PawnIO）";
+                return;
+            }
+            snap.CpuPowerOk = false;
+            snap.CpuPowerDetail = !string.IsNullOrEmpty(why)
+                ? why
+                : (_cpuPower != null && !string.IsNullOrEmpty(_cpuPower.Status) ? _cpuPower.Status : "CPU 功耗不可用");
+        }
+
+        /// <summary>GPU 板卡功耗：NVML（N 卡免管理员即可读）。读不到整项隐藏，由 tooltip 说明原因。</summary>
+        private void FillGpuPower(MetricsSnapshot snap)
+        {
+            double w;
+            string why = "";
+            if (TryNvmlPower(out w, out why))
+            {
+                snap.GpuPowerOk = true;
+                snap.GpuPowerW = w;
+                snap.GpuPowerDetail = _nvml != null && _nvml.DeviceName.Length > 0
+                    ? _nvml.DeviceName + " 板卡功耗（NVML）"
+                    : "GPU 板卡功耗（NVML）";
+                return;
+            }
+            snap.GpuPowerOk = false;
+            snap.GpuPowerDetail = !string.IsNullOrEmpty(why) ? why : "GPU 功耗不可用";
+        }
+
+        private bool TryNvmlPower(out double watts, out string why)
+        {
+            watts = 0;
+            why = "";
+            if (_nvml == null && !_nvmlTried)
+            {
+                _nvmlTried = true;
+                _nvml = new NvmlProbe();
+                _nvml.EnsureInit();
+            }
+            if (_nvml == null)
+            {
+                why = "NVML 不可用";
+                return false;
+            }
+            return _nvml.TryReadPower(out watts, out why);
         }
 
         /// <summary>
@@ -1381,6 +1465,7 @@ namespace PerfOverlay.Services
             if (_nvml != null) { _nvml.Dispose(); _nvml = null; }
             if (_temp != null) { _temp.Dispose(); _temp = null; }
             if (_pawnTemp != null) { _pawnTemp.Dispose(); _pawnTemp = null; }
+            if (_cpuPower != null) { _cpuPower.Dispose(); _cpuPower = null; }
         }
 
         /// <summary>

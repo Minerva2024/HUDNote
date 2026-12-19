@@ -34,6 +34,11 @@ namespace PerfOverlay.Services
         private TempFn _temp;
         private UtilFn _util;
         private NameFn _name;
+        /// <summary>nvmlDeviceGetPowerUsage（mW）：可选导出，老驱动或非独显可能没有。</summary>
+        private PowerFn _power;
+
+        /// <summary>该句柄是否支持功耗查询（nvml.dll 导出了 nvmlDeviceGetPowerUsage）。</summary>
+        public bool PowerAvailable { get { return _ok && _power != null; } }
 
         /// <summary>可用性判断过程的说明，自检报告里直接打印。</summary>
         public string Status { get; private set; }
@@ -71,6 +76,7 @@ namespace PerfOverlay.Services
                 _temp = Bind<TempFn>("nvmlDeviceGetTemperature");
                 _util = Bind<UtilFn>("nvmlDeviceGetUtilizationRates");
                 _name = Bind<NameFn>("nvmlDeviceGetName");
+                _power = Bind<PowerFn>("nvmlDeviceGetPowerUsage");
 
                 if (_init == null || _count == null || _handle == null || _temp == null || _util == null)
                 {
@@ -172,6 +178,45 @@ namespace PerfOverlay.Services
             return tempOk || utilOk;
         }
 
+        /// <summary>
+        /// 读 GPU 板卡功耗（W，NVML 返回 mW）。只在启用「GPU 功耗」显示项时调用；
+        /// 句柄或导出函数不可用时返回 false，并由 why 说明原因。
+        /// </summary>
+        public bool TryReadPower(out double watts, out string why)
+        {
+            watts = 0;
+            why = "";
+            if (!EnsureInit())
+            {
+                why = Status;
+                return false;
+            }
+            if (_power == null)
+            {
+                why = "NVML 驱动不提供功耗查询（nvmlDeviceGetPowerUsage 不存在）";
+                return false;
+            }
+
+            try
+            {
+                uint mw;
+                int rc = _power(_device, out mw);
+                if (rc != NvmlSuccess)
+                {
+                    why = "nvmlDeviceGetPowerUsage 失败 rc=" + rc;
+                    return false;
+                }
+                watts = mw / 1000.0;
+                return true;
+            }
+            catch (Exception)
+            {
+                Release();
+                why = "NVML 功耗读取异常";
+                return false;
+            }
+        }
+
         private T Bind<T>(string export) where T : class
         {
             if (_lib == IntPtr.Zero) return null;
@@ -197,6 +242,7 @@ namespace PerfOverlay.Services
             _temp = null;
             _util = null;
             _name = null;
+            _power = null;
             _ok = false;
 
             if (_lib != IntPtr.Zero)
@@ -224,6 +270,7 @@ namespace PerfOverlay.Services
         private delegate int TempFn(IntPtr device, int sensorType, out uint celsius);
         private delegate int UtilFn(IntPtr device, out Utilization utilization);
         private delegate int NameFn(IntPtr device, StringBuilder name, uint length);
+        private delegate int PowerFn(IntPtr device, out uint milliwatts);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct Utilization

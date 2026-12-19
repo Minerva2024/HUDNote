@@ -62,6 +62,18 @@ namespace PerfOverlay.Views
         private readonly System.Collections.Generic.Dictionary<string, System.Windows.FrameworkElement> _units =
             new System.Collections.Generic.Dictionary<string, System.Windows.FrameworkElement>();
         private bool _modulesReady;
+
+        // ---- v2.4.0：四分组容器 / 分组标题 / 逐项「名称」小开关 ----
+        private readonly System.Collections.Generic.Dictionary<string, System.Windows.Controls.Primitives.UniformGrid> _groupHosts =
+            new System.Collections.Generic.Dictionary<string, System.Windows.Controls.Primitives.UniformGrid>();
+        private readonly System.Collections.Generic.Dictionary<string, System.Windows.Controls.TextBlock> _groupHeaderLabels =
+            new System.Collections.Generic.Dictionary<string, System.Windows.Controls.TextBlock>();
+        private readonly System.Collections.Generic.Dictionary<string, System.Windows.Controls.Border> _groupPills =
+            new System.Collections.Generic.Dictionary<string, System.Windows.Controls.Border>();
+        private readonly System.Collections.Generic.Dictionary<string, System.Windows.Controls.CheckBox> _labelToggles =
+            new System.Collections.Generic.Dictionary<string, System.Windows.Controls.CheckBox>();
+        /// <summary>当前拖动所在的分组容器（UniformGrid）：拖动/落点/重排都只在这一个容器里算。</summary>
+        private System.Windows.Controls.Primitives.UniformGrid _dragHost;
         private System.Windows.Point _dragOrigin;      // 按下时的鼠标位置（MetricHost 坐标）
         private string _dragKey;
         private bool _dragArmed;
@@ -298,6 +310,8 @@ namespace PerfOverlay.Views
             units["clock"] = ChkClock;
             units["uptime"] = ChkUptime;
             units["gen"] = ChkGenFps;
+            units["cpup"] = ChkCpuPower;
+            units["gpup"] = ChkGpuPower;
 
             // 感叹号要被单独安置，先把它从池子里那个 StackPanel 上摘下来 ——
             // 一个元素只能有一个父级，留在原处就没法加进模块的 Grid。
@@ -321,28 +335,16 @@ namespace PerfOverlay.Views
                 unit.Margin = new Thickness(0);
                 unit.VerticalAlignment = VerticalAlignment.Center;
 
-                // 两列：开关 + 气泡。手柄那一列已经删掉，省出来的宽度给开关。
-                //
-                // CT 行要多装一枚感叹号（气泡右侧、它的 ToolTip 能点开修复引导），
-                // 所以这一行把 grid 的右外边距从 7 收到 0、气泡列从 60 加到 67。
-                // 一加一减，气泡左沿的坐标与其他九行完全相同 —— 气泡列仍然是一条竖线。
-                bool isCt = key == "ct";
+                // 三列：开关 + 名称气泡（44）+ 最右「名称」小开关（18，含 2 DIP 左隙）。
+                // 所有行结构一致，气泡左沿在每一列都落在同一条竖线上。
                 var grid = new System.Windows.Controls.Grid
                 {
-                    Margin = isCt ? new Thickness(0, 0, 0, 10) : new Thickness(0, 0, 7, 10),
+                    Margin = new Thickness(0, 0, 7, 10),
                     Tag = key
                 };
                 grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                // 气泡列宽 60：气泡不再"贴右拉伸"，而是固定宽度 + 左对齐。
-                //
-                // 早先是「列宽 54 + 气泡 Stretch」，气泡右沿死死贴着模块右沿，离右边那一列的
-                // 开关只有 7 DIP —— 看着像气泡是右边那项的标签，容易读错归属。单纯把列加宽
-                // （上一版试过 64）只让左沿内缩、右沿不动，反而更贴右边。
-                //
-                // 现在：气泡宽 48 固定、靠左，左沿跟着 star 列一起左移 6 DIP（更靠近名称），
-                // 右沿同时左移 12 DIP（离右侧选项更远）。列宽 60 是量化边界内能取的最大值：
-                // 再宽，英文的 "GPU temp" 就会被气泡压住（实测该行余量只有 10 DIP，双语都要留够）。
-                grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(isCt ? 67 : 60) });
+                grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(48) });
+                grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(18) });
 
                 System.Windows.Controls.Grid.SetColumn(unit, 0);
                 grid.Children.Add(unit);
@@ -376,8 +378,6 @@ namespace PerfOverlay.Views
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(9),
                     Cursor = Cursors.Hand,
-                    // 左对齐而不是 Stretch：右沿要离右边那一列远一点，
-                    // 左沿要贴着自己这行的名称，两个方向都要，只有固定宽度 + 靠左能做到。
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Center,
                     ToolTip = UiText.T("L.MetricNameTip"),
@@ -388,21 +388,21 @@ namespace PerfOverlay.Views
                 System.Windows.Controls.Grid.SetColumn(bubble, 1);
                 grid.Children.Add(bubble);
 
-                // 感叹号：气泡右侧、贴模块右端，与气泡之间留约 11 DIP。
-                // 它原来挤在「CPU 温度」文字右边，气泡一靠左就被压住了；
-                // 放到这里既不挡字，也不会被误读成属于右边那一列。
-                //
-                // 右侧那 -6 的负外边距是有意的：CT 在右列最右，模块右沿外面就是卡片
-                // 14 DIP 的内边距，借用其中 6 DIP 把感叹号推得离气泡远一点，间隙才不像
-                // 贴在胶囊上。左列那五行不受影响（它们没有感叹号）。
-                if (isCt)
+                // 「名称」小开关（v2.4.0）：勾选 = 浮窗显示该项前缀，取消 = 只显示数值。
+                var toggle = new System.Windows.Controls.CheckBox
                 {
-                    BtnTempWarn.HorizontalAlignment = HorizontalAlignment.Right;
-                    BtnTempWarn.VerticalAlignment = VerticalAlignment.Center;
-                    BtnTempWarn.Margin = new Thickness(0, 0, -6, 0);
-                    System.Windows.Controls.Grid.SetColumn(BtnTempWarn, 1);
-                    grid.Children.Add(BtnTempWarn);
-                }
+                    Style = TryFindResource("MiniToggle") as Style,
+                    Tag = key,
+                    IsChecked = !_s.IsLabelHidden(key),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0)
+                };
+                toggle.Checked += OnLabelToggleChanged;
+                toggle.Unchecked += OnLabelToggleChanged;
+                System.Windows.Controls.Grid.SetColumn(toggle, 2);
+                grid.Children.Add(toggle);
+                _labelToggles[key] = toggle;
 
                 _modules[key] = grid;
                 _bubbles[key] = bubble;
@@ -413,25 +413,126 @@ namespace PerfOverlay.Views
                 BuildNamePopup(key, bubble);
 
                 // 整块都能拖：左侧 CheckBox 的文字区、中间的空隙、右侧气泡都算把手。
-                // 只有那枚 40×22 的开关轨道不能拖 —— 它是用来点开关的，按下去要照常切换。
+                // 只有那枚 40×22 的开关轨道与「名称」小开关不能拖 —— 它们是用来点的。
                 grid.PreviewMouseLeftButtonDown += (s, e) =>
                 {
                     if (_dragging) return;
                     var src = e.OriginalSource as System.Windows.DependencyObject;
                     if (IsOnSwitchTrack(src)) return;
+                    if (IsInside(src, toggle)) return;
                     // 感叹号是按钮：点它是「看原因 / 去修复」，不该顺手把这行拖起来。
                     if (IsInside(src, BtnTempWarn)) return;
                     _dragKey = key;
                     _dragSource = src;
                     _dragCheckbox = FindAncestor<System.Windows.Controls.CheckBox>(src);
-                    _dragOrigin = e.GetPosition(MetricHost);
+                    _dragHost = _groupHosts[AppSettings.GroupOf(key)];
+                    _dragOrigin = e.GetPosition(_dragHost);
                     _clickKey = IsInside(src, bubble) ? key : null;
                     _dragArmed = true;
                 };
             }
 
+            BuildGroupSections();
+
             // 不再用 DoDragDrop：那套是「拖影 + 松手才重排」，中间没有挤压反馈，
             // 而且必须等系统拖拽手势启动，手感很僵。现在走实时重排，见 OnMetricDragMove。
+        }
+
+        /// <summary>
+        /// 四个固定分组小节（v2.4.0）：组名胶囊（点击改名）+ 细线 + 两列项模块容器。
+        /// 组顺序固定为 帧数 → CPU → GPU → 其他，不可拖动换组；组内项仍可拖动排序。
+        /// </summary>
+        private void BuildGroupSections()
+        {
+            MetricHost.Children.Clear();
+            _groupHosts.Clear();
+            _groupHeaderLabels.Clear();
+            _groupPills.Clear();
+
+            foreach (string g in AppSettings.GroupKeys)
+            {
+                var section = new System.Windows.Controls.StackPanel
+                {
+                    Margin = new System.Windows.Thickness(0, 0, 0, 6),
+                    Tag = "gsec:" + g
+                };
+
+                var row = new System.Windows.Controls.Grid
+                {
+                    Margin = new System.Windows.Thickness(0, 0, 0, 4),
+                    Tag = "ghead:" + g
+                };
+                row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = System.Windows.GridLength.Auto });
+                row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = System.Windows.GridLength.Auto });
+                row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new System.Windows.GridLength(1, System.Windows.GridUnitType.Star) });
+
+                var label = new System.Windows.Controls.TextBlock
+                {
+                    Text = _s.GroupDisplayName(g),
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center
+                };
+                label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextSecondary");
+
+                var pill = new System.Windows.Controls.Border
+                {
+                    CornerRadius = new System.Windows.CornerRadius(8),
+                    Padding = new System.Windows.Thickness(8, 2, 8, 2),
+                    BorderThickness = new System.Windows.Thickness(1),
+                    Cursor = Cursors.Hand,
+                    ToolTip = UiText.T("L.GroupRenameTip"),
+                    Child = label,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left
+                };
+                pill.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SegBg");
+                pill.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "SegBorder");
+                string popupKey = "grp:" + g;
+                pill.PreviewMouseLeftButtonDown += (s, e) =>
+                {
+                    e.Handled = true;
+                    OpenNamePopup(popupKey);
+                };
+                BuildNamePopup(popupKey, pill);
+                System.Windows.Controls.Grid.SetColumn(pill, 0);
+                row.Children.Add(pill);
+
+                // CPU 温度缺驱动/缺权限时的感叹号挂在 CPU 分组标题行里（v2.4.0）：
+                // 模块行多了「名称」小开关后放不下，挂在组头既不挤项名又仍然一眼关联到 CPU 组。
+                if (g == "cpu")
+                {
+                    BtnTempWarn.HorizontalAlignment = HorizontalAlignment.Left;
+                    BtnTempWarn.VerticalAlignment = System.Windows.VerticalAlignment.Center;
+                    BtnTempWarn.Margin = new System.Windows.Thickness(3, 0, 0, 0);
+                    System.Windows.Controls.Grid.SetColumn(BtnTempWarn, 1);
+                    row.Children.Add(BtnTempWarn);
+                }
+
+                var line = new System.Windows.Controls.Border
+                {
+                    Height = 1,
+                    Margin = new System.Windows.Thickness(6, 0, 0, 0),
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    Opacity = 0.55
+                };
+                line.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SegBorder");
+                System.Windows.Controls.Grid.SetColumn(line, 2);
+                row.Children.Add(line);
+                section.Children.Add(row);
+
+                var host = new System.Windows.Controls.Primitives.UniformGrid
+                {
+                    Columns = 2,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    Tag = "ghost:" + g
+                };
+                section.Children.Add(host);
+                MetricHost.Children.Add(section);
+
+                _groupHosts[g] = host;
+                _groupHeaderLabels[g] = label;
+                _groupPills[g] = pill;
+            }
         }
 
         // ------------------------------------------------------------------
@@ -481,31 +582,37 @@ namespace PerfOverlay.Views
 
         public static void DragTraceStatic(string line) { DragLog(line); }
 
-        /// <summary>把 MetricHost / 每个模块的 DIP 矩形与屏幕坐标写进日志，供外部真鼠标定位。</summary>
+        /// <summary>把每个分组容器与模块的 DIP 矩形与屏幕坐标写进日志，供外部真鼠标定位。</summary>
         public void DragLogGeometry(string stage)
         {
             if (DragTracePath == null) return;
             var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-            var hs = MetricHost.PointToScreen(new System.Windows.Point(0, 0));
-            DragLog(string.Format(
-                "[{0}] host dip={1:0.0}x{2:0.0} screenTL=({3:0},{4:0}) dpi={5:0.00}x{6:0.00} n={7} cell={8:0.0}x{9:0.0}",
-                stage, MetricHost.ActualWidth, MetricHost.ActualHeight, hs.X, hs.Y,
-                dpi.DpiScaleX, dpi.DpiScaleY, MetricHost.Children.Count,
-                MetricHost.ActualWidth / 2.0,
-                MetricHost.ActualHeight / MetricRows(MetricHost.Children.Count)));
-            foreach (var kv in _modules)
+            foreach (var gh in _groupHosts)
             {
-                var fe = kv.Value;
-                var tl = fe.TranslatePoint(new System.Windows.Point(0, 0), MetricHost);
-                var sc = fe.PointToScreen(new System.Windows.Point(0, 0));
-                DragLog(string.Format("  mod {0,-5} dip=({1:0.0},{2:0.0}) {3:0.0}x{4:0.0} screen=({5:0},{6:0})",
-                    kv.Key, tl.X, tl.Y, fe.ActualWidth, fe.ActualHeight, sc.X, sc.Y));
+                string group = gh.Key;
+                var host = gh.Value;
+                var hs = host.PointToScreen(new System.Windows.Point(0, 0));
+                DragLog(string.Format(
+                    "[{0}] group={1} dip={2:0.0}x{3:0.0} screenTL=({4:0},{5:0}) dpi={6:0.00}x{7:0.00} n={8} cell={9:0.0}x{10:0.0}",
+                    stage, group, host.ActualWidth, host.ActualHeight, hs.X, hs.Y,
+                    dpi.DpiScaleX, dpi.DpiScaleY, host.Children.Count,
+                    host.ActualWidth / 2.0,
+                    host.ActualHeight / MetricRows(host.Children.Count)));
+                foreach (var kv in _modules)
+                {
+                    if (AppSettings.GroupOf(kv.Key) != group) continue;
+                    var fe = kv.Value;
+                    var tl = fe.TranslatePoint(new System.Windows.Point(0, 0), host);
+                    var sc = fe.PointToScreen(new System.Windows.Point(0, 0));
+                    DragLog(string.Format("  mod {0,-5} dip=({1:0.0},{2:0.0}) {3:0.0}x{4:0.0} screen=({5:0},{6:0})",
+                        kv.Key, tl.X, tl.Y, fe.ActualWidth, fe.ActualHeight, sc.X, sc.Y));
+                }
             }
         }
 
         private void OnMetricDragMove(object sender, MouseEventArgs e)
         {
-            if (!_dragArmed || _dragKey == null) return;
+            if (!_dragArmed || _dragKey == null || _dragHost == null) return;
             if (e.LeftButton != MouseButtonState.Pressed)
             {
                 // 抬起事件可能被更里层的控件吃掉（开关、气泡、改名浮层都会各管一段），
@@ -516,7 +623,7 @@ namespace PerfOverlay.Views
                 return;
             }
 
-            var p = e.GetPosition(MetricHost);
+            var p = e.GetPosition(_dragHost);
             if (DragTracePath != null)
             {
                 var inWin = e.GetPosition(this);
@@ -556,11 +663,11 @@ namespace PerfOverlay.Views
             // 两者一旦不同步（任何一次没落地成功的拖动都会造成这种局面），
             // 用配置重建就会在第一次换位时把整块面板弹回配置的顺序 —— 用户看到的是
             // 「我一拖，别的项全跳回原位」。面板是用户眼前的真相，以它为准。
-            _previewOrder = new System.Collections.Generic.List<string>(MetricOrderForAudit);
-            if (_previewOrder.Count == 0) _previewOrder = _s.OrderedKeys();
+            _previewOrder = HostLogicalOrder(_dragHost);
+            if (_previewOrder.Count == 0) _previewOrder = _s.OrderedKeysInGroup(AppSettings.GroupOf(_dragKey));
             _dragTarget = _previewOrder.IndexOf(_dragKey);
 
-            _dragLayoutTopLeft = src.TranslatePoint(new System.Windows.Point(0, 0), MetricHost);
+            _dragLayoutTopLeft = src.TranslatePoint(new System.Windows.Point(0, 0), _dragHost);
             _grabOffset = new System.Windows.Point(_dragOrigin.X - _dragLayoutTopLeft.X,
                                                    _dragOrigin.Y - _dragLayoutTopLeft.Y);
             _dragGhost = new System.Windows.Point(p.X - _grabOffset.X, p.Y - _grabOffset.Y);
@@ -580,7 +687,7 @@ namespace PerfOverlay.Views
             src.Opacity = 0.92;
             // 捕获在宿主上而不是被拖模块上：重排会 Clear/Add 子元素，
             // 捕获落在子项上会随移除一起丢掉，拖到一半就收不到 MouseMove。
-            if (capture) Mouse.Capture(MetricHost, CaptureMode.Element);
+            if (capture && _dragHost != null) Mouse.Capture(_dragHost, CaptureMode.Element);
         }
 
         private void MoveGhost()
@@ -614,8 +721,8 @@ namespace PerfOverlay.Views
                 string key = _dragKey;
                 var box = _dragCheckbox;
 
-                // 先落地：这是这次拖动的全部意义。
-                _s.SetOrder(order);
+                // 先落地：把本组的新顺序合并回全局 ItemOrder（组间顺序固定，只改组内相对顺序）
+                _s.SetOrder(MergeGroupOrder(AppSettings.GroupOf(key), order));
                 DragLog(string.Format("[commit:{0}] order=[{1}]", why, string.Join(",", _s.OrderedKeys())));
 
                 // IsPressed 是注册时带 DependencyPropertyKey 的只读属性，外部 SetValue 必抛
@@ -684,11 +791,12 @@ namespace PerfOverlay.Views
                     src.Opacity = 1.0;
                     System.Windows.Controls.Panel.SetZIndex(src, 0);
                 }
-                if (Mouse.Captured == MetricHost) Mouse.Capture(null);
+                if (Mouse.Captured == _dragHost) Mouse.Capture(null);
             }
             _dragging = false;
             _dragArmed = false;
             _dragKey = null;
+            _dragHost = null;
             _dragSource = null;
             _dragCheckbox = null;
             _clickKey = null;
@@ -715,42 +823,54 @@ namespace PerfOverlay.Views
             return order;
         }
 
-        /// <summary>按预览顺序重挂模块；被挤开的模块从当前视觉位置平滑滑到新格。</summary>
+        /// <summary>按预览顺序重挂当前分组容器里的模块；被挤开的模块从当前视觉位置平滑滑到新格。</summary>
         private void SetPreviewOrder(System.Collections.Generic.List<string> order)
         {
+            var host = _dragHost;
+            if (host == null) return;
+
             var visual = new System.Collections.Generic.Dictionary<string, System.Windows.Point>();
-            foreach (var kv in _modules)
-                visual[kv.Key] = kv.Value.TranslatePoint(new System.Windows.Point(0, 0), MetricHost);
+            foreach (string k in order)
+            {
+                System.Windows.Controls.Grid gm;
+                if (_modules.TryGetValue(k, out gm))
+                    visual[k] = gm.TranslatePoint(new System.Windows.Point(0, 0), host);
+            }
 
-            foreach (var kv in _modules)
-                kv.Value.RenderTransform = null;
+            foreach (string k in order)
+            {
+                System.Windows.Controls.Grid gm;
+                if (_modules.TryGetValue(k, out gm)) gm.RenderTransform = null;
+            }
 
-            MetricHost.Children.Clear();
+            host.Children.Clear();
             int half = (order.Count + 1) / 2;
             for (int r = 0; r < half; r++)
             {
-                AddMetricChild(order[r]);
+                AddChildToHost(host, order[r]);
                 int right = r + half;
-                if (right < order.Count) AddMetricChild(order[right]);
+                if (right < order.Count) AddChildToHost(host, order[right]);
             }
-            MetricHost.UpdateLayout();
+            host.UpdateLayout();
 
-            foreach (var kv in _modules)
+            foreach (string k in order)
             {
-                var now = kv.Value.TranslatePoint(new System.Windows.Point(0, 0), MetricHost);
-                double dx = visual[kv.Key].X - now.X;
-                double dy = visual[kv.Key].Y - now.Y;
-                if (kv.Key == _dragKey)
+                System.Windows.Controls.Grid gm;
+                if (!_modules.TryGetValue(k, out gm)) continue;
+                var now = gm.TranslatePoint(new System.Windows.Point(0, 0), host);
+                double dx = visual[k].X - now.X;
+                double dy = visual[k].Y - now.Y;
+                if (k == _dragKey)
                 {
                     // 被拖项换了格子，补掉「格子跳变」，让它继续跟在鼠标下。
                     _dragLayoutTopLeft = now;
-                    kv.Value.RenderTransform = _dragTransform;
+                    gm.RenderTransform = _dragTransform;
                     MoveGhost();
                     continue;
                 }
                 if (Math.Abs(dx) < 0.5 && Math.Abs(dy) < 0.5) continue;
                 var t = new System.Windows.Media.TranslateTransform(dx, dy);
-                kv.Value.RenderTransform = t;
+                gm.RenderTransform = t;
                 Slide(t, System.Windows.Media.TranslateTransform.XProperty, 0);
                 Slide(t, System.Windows.Media.TranslateTransform.YProperty, 0);
             }
@@ -758,9 +878,9 @@ namespace PerfOverlay.Views
             if (DragTracePath != null)
             {
                 var sb = new System.Text.StringBuilder("[layout]");
-                for (int i = 0; i < MetricHost.Children.Count; i++)
+                for (int i = 0; i < host.Children.Count; i++)
                 {
-                    var fe = MetricHost.Children[i] as System.Windows.FrameworkElement;
+                    var fe = host.Children[i] as System.Windows.FrameworkElement;
                     if (fe == null) continue;
                     var tt = fe.RenderTransform as System.Windows.Media.TranslateTransform;
                     double ox = tt == null ? 0 : tt.Value.OffsetX;
@@ -769,6 +889,44 @@ namespace PerfOverlay.Views
                 }
                 DragLog(sb.ToString());
             }
+        }
+
+        /// <summary>某分组容器当前的视觉顺序（列优先）：左列自上而下，再右列自上而下。</summary>
+        private static System.Collections.Generic.List<string> HostLogicalOrder(System.Windows.Controls.Primitives.UniformGrid host)
+        {
+            var list = new System.Collections.Generic.List<string>();
+            if (host == null) return list;
+            var kids = host.Children;
+            for (int i = 0; i < kids.Count; i += 2) AddTag(list, kids[i]);
+            for (int i = 1; i < kids.Count; i += 2) AddTag(list, kids[i]);
+            return list;
+        }
+
+        /// <summary>
+        /// 把某组的新顺序合并回全局顺序：四个分组按 GroupKeys 固定顺序拼接，
+        /// 其余组沿用 _s.OrderedKeys() 里的组内相对顺序。
+        /// </summary>
+        private System.Collections.Generic.List<string> MergeGroupOrder(string group, System.Collections.Generic.List<string> groupOrder)
+        {
+            var cur = _s.OrderedKeys();
+            var result = new System.Collections.Generic.List<string>();
+            foreach (string g in AppSettings.GroupKeys)
+            {
+                if (g == group && groupOrder != null)
+                {
+                    for (int i = 0; i < groupOrder.Count; i++)
+                    {
+                        string k = groupOrder[i];
+                        if (AppSettings.GroupOf(k) == g && !result.Contains(k)) result.Add(k);
+                    }
+                }
+                for (int i = 0; i < cur.Count; i++)
+                {
+                    string k = cur[i];
+                    if (AppSettings.GroupOf(k) == g && !result.Contains(k)) result.Add(k);
+                }
+            }
+            return result;
         }
 
         private static void Slide(System.Windows.Media.TranslateTransform t,
@@ -788,7 +946,7 @@ namespace PerfOverlay.Views
             var stack = new System.Windows.Controls.StackPanel { Margin = new Thickness(11, 9, 11, 9) };
             var title = new System.Windows.Controls.TextBlock
             {
-                Text = UiText.T("L.MetricNameEditTitle"),
+                Text = UiText.T(IsGroupKey(key) ? "L.GroupEditTitle" : "L.MetricNameEditTitle"),
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 6)
@@ -798,7 +956,7 @@ namespace PerfOverlay.Views
 
             var edit = new System.Windows.Controls.TextBox
             {
-                Text = _s.DisplayName(key),
+                Text = CurrentName(key),
                 FontSize = 12,
                 MaxLength = 12,
                 Height = 26,
@@ -874,7 +1032,7 @@ namespace PerfOverlay.Views
             System.Windows.FrameworkElement anchor;
             if (!_namePopups.TryGetValue(key, out shell) || !_nameEdits.TryGetValue(key, out edit)
                 || !_nameAnchors.TryGetValue(key, out anchor)) return;
-            edit.Text = _s.DisplayName(key);
+            edit.Text = CurrentName(key);
             // 同一时刻只挂一个内容；NamePopupLayer 显隐即开窗/关窗。
             _activeNameKey = key;
             NamePopupShell.Child = shell;
@@ -918,11 +1076,43 @@ namespace PerfOverlay.Views
 
         private string _activeNameKey;
 
-        /// <summary>保存 / 恢复默认共用一个入口，自检也走这里，不另写一份。</summary>
+        private static bool IsGroupKey(string key)
+        {
+            return key != null && key.StartsWith("grp:", StringComparison.Ordinal);
+        }
+
+        private string CurrentName(string key)
+        {
+            return IsGroupKey(key) ? _s.GroupDisplayName(key.Substring(4)) : _s.DisplayName(key);
+        }
+
+        /// <summary>保存 / 恢复默认共用一个入口，自检也走这里，不另写一份。兼容分组名（key = "grp:xxx"）。</summary>
         private void ApplyNameEdit(string key, string text, bool resetToDefault)
         {
             CloseNamePopup(key);
             if (_loading) return;
+
+            if (IsGroupKey(key))
+            {
+                string g = key.Substring(4);
+                if (!resetToDefault)
+                {
+                    string v = (text ?? "").Trim();
+                    if (v.Length > 12) v = v.Substring(0, 12);
+                    if (v == CurrentName(key)) return;
+                    _s.SetGroupName(g, v);
+                }
+                else
+                {
+                    if (_s.RawGroupName(g).Length == 0) return;
+                    _s.SetGroupName(g, "");
+                }
+                System.Windows.Controls.TextBlock gl;
+                if (_groupHeaderLabels.TryGetValue(g, out gl)) gl.Text = _s.GroupDisplayName(g);
+                Emit();
+                return;
+            }
+
             if (!resetToDefault)
             {
                 string v = (text ?? "").Trim();
@@ -949,6 +1139,8 @@ namespace PerfOverlay.Views
         {
             foreach (var kv in _bubbleLabels)
                 kv.Value.Text = _s.DisplayName(kv.Key);
+            foreach (var kv in _groupHeaderLabels)
+                kv.Value.Text = _s.GroupDisplayName(kv.Key);
         }
 
         /// <summary>
@@ -959,27 +1151,32 @@ namespace PerfOverlay.Views
         private void RebuildMetricOrder()
         {
             InitMetricModules();
-            MetricHost.Children.Clear();
-            var keys = _s.OrderedKeys();
-            int half = (keys.Count + 1) / 2;
-            for (int r = 0; r < half; r++)
+            foreach (string g in AppSettings.GroupKeys)
             {
-                AddMetricChild(keys[r]);
-                int right = r + half;
-                if (right < keys.Count) AddMetricChild(keys[right]);
+                System.Windows.Controls.Primitives.UniformGrid host;
+                if (!_groupHosts.TryGetValue(g, out host)) continue;
+                host.Children.Clear();
+                var keys = _s.OrderedKeysInGroup(g);
+                int half = (keys.Count + 1) / 2;
+                for (int r = 0; r < half; r++)
+                {
+                    AddChildToHost(host, keys[r]);
+                    int right = r + half;
+                    if (right < keys.Count) AddChildToHost(host, keys[right]);
+                }
             }
         }
 
-        private void AddMetricChild(string key)
+        private void AddChildToHost(System.Windows.Controls.Primitives.UniformGrid host, string key)
         {
             System.Windows.Controls.Grid g;
-            if (_modules.TryGetValue(key, out g)) MetricHost.Children.Add(g);
+            if (host != null && _modules.TryGetValue(key, out g)) host.Children.Add(g);
         }
 
         /// <summary>UniformGrid 物理下标 → 用户可理解的逻辑顺序下标（列优先）。</summary>
-        private int PhysicalToLogical(int physical)
+        private static int PhysicalToLogical(int physical, int n)
         {
-            int half = (MetricHost.Children.Count + 1) / 2;
+            int half = (n + 1) / 2;
             return physical % 2 == 0 ? physical / 2 : half + physical / 2;
         }
 
@@ -989,11 +1186,12 @@ namespace PerfOverlay.Views
         /// </summary>
         private int MetricDropIndex(System.Windows.Point p)
         {
-            int n = MetricHost.Children.Count;
+            if (_dragHost == null) return 0;
+            int n = _dragHost.Children.Count;
             if (n == 0) return 0;
-            double cellW = MetricHost.ActualWidth / 2.0;
+            double cellW = _dragHost.ActualWidth / 2.0;
             int rows = MetricRows(n);
-            double cellH = MetricHost.ActualHeight / rows;
+            double cellH = _dragHost.ActualHeight / rows;
             if (cellW <= 0 || cellH <= 0) return n;
             int col = p.X < cellW ? 0 : 1;
             int row = (int)System.Math.Floor(p.Y / cellH);
@@ -1001,7 +1199,7 @@ namespace PerfOverlay.Views
             if (row > rows - 1) row = rows - 1;
             int physical = row * 2 + col;
             if (physical >= n) physical = n - 1;
-            return PhysicalToLogical(physical);
+            return PhysicalToLogical(physical, n);
         }
 
         /// <summary>
@@ -1018,11 +1216,12 @@ namespace PerfOverlay.Views
         /// </summary>
         private int MetricDropIndexByPointer(System.Windows.Point p)
         {
-            int n = MetricHost.Children.Count;
+            if (_dragHost == null) return _dragTarget < 0 ? 0 : _dragTarget;
+            int n = _dragHost.Children.Count;
             if (n == 0) return 0;
-            double cellW = MetricHost.ActualWidth / 2.0;
+            double cellW = _dragHost.ActualWidth / 2.0;
             int rows = MetricRows(n);
-            double cellH = MetricHost.ActualHeight / rows;
+            double cellH = _dragHost.ActualHeight / rows;
             if (cellW <= 0 || cellH <= 0) return _dragTarget < 0 ? 0 : _dragTarget;
 
             int row = (int)System.Math.Floor(p.Y / cellH);
@@ -1030,7 +1229,7 @@ namespace PerfOverlay.Views
             if (row > rows - 1) row = rows - 1;
             int col = p.X < cellW ? 0 : 1;
 
-            if (_dragTarget < 0) return PhysicalToLogical(Math_Clamp(row * 2 + col, n));
+            if (_dragTarget < 0) return PhysicalToLogical(Math_Clamp(row * 2 + col, n), n);
 
             int half = (n + 1) / 2;
             int curPhys = _dragTarget < half ? _dragTarget * 2 : (_dragTarget - half) * 2 + 1;
@@ -1047,7 +1246,7 @@ namespace PerfOverlay.Views
                 double edge = col > curCol ? col * cellW : (col + 1) * cellW;
                 if (System.Math.Abs(p.X - edge) < deadband) col = curCol;
             }
-            int res = PhysicalToLogical(Math_Clamp(row * 2 + col, n));
+            int res = PhysicalToLogical(Math_Clamp(row * 2 + col, n), n);
             if (DragTracePath != null)
                 DragLog(string.Format("[cell] ptr=({0:0.0},{1:0.0}) cell={2:0.0}x{3:0.0} r={4} c={5} cur(r={6},c={7}) tgt={8} prev={9}",
                     p.X, p.Y, cellW, cellH, row, col, curRow, curCol, res, _dragTarget));
@@ -1071,25 +1270,81 @@ namespace PerfOverlay.Views
         /// <summary>自检也走这个入口；与实时拖动共用 Reordered。</summary>
         private void ApplyMetricDrop(string key, int target)
         {
-            _s.SetOrder(Reordered(_s.OrderedKeys(), key, target));
+            string group = AppSettings.GroupOf(key);
+            var order = _s.OrderedKeysInGroup(group);
+            _s.SetOrder(MergeGroupOrder(group, Reordered(order, key, target)));
             RebuildMetricOrder();
             Emit();
         }
 
         // ---- 诊断用：模块数量 / 当前顺序 / 模式 ----
-        public int MetricModuleCount { get { return MetricHost.Children.Count; } }
+        public int MetricModuleCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (var kv in _groupHosts) n += kv.Value.Children.Count;
+                return n;
+            }
+        }
 
         public System.Windows.FrameworkElement MetricHostElement { get { return MetricHost; } }
 
-        /// <summary>逻辑顺序：左列自上而下，然后右列自上而下 —— 与浮窗顺序一致。</summary>
+        /// <summary>诊断用：某分组的项容器。</summary>
+        public System.Windows.FrameworkElement GroupHostForAudit(string group)
+        {
+            System.Windows.Controls.Primitives.UniformGrid host;
+            return _groupHosts.TryGetValue(group, out host) ? host : null;
+        }
+
+        /// <summary>诊断用：某分组的标题胶囊文字。</summary>
+        public string GroupHeaderTextForAudit(string group)
+        {
+            System.Windows.Controls.TextBlock tb;
+            return _groupHeaderLabels.TryGetValue(group, out tb) ? (tb.Text ?? "") : "";
+        }
+
+        /// <summary>诊断用：某分组的标题胶囊（点它改名）。</summary>
+        public System.Windows.FrameworkElement GroupPillForAudit(string group)
+        {
+            System.Windows.Controls.Border b;
+            return _groupPills.TryGetValue(group, out b) ? b : null;
+        }
+
+        /// <summary>诊断用：某显示项的「名称」小开关。</summary>
+        public System.Windows.Controls.CheckBox LabelToggleForAudit(string key)
+        {
+            System.Windows.Controls.CheckBox cb;
+            return _labelToggles.TryGetValue(key, out cb) ? cb : null;
+        }
+
+        /// <summary>诊断用：某分组容器当前的视觉逻辑顺序（列优先）。</summary>
+        public string[] GroupOrderForAudit(string group)
+        {
+            System.Windows.Controls.Primitives.UniformGrid host;
+            if (!_groupHosts.TryGetValue(group, out host)) return new string[0];
+            return HostLogicalOrder(host).ToArray();
+        }
+
+        /// <summary>诊断用：某显示项在所属分组内的逻辑顺序下标（找不到 = -1）。</summary>
+        public int GroupIndexForAudit(string key)
+        {
+            System.Windows.Controls.Primitives.UniformGrid host;
+            if (!_groupHosts.TryGetValue(AppSettings.GroupOf(key), out host)) return -1;
+            return HostLogicalOrder(host).IndexOf(key);
+        }
+
+        /// <summary>逻辑顺序：四个分组按固定顺序拼接，组内左列自上而下、再右列自上而下。</summary>
         public string[] MetricOrderForAudit
         {
             get
             {
                 var list = new System.Collections.Generic.List<string>();
-                var kids = MetricHost.Children;
-                for (int i = 0; i < kids.Count; i += 2) AddTag(list, kids[i]);   // 左列
-                for (int i = 1; i < kids.Count; i += 2) AddTag(list, kids[i]);   // 右列
+                foreach (string g in AppSettings.GroupKeys)
+                {
+                    System.Windows.Controls.Primitives.UniformGrid host;
+                    if (_groupHosts.TryGetValue(g, out host)) list.AddRange(HostLogicalOrder(host));
+                }
                 return list.ToArray();
             }
         }
@@ -1100,12 +1355,14 @@ namespace PerfOverlay.Views
             if (fe != null && fe.Tag != null) list.Add(fe.Tag.ToString());
         }
 
-        /// <summary>自检用：某 key 当前落在 UniformGrid 的第几个物理格里。</summary>
+        /// <summary>自检用：某 key 当前落在所属分组 UniformGrid 的第几个物理格里。</summary>
         public int MetricPhysicalIndexForAudit(string key)
         {
-            for (int i = 0; i < MetricHost.Children.Count; i++)
+            System.Windows.Controls.Primitives.UniformGrid host;
+            if (!_groupHosts.TryGetValue(AppSettings.GroupOf(key), out host)) return -1;
+            for (int i = 0; i < host.Children.Count; i++)
             {
-                var fe = MetricHost.Children[i] as System.Windows.FrameworkElement;
+                var fe = host.Children[i] as System.Windows.FrameworkElement;
                 if (fe != null && fe.Tag != null && fe.Tag.ToString() == key) return i;
             }
             return -1;
@@ -1138,6 +1395,7 @@ namespace PerfOverlay.Views
         public string[] LiveDragForAudit(string key, System.Windows.Point from, System.Windows.Point to)
         {
             _dragKey = key;
+            _dragHost = _groupHosts[AppSettings.GroupOf(key)];
             _dragArmed = true;
             _dragOrigin = from;
             BeginDrag(to, false);
@@ -1147,7 +1405,7 @@ namespace PerfOverlay.Views
             _dragTarget = MetricDropIndexByPointer(to);
             _previewOrder = Reordered(_previewOrder, key, _dragTarget);
             SetPreviewOrder(_previewOrder);
-            _s.SetOrder(_previewOrder);
+            _s.SetOrder(MergeGroupOrder(AppSettings.GroupOf(key), _previewOrder));
             CancelDrag();
             RebuildMetricOrder();
             UpdateLayout();
@@ -1164,6 +1422,7 @@ namespace PerfOverlay.Views
         {
             if (points == null || points.Length == 0) return MetricOrderForAudit;
             _dragKey = key;
+            _dragHost = _groupHosts[AppSettings.GroupOf(key)];
             _dragArmed = true;
             _dragOrigin = new System.Windows.Point(points[0].X + grabOffset.X,
                                                    points[0].Y + grabOffset.Y);
@@ -1181,7 +1440,7 @@ namespace PerfOverlay.Views
                 _previewOrder = Reordered(_previewOrder, key, _dragTarget);
                 SetPreviewOrder(_previewOrder);
             }
-            _s.SetOrder(_previewOrder);
+            _s.SetOrder(MergeGroupOrder(AppSettings.GroupOf(key), _previewOrder));
             CancelDrag();
             RebuildMetricOrder();
             UpdateLayout();
@@ -1204,6 +1463,7 @@ namespace PerfOverlay.Views
             string before = string.Join(",", _s.OrderedKeys());
 
             _dragKey = key;
+            _dragHost = _groupHosts[AppSettings.GroupOf(key)];
             _dragArmed = true;
             _dragOrigin = from;
             BeginDrag(from, false);
@@ -1242,17 +1502,19 @@ namespace PerfOverlay.Views
                                         double stepY, System.Windows.Point grabOffset)
         {
             _dragKey = key;
+            _dragHost = _groupHosts[AppSettings.GroupOf(key)];
             _dragArmed = true;
             _dragOrigin = new System.Windows.Point(x + grabOffset.X, fromY + grabOffset.Y);
             BeginDrag(_dragOrigin, false);
             _dragArmed = false;
             _grabOffset = grabOffset;
 
-            double cellW = MetricHost.ActualWidth / 2.0,
-                   cellH = MetricHost.ActualHeight / MetricRows(MetricHost.Children.Count);
+            var host = _dragHost;
+            double cellW = host.ActualWidth / 2.0,
+                   cellH = host.ActualHeight / MetricRows(host.Children.Count);
             var sb = new System.Text.StringBuilder();
             sb.AppendFormat("cell={0:0.0}x{1:0.0} host={2:0.0}x{3:0.0} ",
-                cellW, cellH, MetricHost.ActualWidth, MetricHost.ActualHeight);
+                cellW, cellH, host.ActualWidth, host.ActualHeight);
             for (double y = fromY; y >= toY - 0.01; y -= stepY)
             {
                 var ptr = new System.Windows.Point(x, y);
@@ -1427,12 +1689,17 @@ namespace PerfOverlay.Views
         public System.Windows.FrameworkElement[] MetricSwitches()
         {
             var list = new System.Collections.Generic.List<System.Windows.FrameworkElement>();
-            foreach (object c in MetricHost.Children)
+            foreach (string g in AppSettings.GroupKeys)
             {
-                var fe = c as System.Windows.FrameworkElement;
-                if (fe == null || fe.Tag == null) continue;
-                var cb = MetricSwitchFor(fe.Tag.ToString());
-                if (cb != null) list.Add(cb);
+                System.Windows.Controls.Primitives.UniformGrid host;
+                if (!_groupHosts.TryGetValue(g, out host)) continue;
+                foreach (object c in host.Children)
+                {
+                    var fe = c as System.Windows.FrameworkElement;
+                    if (fe == null || fe.Tag == null) continue;
+                    var cb = MetricSwitchFor(fe.Tag.ToString());
+                    if (cb != null) list.Add(cb);
+                }
             }
             return list.ToArray();
         }
@@ -1443,10 +1710,15 @@ namespace PerfOverlay.Views
         public System.Windows.FrameworkElement[] MetricModules()
         {
             var list = new System.Collections.Generic.List<System.Windows.FrameworkElement>();
-            foreach (object c in MetricHost.Children)
+            foreach (string g in AppSettings.GroupKeys)
             {
-                var fe = c as System.Windows.FrameworkElement;
-                if (fe != null) list.Add(fe);
+                System.Windows.Controls.Primitives.UniformGrid host;
+                if (!_groupHosts.TryGetValue(g, out host)) continue;
+                foreach (object c in host.Children)
+                {
+                    var fe = c as System.Windows.FrameworkElement;
+                    if (fe != null) list.Add(fe);
+                }
             }
             return list.ToArray();
         }
@@ -1507,6 +1779,11 @@ namespace PerfOverlay.Views
         /// <summary>气泡里的文字，改名后必须跟着变。</summary>
         public string MetricBubbleTextFor(string key)
         {
+            if (IsGroupKey(key))
+            {
+                System.Windows.Controls.TextBlock gl;
+                return _groupHeaderLabels.TryGetValue(key.Substring(4), out gl) ? (gl.Text ?? "") : "";
+            }
             System.Windows.Controls.TextBlock label;
             return _bubbleLabels.TryGetValue(key, out label) ? label.Text ?? "" : "";
         }
@@ -1753,6 +2030,8 @@ namespace PerfOverlay.Views
             ChkCpuTemp.IsChecked = _s.ShowCpuTemp;
             ChkGpuTemp.IsChecked = _s.ShowGpuTemp;
             ChkGenFps.IsChecked = _s.ShowGenFps;
+            ChkCpuPower.IsChecked = _s.ShowCpuPower;
+            ChkGpuPower.IsChecked = _s.ShowGpuPower;
 
             if (_s.SizeMode == "S") SegS.IsChecked = true;
             else if (_s.SizeMode == "L") SegL.IsChecked = true;
@@ -1788,6 +2067,7 @@ namespace PerfOverlay.Views
             // 顺序与名称都存在 _s 里，Bind 是唯一能把它们同步到界面的入口。
             RebuildMetricOrder();
             RefreshMetricNames();
+            RefreshLabelToggles();
 
             // 以注册表实际状态为准：用户可能在别处删过启动项
             ChkStartup.IsChecked = StartupHelper.IsEnabled;
@@ -2048,6 +2328,8 @@ namespace PerfOverlay.Views
             _s.ShowCpuTemp = ChkCpuTemp.IsChecked == true;
             _s.ShowGpuTemp = ChkGpuTemp.IsChecked == true;
             _s.ShowGenFps = ChkGenFps.IsChecked == true;
+            _s.ShowCpuPower = ChkCpuPower.IsChecked == true;
+            _s.ShowGpuPower = ChkGpuPower.IsChecked == true;
 
             if (SegS.IsChecked == true) _s.SizeMode = "S";
             else if (SegL.IsChecked == true) _s.SizeMode = "L";
@@ -2087,6 +2369,32 @@ namespace PerfOverlay.Views
         }
 
         private void OnAnyOptionChanged(object sender, RoutedEventArgs e) { Emit(); RefreshTempUi(); }
+
+        /// <summary>逐项「名称」小开关：勾选 = 显示该显示项的前缀名，取消 = 只显示数值。</summary>
+        private void OnLabelToggleChanged(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            var cb = sender as System.Windows.Controls.CheckBox;
+            if (cb == null || cb.Tag == null) return;
+            string key = cb.Tag.ToString();
+            bool show = cb.IsChecked == true;
+            bool hidden = _s.IsLabelHidden(key);
+            if (show == !hidden) { Emit(); return; }
+            _s.SetLabelHidden(key, !show);
+            Emit();
+        }
+
+        private void RefreshLabelToggles()
+        {
+            bool old = _loading;
+            _loading = true;
+            try
+            {
+                foreach (var kv in _labelToggles)
+                    kv.Value.IsChecked = !_s.IsLabelHidden(kv.Key);
+            }
+            finally { _loading = old; }
+        }
 
         /// <summary>白名单管理：弹窗展示全部白名单程序（首字母正序、可逐项删除）。</summary>
         private void OnWhitelistManageClick(object sender, RoutedEventArgs e)

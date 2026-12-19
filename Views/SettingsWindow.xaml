@@ -14,6 +14,35 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
+        <!-- 每个值模块右侧的「名称」小开关（v2.4.0）：勾选 = 在浮窗上显示该项前缀名，
+             取消 = 只显示数值（更紧凑）。用「名」字小方块，比再来一条 Switch 省一半宽度。 -->
+        <Style x:Key="MiniToggle" TargetType="CheckBox">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ToolTip" Value="{DynamicResource L.ShowLabelTip}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Bd" Width="16" Height="16" CornerRadius="4" BorderThickness="1"
+                                Background="{DynamicResource SegBg}" BorderBrush="{DynamicResource SegBorder}">
+                            <TextBlock x:Name="T" Text="{DynamicResource L.ShowLabel}" FontSize="9"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextHint}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Setter TargetName="T" Property="Foreground" Value="{DynamicResource Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 提示小圈：给「体感参考」这类口径做说明。
              14 DIP，与温度那个感叹号同尺寸，不抢布局也不改变行的基线；
              颜色用中性 hint 色，hover 才转强调色 —— 它不是警告，只是说明。 -->
@@ -214,8 +243,9 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- 两列等宽。Children 交错添加，逻辑顺序 = 左列自上而下 → 右列自上而下 -->
-                        <UniformGrid x:Name="MetricHost" Grid.Row="1" Columns="2" VerticalAlignment="Center" />
+                        <!-- 四个固定分组（帧数 / CPU / GPU / 其他）由代码建：每组 = 可改名的组名标题
+                             + 两列等宽的项模块（组内可拖动排序）。Children 交错添加，逻辑顺序 = 左列自上而下 → 右列自上而下 -->
+                        <StackPanel x:Name="MetricHost" Grid.Row="1" VerticalAlignment="Center" />
 
                         <!-- 单元池：只作字段与事件的宿主，初始化后所有子元素被搬进 MetricHost -->
                         <Grid x:Name="MetricPool" Visibility="Collapsed">
@@ -302,6 +332,15 @@
                             <CheckBox x:Name="ChkGpuTemp"
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.GpuTemp}"
                                       ToolTip="{DynamicResource L.GpuTempTip}"
+                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+                            <!-- v2.4.0：CPU / GPU 实时功耗（W，默认关闭） -->
+                            <CheckBox x:Name="ChkCpuPower"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.CpuPower}"
+                                      ToolTip="{DynamicResource L.CpuPowerTip}"
+                                      Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
+                            <CheckBox x:Name="ChkGpuPower"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.GpuPower}"
+                                      ToolTip="{DynamicResource L.GpuPowerTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
                         </Grid>
                     </Grid>
