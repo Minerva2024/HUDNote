@@ -67,11 +67,12 @@ namespace PerfOverlay.Services
         private static void RunFrameGenChecks(Action<string> w)
         {
             int pass = 0, fail = 0;
-            Action<string, int, int> check = (name, actual, expect) =>
+            // 倍率是差分均值（允许小数），断言按 0.01 容差比。
+            Action<string, double, double> check = (name, actual, expect) =>
             {
-                bool ok = actual == expect;
+                bool ok = Math.Abs(actual - expect) < 0.01;
                 if (ok) pass++; else fail++;
-                w(string.Format("  [{0}] {1}: 实际 {2} / 期望 {3}",
+                w(string.Format("  [{0}] {1}: 实际 {2:0.00} / 期望 {3:0.00}",
                     ok ? "通过" : "失败", name, actual, expect));
             };
 
@@ -110,9 +111,24 @@ namespace PerfOverlay.Services
             var rev = gen(new[] { 2 }, 120, 9000); rev.Reverse();
             check("时间逆序仍 → 2", FrameGen.EstimateMultiplier(rev), 2);
 
-            // 4) 反例：认不出必须返回 0
-            check("差分均值 1.4（灰区）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 1, 2, 1, 2, 1 }, 240, 0)), 0);
-            check("差分均值 2.5（非整数）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 2, 3 }, 240, 0)), 0);
+            // 4) 非整数倍率：差分均值直接作为倍率返回（动态 MFG / 插帧节奏抖动）
+            check("差分 2/3 交替 → 2.5", FrameGen.EstimateMultiplier(gen(new[] { 2, 3 }, 240, 0)), 2.5);
+            check("偶数档位掺奇数差分 1/2/3 均匀 → 2", FrameGen.EstimateMultiplier(gen(new[] { 1, 2, 3 }, 240, 0)), 2);
+            var odd2 = new List<ulong>(240);
+            { ulong id = 379051; odd2.Add(id); int[] pat = { 2, 2, 1, 2, 3, 2, 2, 1, 2, 3 };
+              for (int i = 1; i < 240; i++) { id += (ulong)pat[(i - 1) % pat.Length]; odd2.Add(id); } }
+            check("2× 档掺 20% 奇数差分 → 2", FrameGen.EstimateMultiplier(odd2), 2);
+            var odd4 = new List<ulong>(240);
+            { ulong id = 379051; odd4.Add(id); int[] pat = { 4, 4, 3, 4, 5, 4, 4, 3, 4, 5 };
+              for (int i = 1; i < 240; i++) { id += (ulong)pat[(i - 1) % pat.Length]; odd4.Add(id); } }
+            check("4× 档掺 3/5 → 4", FrameGen.EstimateMultiplier(odd4), 4);
+
+            // 5) 反例：认不出必须返回 0
+            check("差分均值 1.4（低于下限 1.5）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 1, 2, 1, 2, 1 }, 240, 0)), 0);
+            check("差分均值 1.0（未开）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 1 }, 240, 0)), 0);
+            check("差分均值 7（高于上限 6.5）→ 0", FrameGen.EstimateMultiplier(gen(new[] { 7 }, 240, 0)), 0);
+            check("稳定判定：2.0 与 2.15 同档", FrameGen.SameRatio(2.0, 2.15) ? 1 : 0, 1);
+            check("稳定判定：2.0 与 2.5 不同档", FrameGen.SameRatio(2.0, 2.5) ? 1 : 0, 0);
 
             var reset = gen(new[] { 2 }, 120, 50000);
             reset.Add(10UL);   // PresentId 回退/重置

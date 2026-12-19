@@ -225,13 +225,12 @@ namespace PerfOverlay.Services
             for (int i = 0; i < main.Count; i++)
             {
                 var f = main[i];
-                double v; string s;
+                double v;
                 if (iBetween >= 0 && iBetween < f.Length && TryD(f[iBetween], out v) && v > 0 && v < 5000) iv.Add(v);
                 typeOf.Add(iType >= 0 && iType < f.Length ? f[iType].Trim().GetHashCode() : 0);
                 if (iGpuBusy >= 0 && iGpuBusy < f.Length && TryD(f[iGpuBusy], out v)) { sumGpuBusy += v; nGpuBusy++; }
                 if (iGpuTime >= 0 && iGpuTime < f.Length && TryD(f[iGpuTime], out v)) sumGpuTime += v;
                 if (iCpuBusy >= 0 && iCpuBusy < f.Length && TryD(f[iCpuBusy], out v)) sumCpuBusy += v;
-                s = null;
             }
             sb.AppendLine("    样本数: " + iv.Count + "  均值: " + Mean(iv).ToString("0.000")
                           + "  中位: " + Median(iv).ToString("0.000"));
@@ -261,7 +260,7 @@ namespace PerfOverlay.Services
                 if (over > 0) sb.AppendLine("      >" + bins + "ms: " + over);
             }
 
-            // 3) 相位节奏：k=2..6 相位组中位数（与 FrameGen.EstimateMultiplier 同口径）
+            // 3) 相位节奏：k=2..6 相位组中位数（供对照；识别口径已改为 PresentId 差分均值，不要求整数）
             sb.AppendLine();
             sb.AppendLine("  ---- 相位分组中位数（k=2..6，按行序 i%k）----");
             for (int k = 2; k <= 6; k++)
@@ -277,7 +276,7 @@ namespace PerfOverlay.Services
             var ids = new List<ulong>();
             for (int i = 0; i < main.Count; i++)
             {
-                ulong pid2; double dummy;
+                ulong pid2;
                 if (iPresentId >= 0 && iPresentId < main[i].Length && ulong.TryParse(main[i][iPresentId].Trim(), out pid2) && pid2 > 0)
                     ids.Add(pid2);
             }

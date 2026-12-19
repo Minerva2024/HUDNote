@@ -110,7 +110,7 @@ namespace PerfOverlay.Services
                     snap.FrameTimeMs, snap.FrameTimeP95Ms, snap.FrameTimeSamples));
                 sb.AppendLine(string.Format("   帧生成: {0}",
                     snap.FrameGenOk
-                        ? string.Format("倍率={0}×  真实帧={1:0.00}  总出屏帧={2:0.00}（生成帧={3:0.00}）",
+                        ? string.Format("倍率={0:0.00}×（均值）  真实帧={1:0.00}  总出屏帧={2:0.00}（生成帧={3:0.00}）",
                             snap.FrameGenMultiplier, snap.Fps, snap.TotalFps, snap.TotalFps - snap.Fps)
                         : "未识别"));
                 sb.AppendLine(string.Format("   延迟: 样本={0}  P50={1:0.00}  P95={2:0.00}  {3}",
@@ -147,10 +147,11 @@ namespace PerfOverlay.Services
                 }
                 if (expFgk >= 0)
                 {
-                    int actualK = snap.FrameGenOk ? snap.FrameGenMultiplier : 0;
-                    bool ok = actualK == expFgk;
+                    // 倍率现在是差分均值（可为小数）；fixture 的整数档位用 0.1 容差比对。
+                    double actualK = snap.FrameGenOk ? snap.FrameGenMultiplier : 0;
+                    bool ok = Math.Abs(actualK - expFgk) <= 0.1;
                     if (!ok) okAll = false;
-                    sb.AppendLine(string.Format("   [{0}] 帧生成倍率 实际={1} 期望={2}",
+                    sb.AppendLine(string.Format("   [{0}] 帧生成倍率 实际={1:0.00} 期望={2}",
                         ok ? "通过" : "失败", actualK, expFgk));
                 }
 

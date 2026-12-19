@@ -43,8 +43,8 @@ namespace PerfOverlay.Services
         // 实测 DLSS 生成帧不占 Present 行；FPS 项即真实帧率。按 PresentId 出屏翻转计数
         // 识别倍率（算法见 FrameGen.cs），识别到才置 FrameGenOk；原有 FPS / 1% Low / 帧时口径不变。
         public bool FrameGenOk;
-        public int FrameGenMultiplier;  // 每个真实帧对应的出屏次数（2..6）
-        public double TotalFps;         // 开启帧生成后的总出屏帧率 = FPS × 倍率（真实帧 + 生成帧）
+        public double FrameGenMultiplier;  // 每个真实帧对应的平均出屏次数（1.5..6.5，允许小数）
+        public double TotalFps;            // 开启帧生成后的总出屏帧率 = 真实帧 FPS × 倍率（真实帧 + 生成帧）
     }
 
     /// <summary>
@@ -92,7 +92,8 @@ namespace PerfOverlay.Services
         private const int MinLatencySamples = 5;
 
         // 帧生成识别的窗口：最近 2 秒的帧间隔，最多取 720 帧（600fps 下也够了）。
-        // 连续 2 次 Snapshot 判出同一倍率才对外给值，避免单次抖动误报。
+        // 连续 2 次 Snapshot 判出同一倍率（差值在 FrameGen.StableTolerance 内）才对外给值，
+        // 避免单次抖动误报；倍率本身是差分均值，允许小数。
         private const double FrameGenWindowSeconds = 2.0;
         private const int FrameGenMaxFrames = 720;
         private const int FrameGenStableSnapshots = 2;
@@ -215,7 +216,7 @@ namespace PerfOverlay.Services
         public string FrameGenDiag { get { lock (_gate) { return _fgDiag; } } }
 
         // 帧生成识别的连续命中状态（只在 _gate 内读写）
-        private int _fgK;
+        private double _fgK;
         private int _fgHits;
         private string _fgDiag = "cap=0";
         /// <summary>帧生成识别用的帧间隔缓冲（复用，避免每 500ms 分配）。</summary>
@@ -992,19 +993,26 @@ namespace PerfOverlay.Services
                         if (_fgScratch.Count >= FrameGenMaxFrames) break;
                     }
 
-                    int k = FrameGen.EstimateMultiplier(_fgScratch);
-                    // 诊断：窗口内 PresentId 数量、首尾值、相邻差分均值（只看正差 <=16 的对）
-                    int dp = 0; double ds = 0; int same = 0;
+                    double k = FrameGen.EstimateMultiplier(_fgScratch);
+                    // 诊断：窗口内 PresentId 数量、合法差分对数、差分均值/范围、识别倍率与连续命中数。
+                    // 差分范围能直观看出偶数档位是否掺了奇数差分（如 2× 里混 1/3）。
+                    int dp = 0; double ds = 0; ulong dmin = ulong.MaxValue, dmax = 0;
                     for (int j = 1; j < _fgScratch.Count; j++)
                     {
                         ulong a = _fgScratch[j], b = _fgScratch[j - 1];
-                        if (b > a && b - a <= 16) { dp++; ds += (double)(b - a); if (b - a == (ulong)k) same++; }
+                        ulong d = a > b ? a - b : (b > a ? b - a : 0);
+                        if (d == 0 || d > 16) continue;
+                        dp++; ds += d;
+                        if (d < dmin) dmin = d;
+                        if (d > dmax) dmax = d;
                     }
-                    _fgDiag = string.Format("cap=1 ids={0} pairs={1} ratio={2:0.00} same={3} k={4} hits={5}",
-                        _fgScratch.Count, dp, dp > 0 ? ds / dp : 0, same, k, _fgHits);
-                    if (k >= FrameGen.MinMultiplier)
+                    _fgDiag = string.Format("cap=1 ids={0} pairs={1} ratio={2:0.00} diff={3}-{4} k={5:0.00} hits={6}",
+                        _fgScratch.Count, dp, dp > 0 ? ds / dp : 0,
+                        dp > 0 ? dmin : 0, dmax, k, _fgHits);
+                    // 倍率是差分均值，两次快照允许小幅漂移；用 SameRatio 判「同一档」。
+                    if (k >= FrameGen.MinRatio)
                     {
-                        if (k == _fgK) { if (_fgHits < FrameGenStableSnapshots) _fgHits++; }
+                        if (FrameGen.SameRatio(k, _fgK)) { if (_fgHits < FrameGenStableSnapshots) _fgHits++; }
                         else { _fgK = k; _fgHits = 1; }
                     }
                     else
@@ -1013,10 +1021,10 @@ namespace PerfOverlay.Services
                         _fgHits = 0;
                     }
 
-                    if (_fgK >= FrameGen.MinMultiplier && _fgHits >= FrameGenStableSnapshots)
+                    if (_fgK >= FrameGen.MinRatio && _fgHits >= FrameGenStableSnapshots)
                     {
                         // 真实帧 = 行速率（现有 FPS，生成帧不占 CSV 行）；
-                        // 出屏总帧率 = 真实帧 × 倍率（含生成帧）。
+                        // 出屏总帧率 = 真实帧 × 差分均值倍率（含生成帧，允许小数）。
                         snap.FrameGenOk = true;
                         snap.FrameGenMultiplier = _fgK;
                         snap.TotalFps = snap.Fps * _fgK;

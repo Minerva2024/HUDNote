@@ -86,7 +86,7 @@ namespace PerfOverlay.Services
         // 由 PresentMonEngine 按 PresentId 出屏翻转计数识别，只有识别到稳定倍率才为 true；
         // 识别不到时界面隐藏该项（不显示 0、不显示 N/A）。
         public bool FrameGenOk;
-        public int FrameGenMultiplier;
+        public double FrameGenMultiplier;  // 平均出屏倍率（1.5..6.5，允许小数）
         public double GenFps;      // 开启帧生成后的总出屏帧率（真实帧 + 生成帧）
         public string FrameGenDetail = "";
     }
@@ -597,7 +597,7 @@ namespace PerfOverlay.Services
             // FrameGenOk=false，界面整项隐藏。显示值 = 开启帧生成后的总出屏帧率（真实帧+生成帧）。
             if (s != null && s.ShowGenFps)
             {
-                bool ok = snap.FpsOk && f.FrameGenOk && f.FrameGenMultiplier >= FrameGen.MinMultiplier && f.TotalFps > 0;
+                bool ok = snap.FpsOk && f.FrameGenOk && f.FrameGenMultiplier >= FrameGen.MinRatio && f.TotalFps > 0;
                 snap.FrameGenOk = ok;
                 if (ok)
                 {
@@ -606,9 +606,10 @@ namespace PerfOverlay.Services
                     double genOnly = f.TotalFps - snap.Fps;
                     if (genOnly < 0) genOnly = 0;
                     snap.FrameGenDetail = string.Format(
-                        "DLSS 帧生成 {0}×：总出屏帧率 {1:0} FPS（真实帧 {2:0} + 生成帧 {3:0}）&#10;"
+                        "DLSS 帧生成 {0:0.0}×（平均）：总出屏帧率 {1:0} FPS（真实帧 {2:0} + 生成帧 {3:0}）&#10;"
                         + "真实帧率即 FPS 项显示的数值（生成帧不占 Present 行）&#10;"
-                        + "按出屏翻转计数（PresentId）识别；未开帧生成 / 倍率动态变化 / 30fps 被垂直同步重复显示时可能识别不出",
+                        + "倍率取 PresentId 出屏翻转差分的均值，可为小数；"
+                        + "未开帧生成 / 30fps 被垂直同步重复显示时可能识别不出",
                         f.FrameGenMultiplier, f.TotalFps, snap.Fps, genOnly);
                 }
             }
