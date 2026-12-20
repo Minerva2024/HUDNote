@@ -18,7 +18,7 @@
 
 ---
 
-> **Modified fork notice**: this repository is a fork of [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay) (original author BillChen, MIT) and has changed quite a bit since v2.x. The UI is Simplified Chinese only, and there is no online update check or auto-update. This is **not a release by the original author**, and has no affiliation with or endorsement from them. The upstream project stopped at v1.2.3.1. What follows is the current documentation for this fork; see "Credits" at the end for the full story.
+> **Modified version notice**: this repository is a standalone, modified version of [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay) (original author BillChen, MIT) based on v1.2.3.1, and has changed quite a bit since v2.x. The UI is Simplified Chinese only, and there is no online update check or auto-update. This is **not a release by the original author**, and has no affiliation with or endorsement from them. The upstream project stopped at v1.2.3.1. What follows is the current documentation for this version; see "Credits" at the end for the full story.
 
 ![PerfOverlay control panel and overlay](docs/screenshot.png)
 
@@ -140,7 +140,7 @@ Frame metrics rely on ETW DXGI events and need admin rights, or an account in th
 
 ## Changelog
 
-Release notes for each version are in [Releases](https://github.com/Minerva2024/PerfOverlay/releases); they cover every release of this fork.
+Release notes for each version are in [Releases](https://github.com/Minerva2024/PerfOverlay/releases); they cover every release of this repository.
 
 ## Third-party components
 
@@ -154,7 +154,7 @@ All three are embedded in the exe as resources. Full copyright and license texts
 
 ## Credits
 
-This repository (<https://github.com/Minerva2024/PerfOverlay>) is a modified version of [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay), forked from the original author BillChen's v1.2.3.1 (MIT, © 2026 BillChen). Since v2.x it has changed quite a bit: the UI is Chinese-only, the overlay is display-only, and it adds a process whitelist, follow capture target, generated-frame display, power readings and grouped display, while dropping the online update. It is not a release by the original author and has no affiliation with or endorsement from them. The original copyright and license notice is kept in [LICENSE](LICENSE). The screenshots in this README were rendered by this build with `--shot`.
+This repository (<https://github.com/Minerva2024/PerfOverlay>) is a modified version of [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay), derived from the original author BillChen's v1.2.3.1 (MIT, © 2026 BillChen) and maintained independently. Since v2.x it has changed quite a bit: the UI is Chinese-only, the overlay is display-only, and it adds a process whitelist, follow capture target, generated-frame display, power readings and grouped display, while dropping the online update. It is not a release by the original author and has no affiliation with or endorsement from them. The original copyright and license notice is kept in [LICENSE](LICENSE). The screenshots in this README were rendered by this build with `--shot`.
 
 ## License
 

@@ -18,7 +18,7 @@
 
 ---
 
-> **修改版说明**：本仓库 fork 自 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay)（原作者 BillChen，MIT），从 v2.x 起做了比较大的改动。界面只保留简体中文，不带联网检查更新，也没有自动更新。这里不是原作者发布的版本，与原作者没有隶属或背书关系。依据原作者版 v1.2.3.1进行二开，功能和用法以下面的 README 为准，文末「来源与致谢」有更完整的说明。
+> **修改版说明**：本仓库是基于 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay)（原作者 BillChen，MIT）v1.2.3.1 修改而来的独立仓库，从 v2.x 起做了比较大的改动。界面只保留简体中文，不带联网检查更新，也没有自动更新。这里不是原作者发布的版本，与原作者没有隶属或背书关系。功能和用法以下面的 README 为准，文末「来源与致谢」有更完整的说明。
 
 ![PerfOverlay 控制面板与浮窗](docs/screenshot.png)
 
@@ -154,7 +154,7 @@
 
 ## 来源与致谢
 
-本仓库（<https://github.com/Minerva2024/PerfOverlay>）是 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay) 的修改版，基于原作者 BillChen 的 v1.2.3.1（MIT，© 2026 BillChen）fork。v2.x 起界面只留简体中文，浮窗改成纯展示，加入了进程白名单和跟随采集目标，去掉了联网更新，后来又加了生成帧显示、功耗读数和分组显示。这里不是原作者发布的版本，与原作者没有隶属或背书关系，原版权与许可声明保留在 [LICENSE](LICENSE) 里。README 里的截图都由本版本实机渲染，用 `--shot` 生成。
+本仓库（<https://github.com/Minerva2024/PerfOverlay>）是基于 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay) 的修改版，以原作者 BillChen 的 v1.2.3.1（MIT，© 2026 BillChen）为基础修改并独立维护。v2.x 起界面只留简体中文，浮窗改成纯展示，加入了进程白名单和跟随采集目标，去掉了联网更新，后来又加了生成帧显示、功耗读数和分组显示。这里不是原作者发布的版本，与原作者没有隶属或背书关系，原版权与许可声明保留在 [LICENSE](LICENSE) 里。README 里的截图都由本版本实机渲染，用 `--shot` 生成。
 
 ## 许可
 
