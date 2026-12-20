@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -77,6 +77,8 @@ namespace PerfOverlay.Services
         [DataMember(Order = 69)] public string NameGroupOther = "";
         /// <summary>不显示名称前缀的项（逗号分隔 key，如 "cpu,ct"）。空串 = 全部显示名称。</summary>
         [DataMember(Order = 70)] public string HideLabels = "";
+        /// <summary>不显示组名的分组（逗号分隔组 key，如 "cpu,gpu"）。空串 = 四组都显示组名。</summary>
+        [DataMember(Order = 71)] public string HideGroupLabels = "";
 
         /// <summary>
         /// 浮窗定位基准：true = 跟随帧数采集目标窗口（贴在目标窗口客户区内），false = 屏幕工作区定位。
@@ -131,10 +133,11 @@ namespace PerfOverlay.Services
 
         /// <summary>
         /// 配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（默认开启）；3 = 新增跟随采集目标窗口（默认开启）；
-        /// 4 = 新增进程白名单（默认开启）；5 = 取消浮窗拖动/锁定/穿透，位置收敛为三档固定档位（旧自定义位置待归档）。
-        /// 新对象直接是 5，旧文件读出来是 0~4。
+        /// 4 = 新增进程白名单（默认开启）；5 = 取消浮窗拖动/锁定/穿透，位置收敛为三档固定档位（旧自定义位置待归档）；
+        /// 6 = 四分组与逐项隐藏名称；7 = 分组名可隐藏（逐组）。
+        /// 新对象直接是 7，旧文件读出来是 0~6。
         /// </summary>
-        [DataMember(Order = 27)] public int SchemaVersion = 6;
+        [DataMember(Order = 27)] public int SchemaVersion = 7;
 
         // ---- 外观 ----
         /// <summary>
@@ -244,6 +247,7 @@ namespace PerfOverlay.Services
                 case "gen":
                     return "fps";
                 case "cpu":
+                case "mem":
                 case "ct":
                 case "cpup":
                     return "cpu";
@@ -307,9 +311,9 @@ namespace PerfOverlay.Services
             switch (group)
             {
                 case "fps": return new[] { "fps", "low", "ft", "gen" };
-                case "cpu": return new[] { "cpu", "ct", "cpup" };
+                case "cpu": return new[] { "cpu", "mem", "ct", "cpup" };
                 case "gpu": return new[] { "gpu", "vram", "gt", "gpup" };
-                case "other": return new[] { "mem", "clock", "uptime" };
+                case "other": return new[] { "clock", "uptime" };
                 default: return new string[0];
             }
         }
@@ -376,25 +380,67 @@ namespace PerfOverlay.Services
             HideLabels = string.Join(",", list.ToArray());
         }
 
-        /// <summary>浮窗上的默认标签（前缀）。时间默认带「时」前缀（v1.3 起），与其它项一样可改名。</summary>
+        /// <summary>该分组的组名是否在浮窗上隐藏（逐组开关，独立于组名自定义）。</summary>
+        public bool IsGroupLabelHidden(string group)
+        {
+            if (string.IsNullOrEmpty(HideGroupLabels) || string.IsNullOrEmpty(group)) return false;
+            string want = group.Trim().ToLowerInvariant();
+            string[] parts = HideGroupLabels.Split(',');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string k = (parts[i] ?? "").Trim().ToLowerInvariant();
+                if (k.Length > 0 && k == want) return true;
+            }
+            return false;
+        }
+
+        public void SetGroupLabelHidden(string group, bool hidden)
+        {
+            if (string.IsNullOrEmpty(group)) return;
+            string k = group.Trim().ToLowerInvariant();
+            if (Array.IndexOf(GroupKeys, k) < 0) return;
+            var list = new List<string>();
+            if (!string.IsNullOrEmpty(HideGroupLabels))
+            {
+                string[] parts = HideGroupLabels.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string p = (parts[i] ?? "").Trim().ToLowerInvariant();
+                    if (p.Length == 0 || Array.IndexOf(GroupKeys, p) < 0 || list.Contains(p)) continue;
+                    list.Add(p);
+                }
+            }
+            int idx = list.IndexOf(k);
+            if (hidden)
+            {
+                if (idx < 0) list.Add(k);
+            }
+            else if (idx >= 0)
+            {
+                list.RemoveAt(idx);
+            }
+            HideGroupLabels = string.Join(",", list.ToArray());
+        }
+
+        /// <summary>浮窗上的默认标签（前缀）。与设置面板上的静态项名保持一致，全部可改名。</summary>
         public static string DefaultMetricName(string key)
         {
             switch (key)
             {
-                case "fps": return "FPS";
-                case "low": return "low(1%)";
-                case "ft": return "FT";
-                case "cpu": return "CPU";
-                case "mem": return "MEM";
-                case "vram": return "VRAM";
-                case "gpu": return "GPU";
-                case "ct": return "CT";
-                case "gt": return "GT";
-                case "clock": return "时";
-                case "uptime": return "UP";
-                case "gen": return "生成帧";
-                case "cpup": return "功耗";
-                case "gpup": return "功耗";
+                case "fps": return "真实帧";
+                case "low": return "1% Low";
+                case "ft": return "帧时";
+                case "cpu": return "CPU使用率";
+                case "mem": return "内存使用率";
+                case "vram": return "显存使用率";
+                case "gpu": return "GPU使用率";
+                case "ct": return "CPU温度";
+                case "gt": return "GPU温度";
+                case "clock": return "当前时间";
+                case "uptime": return "运行时长";
+                case "gen": return "FPS";
+                case "cpup": return "CPU功耗";
+                case "gpup": return "GPU功耗";
                 default: return "";
             }
         }
@@ -628,6 +674,12 @@ namespace PerfOverlay.Services
             {
                 s.SchemaVersion = 6;
             }
+
+            // 2.4.5 新增逐组隐藏组名：默认全部显示，老配置不需要补值，只推版本号。
+            if (s.SchemaVersion < 7)
+            {
+                s.SchemaVersion = 7;
+            }
             if (s.NameCpuPower == null) s.NameCpuPower = "";
             if (s.NameGpuPower == null) s.NameGpuPower = "";
             if (s.NameGroupFps == null) s.NameGroupFps = "";
@@ -635,6 +687,7 @@ namespace PerfOverlay.Services
             if (s.NameGroupGpu == null) s.NameGroupGpu = "";
             if (s.NameGroupOther == null) s.NameGroupOther = "";
             if (s.HideLabels == null) s.HideLabels = "";
+            if (s.HideGroupLabels == null) s.HideGroupLabels = "";
 
             // 0.9.6 起有主题了。老配置里没有这个字段，反序列化得到 null，
             // 这里补成 light 并落盘，避免「null / "light"」两种写法在不同地方各自判空。

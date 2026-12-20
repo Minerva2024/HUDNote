@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -1427,47 +1427,27 @@ namespace PerfOverlay
             }
             if (!posSameRow || !posSameW || !posFits) fails++;
 
-            // ---- 名称 ↔ 气泡的间距 ----
-            // 名称靠左、气泡贴右，中间留多少只能量：用 CheckBox 外框量是假的（它 Stretch
-            // 撑满整列，右沿永远贴着气泡），必须取里面那个 TextBlock 的实际右沿。
-            double bubGapMin = double.MaxValue, bubGapMax = double.MinValue;
-            double bubRightMin = double.MaxValue;
-            string gapTight = "", gapLoose = "";
-            foreach (var k in new[] { "fps", "low", "ft", "cpu", "mem", "vram", "gpu", "ct", "gt", "clock", "uptime", "gen" })
+            // ---- 开关 ↔ 名称的间距（v2.4.5 起名称合并为一列）----
+            // 开关列固定 46（轨道 40 + 6 隙），名称贴列左，所以每行的间距应当一样；
+            // 这里量的是开关右沿到名称气泡左沿，既查不粘连，也查所有行是否在同一竖线上。
+            double swGapMin = double.MaxValue, swGapMax = double.MinValue;
+            string swGapTight = "", swGapLoose = "";
+            foreach (string k in AppSettings.MetricKeys)
             {
-                var lbl = w.MetricNameLabelFor(k);
+                var sw = w.MetricSwitchFor(k);
                 var bub = w.MetricNameBoxFor(k);
-                var mod = w.MetricModuleFor(k);
-                if (lbl == null || bub == null) continue;
-                double lblLeft = lbl.TranslatePoint(new System.Windows.Point(0, 0), w).X;
-                // 必须按「文本自然宽度」算右沿：CheckBox 是 Stretch，里面的 TextBlock 也跟着
-                // 撑满整列，ActualWidth 拿到的是列宽而不是字形宽度 —— 上一版就是被这个骗了，
-                // 把「FPS」量成 64 DIP，等于假装文字一直顶到气泡。
-                double lblRight = lblLeft + TextWidthDip(lbl.Text ?? "", lbl.FontSize, lbl.FontWeight);
+                if (sw == null || bub == null) continue;
+                double swRight = sw.TranslatePoint(new System.Windows.Point(sw.ActualWidth, 0), w).X;
                 double bubLeft = bub.TranslatePoint(new System.Windows.Point(0, 0), w).X;
-                double g = bubLeft - lblRight;
-                if (g < bubGapMin) { bubGapMin = g; gapTight = k + "(" + lbl.Text + ")"; }
-                if (g > bubGapMax) { bubGapMax = g; gapLoose = k + "(" + lbl.Text + ")"; }
-                if (mod != null)
-                {
-                    var mp = mod.TranslatePoint(new System.Windows.Point(0, 0), w);
-                    double rightGap = (mp.X + mod.ActualWidth) - (bubLeft + bub.ActualWidth);
-                    if (rightGap < bubRightMin) bubRightMin = rightGap;
-                }
+                double g = bubLeft - swRight;
+                if (g < swGapMin) { swGapMin = g; swGapTight = k; }
+                if (g > swGapMax) { swGapMax = g; swGapLoose = k; }
             }
-            sb.AppendLine(string.Format("   名称↔气泡   {0:0.0} … {1:0.0} DIP（紧 {2} / 松 {3}）",
-                bubGapMin, bubGapMax, gapTight, gapLoose));
-            // 气泡右沿到模块右沿的距离：这段就是「气泡会不会被读成右边那一列的标签」。
-            // 以前气泡贴右沿，只剩 7 DIP 的列间距，两条内容挤在一起。
-            sb.AppendLine(string.Format("   气泡→右沿  最少 {0:0.0} DIP", bubRightMin));
-            // 护栏不是审美标准，只拦两种坏结果：
-            //   < 2 —— 名称和气泡粘在一起，气泡的圆角会压到文字；
-            //   右沿 < 10 —— 气泡又贴上右边那一列的选项（还要加上两列之间 7 DIP 的行间距），
-            //   归属会被读错。
-            // 不设上限：名称长短本来就不同，"FT" 后面空 45 DIP 是名字短，不是布局错位。
-            bool bubbleGapOk = bubGapMin >= 2.0 && bubRightMin >= 10.0;
+            sb.AppendLine(string.Format("   开关↔名称   {0:0.0} … {1:0.0} DIP（紧 {2} / 松 {3}）",
+                swGapMin, swGapMax, swGapTight, swGapLoose));
+            bool bubbleGapOk = swGapMin >= 2.0 && (swGapMax - swGapMin) <= 1.0;
             if (!bubbleGapOk) fails++;
-            sb.AppendLine("   间距护栏  = " + (bubbleGapOk ? "OK" : "FAIL（粘连 / 右沿太贴）"));
+            sb.AppendLine("   间距护栏  = " + (bubbleGapOk ? "OK" : "FAIL（粘连或各行错位）"));
 
             // 屏幕切换段：多屏时必须是「左上」左边的一段，且不压到首枚按钮；
             // 单屏时必须整块隐藏 —— 一枚点了没反应的按钮比没有更糟。
@@ -1745,6 +1725,11 @@ namespace PerfOverlay
             var seen = new System.Collections.Generic.HashSet<string>();
             double refWidth = double.NaN;
             double refColPitch = double.NaN;
+            // v2.4.5 横平竖直：同一列里名称气泡左沿、眼睛右沿必须各自成一条直线。
+            double[] refBubLeft = { double.NaN, double.NaN };
+            double[] refEyeRight = { double.NaN, double.NaN };
+            bool colAligned = true;
+            var alignBad = new StringBuilder();
             foreach (string g in AppSettings.GroupKeys)
             {
                 var host = w.GroupHostForAudit(g) as System.Windows.Controls.Primitives.UniformGrid;
@@ -1780,17 +1765,25 @@ namespace PerfOverlay
 
                     var cbx = w.MetricSwitchFor(key) as System.Windows.Controls.CheckBox;
                     if (cbx == null) { metInside = false; tight.Append("缺开关:").Append(key).Append(' '); continue; }
-                    string label = cbx.Content == null ? "" : cbx.Content.ToString();
-                    double needW = TextWidthDip(label, 13, FontWeights.Normal);
-                    double avail = cbx.ActualWidth - 40 - 12;
-                    if (needW > avail + 0.5) { metTextFits = false; tight.AppendFormat("{0}({1:0.0}>{2:0.0}) ", label, needW, avail); }
                     var cbPos = cbx.TranslatePoint(new System.Windows.Point(0, 0), w);
                     if (cbPos.X < r[i].Left - 0.5 || cbPos.X + cbx.ActualWidth > r[i].Right + 0.5) { metInside = false; tight.Append("开关出格:").Append(key).Append(' '); }
                     var box = w.MetricNameBoxFor(key);
                     if (box != null)
                     {
                         var bp = box.TranslatePoint(new System.Windows.Point(0, 0), w);
-                        if (bp.X + box.ActualWidth > r[i].Right + px || bp.X < cbPos.X - 0.5) { metInside = false; tight.AppendFormat("名字框出格:{0} ", key); }
+                        if (bp.X + box.ActualWidth > r[i].Right + px || bp.X < cbPos.X + cbx.ActualWidth + 2.0) { metInside = false; tight.AppendFormat("名字框出格:{0} ", key); }
+                        double bubbleLeft = bp.X;
+                        if (double.IsNaN(refBubLeft[wantCol])) refBubLeft[wantCol] = bubbleLeft;
+                        else if (Math.Abs(bubbleLeft - refBubLeft[wantCol]) > 0.5)
+                        {
+                            colAligned = false;
+                            alignBad.AppendFormat("{0}名称左{1:0.0}≠{2:0.0} ", key, bubbleLeft, refBubLeft[wantCol]);
+                        }
+                        // 列宽必须放得下默认名（自定义超长名字按设计用省略号收尾）
+                        string defName = AppSettings.DefaultMetricName(key);
+                        double needW = TextWidthDip(defName, 13, FontWeights.Normal);
+                        double avail = box.ActualWidth - 14;   // 左右内边距 6+6 与 1px 边框
+                        if (needW > avail + 0.5) { metTextFits = false; tight.AppendFormat("{0}({1:0.0}>{2:0.0}) ", key, needW, avail); }
                     }
                     var tog = w.LabelToggleForAudit(key);
                     if (tog == null) { metInside = false; tight.Append("缺名称开关:").Append(key).Append(' '); }
@@ -1798,6 +1791,13 @@ namespace PerfOverlay
                     {
                         var tp = tog.TranslatePoint(new System.Windows.Point(0, 0), w);
                         if (tp.X < r[i].Left - px || tp.X + tog.ActualWidth > r[i].Right + px) { metInside = false; tight.Append("名称开关出格:").Append(key).Append(' '); }
+                        double eyeRight = tp.X + tog.ActualWidth;
+                        if (double.IsNaN(refEyeRight[wantCol])) refEyeRight[wantCol] = eyeRight;
+                        else if (Math.Abs(eyeRight - refEyeRight[wantCol]) > 0.5)
+                        {
+                            colAligned = false;
+                            alignBad.AppendFormat("{0}眼睛右{1:0.0}≠{2:0.0} ", key, eyeRight, refEyeRight[wantCol]);
+                        }
                     }
                     if (r[i].Left < rects[0].Left - 0.5 || r[i].Right > rects[0].Right + 0.5) metInside = false;
                 }
@@ -1841,7 +1841,7 @@ namespace PerfOverlay
             if (!logicalGrid || !noGrip) fails++;
 
             bool metricsOk = modCountOk && modTwoCols && modGrid && modEqualW && modRowsEven && modApart
-                             && metTextFits && metInside && logicalGrid && noGrip;
+                             && metTextFits && metInside && colAligned && logicalGrid && noGrip;
             if (!metricsOk) fails++;
             var modRect = new System.Windows.Rect[modCount];
             for (int i = 0; i < modCount; i++)
@@ -2064,11 +2064,12 @@ namespace PerfOverlay
             sb.AppendLine(string.Format("   横竖按钮  = 卡内 {0} / 与开关间距 {1:0.0} DIP / 同中线 {2}（右端 {3:0.0} ≤ {4:0.0}）=> {5}",
                 btnInside ? "OK" : "FAIL", outlineGapDip, btnCentered ? "OK" : "FAIL",
                 layoutBtnRight, appearanceRight, outlineRowOk ? "OK" : "FAIL"));
-            sb.AppendLine(string.Format("   显示项目模块 = {0}/{1} 个 / 两列 {2} / 网格位次 {3} / 等宽 {4} / 行距一致 {5}({6:0.0}{7}) / 列间 {8:0.0} DIP / 不重叠 {9} / 文字够 {10} / 不出格 {11} => {12}",
-                modCount, 10, modTwoCols ? "OK" : "FAIL", modGrid ? "OK" : "FAIL",
+            sb.AppendLine(string.Format("   显示项目模块 = {0}/{1} 个 / 两列 {2} / 网格位次 {3} / 等宽 {4} / 行距一致 {5}({6:0.0}{7}) / 列间 {8:0.0} DIP / 不重叠 {9} / 文字够 {10} / 不出格 {11} / 列对齐 {12}{13} => {14}",
+                modCount, AppSettings.MetricKeys.Length, modTwoCols ? "OK" : "FAIL", modGrid ? "OK" : "FAIL",
                 modEqualW ? "OK" : "FAIL", modRowsEven ? "OK" : "FAIL", rowPitch,
                 rowGapDetail.Length > 0 ? " " + rowGapDetail.ToString().Trim() : "",
                 colGapDip, modApart ? "OK" : "FAIL", metTextFits ? "OK" : "FAIL", metInside ? "OK" : "FAIL",
+                colAligned ? "OK" : "FAIL", alignBad.Length > 0 ? "（" + alignBad.ToString().Trim() + "）" : "",
                 metricsOk ? "OK" : "FAIL"));
             sb.AppendLine(string.Format("   顺序映射    = 列优先 {0} / 手柄 {1} 枚（应为 0）{2} => {3}",
                 logicalGrid ? "OK" : "FAIL", gripCount, noGrip ? "" : " FAIL",
@@ -2227,7 +2228,7 @@ namespace PerfOverlay
                 var btn = w.ElevateButtonElement;
                 var beforeVis = btn.Visibility;
                 btn.Visibility = System.Windows.Visibility.Visible;
-                w.UpdateLayout();
+                w.FitHeightToContentForAudit();
 
                 var elevCard = w.Cards()[3];
                 var cardT = elevCard.TransformToAncestor(w).Transform(new System.Windows.Point(0, 0));
@@ -2248,7 +2249,7 @@ namespace PerfOverlay
                     elevFootFollows ? "OK" : "FAIL", elevNoClip ? "OK" : "FAIL", elevOk ? "OK" : "FAIL");
 
                 btn.Visibility = beforeVis;
-                w.UpdateLayout();
+                w.FitHeightToContentForAudit();
             }
             if (!elevOk) fails++;
             sb.AppendLine(elevLine);
@@ -2260,6 +2261,10 @@ namespace PerfOverlay
                 string orderRawBefore = set.ItemOrder;
                 string fpsNameBefore = set.RawName("fps");
                 string hideBefore = set.HideLabels;
+                // 这条块验「名称开关」的交互，前提是所有名称都处于显示态；
+                // 用户配置里可能已经隐藏了若干项名称（HideLabels 非空），先归零、测完再还回去。
+                set.HideLabels = "";
+                w.RefreshLabelTogglesForAudit();
                 string grpCpuBefore = set.RawGroupName("cpu");
                 bool colBefore = set.ColumnLayout;
                 bool sbFps = set.ShowFps, sbLow = set.ShowLowFps, sbFt = set.ShowFrameTime, sbGen = set.ShowGenFps;
@@ -2327,13 +2332,27 @@ namespace PerfOverlay
                 set.ShowVram = set.ShowGpu = set.ShowCpuTemp = set.ShowGpuTemp = set.ShowClock = set.ShowUptime = true;
                 set.ShowGenFps = set.ShowCpuPower = set.ShowGpuPower = true;
 
+                // v2.4.5：组名右侧小开关，关掉 = 隐藏该组组名（只改配置里的隐藏列表）
+                string hideGrpBefore = set.HideGroupLabels;
+                var cpuGroupToggle = w.GroupLabelToggleForAudit("cpu");
+                bool groupToggleBefore = cpuGroupToggle != null && cpuGroupToggle.IsChecked == true;
+                if (cpuGroupToggle != null) cpuGroupToggle.IsChecked = false;
+                bool grpHideSet = set.IsGroupLabelHidden("cpu") && !set.IsGroupLabelHidden("gpu");
+                if (cpuGroupToggle != null) cpuGroupToggle.IsChecked = true;
+                bool grpHideRestore = !set.IsGroupLabelHidden("cpu") && (set.HideGroupLabels ?? "").Length == 0;
+                // 上一步点开关走 Emit 会把显示位读回面板状态，重新置一遍再建浮窗
+                set.ShowFps = set.ShowLowFps = set.ShowFrameTime = set.ShowCpu = set.ShowMemory = true;
+                set.ShowVram = set.ShowGpu = set.ShowCpuTemp = set.ShowGpuTemp = set.ShowClock = set.ShowUptime = true;
+                set.ShowGenFps = set.ShowCpuPower = set.ShowGpuPower = true;
+                set.SetGroupLabelHidden("cpu", true);   // 浮窗测「CPU 组只藏组名、项照常显示」
+
                 var ov = new OverlayWindow();
                 ov.ApplySettings(set, true);
                 ov.Opacity = 0;
                 ov.Show();
                 ov.UpdateLayout();
 
-                ov.UpdateMetrics(new MetricsSnapshot
+                var snap = new MetricsSnapshot
                 {
                     CpuOk = true, CpuPercent = 23,
                     MemoryTotal = 32UL << 30, MemoryUsed = 13UL << 30, MemoryPercent = 42,
@@ -2348,7 +2367,8 @@ namespace PerfOverlay
                     UptimeText = "03:25:40",
                     CpuPowerOk = true, CpuPowerW = 88,
                     GpuPowerOk = true, GpuPowerW = 240,
-                });
+                };
+                ov.UpdateMetrics(snap);
                 ov.UpdateLayout();
 
                 var labels = ov.GroupLabelsForAudit();
@@ -2369,6 +2389,17 @@ namespace PerfOverlay
                 }
                 bool ovGroupNames = titleFps == "帧数" && titleCpu == "处理器" && titleGpu == "显卡"
                                     && titleOther == "其他" && visFlags == "1111";
+                // v2.4.5：CPU 组组名关掉 → 只剩 cpu 组头隐藏；CPU 组本身（含内存）仍可见，其余组头照常
+                bool ovHeaderHidden = !ov.GroupHeaderVisibleForAudit("cpu")
+                                      && ov.GroupHeaderVisibleForAudit("gpu")
+                                      && ov.GroupHeaderVisibleForAudit("fps")
+                                      && Array.IndexOf(ov.VisibleGroupKeysForAudit(), "cpu") >= 0
+                                      && Array.IndexOf(ov.VisibleGroupKeysForAudit(), "mem") >= 0;
+                set.SetGroupLabelHidden("cpu", false);
+                ov.ApplySettings(set, true);
+                ov.UpdateMetrics(snap);
+                ov.UpdateLayout();
+                bool ovHeaderBack = ov.GroupHeaderVisibleForAudit("cpu") && ov.GroupHeaderVisibleForAudit("gpu");
 
                 string fpsLabel = "", ctLabel = "", cpupLabel = "", gpupLabel = "";
                 double fpsLabelW = 0, ctLabelW = 0, labelCap = 0;
@@ -2390,7 +2421,7 @@ namespace PerfOverlay
                         : fpsLabel == committed);
                 bool ovTrunc = fpsLabelW <= labelCap + 1.5;
                 bool ctHidden = ctLabel.Length == 0 && ctLabelW <= 0.01 && ov.ItemLabelWidthForAudit("ct") <= 0.01;
-                bool powerLabels = cpupLabel == "功耗" && gpupLabel == "功耗";
+                bool powerLabels = cpupLabel == "CPU功耗" && gpupLabel == "GPU功耗";
 
                 double gapMin = double.MaxValue;
                 foreach (var gp in ov.InkGaps()) if (gp < gapMin) gapMin = gp;
@@ -2468,7 +2499,9 @@ namespace PerfOverlay
                              && nameSaved && popupOpens && popupClosed && nameReset
                              && grpPopupOpens && grpPopupClosed && grpSaved && grpReset
                              && ctToggleBefore && hideSet && hideRestored
-                             && ovOrder && ovGroupNames && labelIsPrefix && ovTrunc && ctHidden && powerLabels && noOverlap
+                             && groupToggleBefore && grpHideSet && grpHideRestore
+                             && ovOrder && ovGroupNames && ovHeaderHidden && ovHeaderBack
+                             && labelIsPrefix && ovTrunc && ctHidden && powerLabels && noOverlap
                              && liveOrder && handleOk && roundTrip && popupLayered && grabNeutral && commitOk;
                 if (!newOk) fails++;
                 sb.AppendLine(string.Format("   v1.2.0 三项 = 组内顺序 {0}（GPU 组首位 {1}）/ 落盘 {2} / 面板一致 {3} / 改名裁到 {4} 字 {5} / 落盘 {6} / 浮窗首组 {7} / 标签「{8}」是原名前缀 {9} / 宽 {10:0.0}≤{11:0.0} {12} / 分组改名 {13}/{14} / 隐藏名称 {15}/{16}/{17} / 功耗标签 {18} / 改名后墨迹缝 {19:0.0} {20} / 实时拖拽 {21} / 名称起手 {22} => {23}",
@@ -2482,9 +2515,11 @@ namespace PerfOverlay
                     powerLabels ? "OK" : "FAIL",
                     gapMin, noOverlap ? "OK" : "FAIL",
                     liveOrder ? "OK" : "FAIL", handleProbe, newOk ? "OK" : "FAIL"));
-                sb.AppendLine(string.Format("   分组标题  = 浮窗四组 {0}（{1}/{2}/{3}/{4}，可见 {5}）=> {6}",
+                sb.AppendLine(string.Format("   分组标题  = 浮窗四组 {0}（{1}/{2}/{3}/{4}，可见 {5}）=> {6} / 组名开关 {7} / 隐藏 CPU 组名后项仍可见 {8} / 恢复显示 {9}",
                     ovTitles ? "存在" : "缺失", titleFps, titleCpu, titleGpu, titleOther,
-                    visFlags, ovGroupNames ? "OK" : "FAIL"));
+                    visFlags, ovGroupNames ? "OK" : "FAIL",
+                    (groupToggleBefore && grpHideSet && grpHideRestore) ? "OK" : "FAIL",
+                    ovHeaderHidden ? "OK" : "FAIL", ovHeaderBack ? "OK" : "FAIL"));
                 sb.AppendLine(string.Format("   拖动回归  = 组内往返落位 {0}（vram→组首→逻辑2）/ 抓点中性 {1}（gt 抓下部→逻辑1）/ 弹窗内嵌浮层 {2} / 抬起落地 {3} => {4}",
                     roundTrip ? "OK" : "FAIL", grabNeutral ? "OK" : "FAIL", popupLayered ? "OK" : "FAIL",
                     commitProbe, (roundTrip && grabNeutral && popupLayered && commitOk) ? "OK" : "FAIL"));
@@ -2501,6 +2536,8 @@ namespace PerfOverlay
                 set.SetGroupName("cpu", grpCpuBefore);
                 set.SetGroupName("gpu", "");
                 set.HideLabels = hideBefore;
+                set.HideGroupLabels = hideGrpBefore;
+                w.RefreshLabelTogglesForAudit();
                 set.ColumnLayout = colBefore;
                 set.ShowFps = sbFps; set.ShowLowFps = sbLow; set.ShowFrameTime = sbFt; set.ShowGenFps = sbGen;
                 set.ShowCpu = sbCpu; set.ShowMemory = sbMem; set.ShowVram = sbVram; set.ShowGpu = sbGpu;
@@ -2508,6 +2545,26 @@ namespace PerfOverlay
                 set.ShowCpuPower = sbCp; set.ShowGpuPower = sbGp;
                 w.RebuildMetricOrderForAudit();
                 w.RefreshMetricNamesForAudit();
+            }
+
+            // ---- v2.4.5：设置窗口可手动拉伸，但不允许小于初始固定尺寸 ----
+            {
+                bool resizable = w.ResizableForAudit;
+                double minW = w.MinWidthForAudit, minH = w.MinHeightForAudit;
+                w.Width = 640; w.Height = 480;
+                w.UpdateLayout();
+                double clampedW = w.ActualWidth, clampedH = w.ActualHeight;
+                bool clampOk = Math.Abs(clampedW - minW) <= 1.0 && Math.Abs(clampedH - minH) <= 1.0;
+                w.Width = 1180; w.Height = 940;
+                w.UpdateLayout();
+                double grownW = w.ActualWidth, grownH = w.ActualHeight;
+                bool growOk = Math.Abs(grownW - 1180) <= 1.0 && Math.Abs(grownH - 940) <= 1.0;
+                bool resizeOk = resizable && minW >= 940 && minH >= 764 && clampOk && growOk;
+                if (!resizeOk) fails++;
+                sb.AppendLine(string.Format("   窗口拉伸  = 可拉伸 {0} / 最小 {1:0}×{2:0} / 缩小被拦在 {3:0}×{4:0} {5} / 拉大到 {6:0}×{7:0} {8} => {9}",
+                    resizable ? "OK" : "FAIL", minW, minH, clampedW, clampedH,
+                    clampOk ? "OK" : "FAIL", grownW, grownH, growOk ? "OK" : "FAIL",
+                    resizeOk ? "OK" : "FAIL"));
             }
 
             w.CloseForShutdown();
@@ -4084,6 +4141,7 @@ namespace PerfOverlay
                 || cfg.ShowCpuTemp != _settings.ShowCpuTemp || cfg.ShowGpuTemp != _settings.ShowGpuTemp
                 || cfg.ShowCpuPower != _settings.ShowCpuPower || cfg.ShowGpuPower != _settings.ShowGpuPower
                 || cfg.HideLabels != _settings.HideLabels
+                || cfg.HideGroupLabels != _settings.HideGroupLabels
                 || cfg.NameGroupFps != _settings.NameGroupFps || cfg.NameGroupCpu != _settings.NameGroupCpu
                 || cfg.NameGroupGpu != _settings.NameGroupGpu || cfg.NameGroupOther != _settings.NameGroupOther
                 || cfg.SizeMode != _settings.SizeMode

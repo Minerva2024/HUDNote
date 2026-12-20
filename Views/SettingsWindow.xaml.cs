@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -72,6 +72,9 @@ namespace PerfOverlay.Views
             new System.Collections.Generic.Dictionary<string, System.Windows.Controls.Border>();
         private readonly System.Collections.Generic.Dictionary<string, System.Windows.Controls.CheckBox> _labelToggles =
             new System.Collections.Generic.Dictionary<string, System.Windows.Controls.CheckBox>();
+        // v2.4.5：组名右侧的小开关（勾选 = 浮窗上显示该组组名）
+        private readonly System.Collections.Generic.Dictionary<string, System.Windows.Controls.CheckBox> _groupToggles =
+            new System.Collections.Generic.Dictionary<string, System.Windows.Controls.CheckBox>();
         /// <summary>当前拖动所在的分组容器（UniformGrid）：拖动/落点/重排都只在这一个容器里算。</summary>
         private System.Windows.Controls.Primitives.UniformGrid _dragHost;
         private System.Windows.Point _dragOrigin;      // 按下时的鼠标位置（MetricHost 坐标）
@@ -117,7 +120,11 @@ namespace PerfOverlay.Views
 
             // logo 要按当前有效主题取深浅两套；构造期 DPI 还不可靠，Loaded 时再校准一次
             ApplyLogo();
-            Loaded += (s, a) => ApplyLogo();
+            Loaded += (s, a) =>
+            {
+                ApplyLogo();
+                InitResizableBounds();
+            };
 
             // 采集状态是活的：自动恢复会在后台把「恢复中 → 采集中」走一遍，
             // 面板必须自己跟着变，否则用户盯着一个「采集中」看不出程序到底有没有在救。
@@ -293,12 +300,11 @@ namespace PerfOverlay.Views
             if (_modulesReady) return;
             _modulesReady = true;
 
-            // key → 单元。带 ⓘ 的 FT 仍是 StackPanel，整块搬走。
-            // CT 不再整块搬：它原来是「开关 + 感叹号」的横向 StackPanel，感叹号被挤在
-            // 名称右边，正好落在气泡底下（改成固定宽靠左之后就被压住了）。现在只搬开关，
-            // 感叹号单独挂到气泡右侧，见下面的 isCt 分支。
+            // key → 原始单元。fps / ft / gen 外面套着 StackPanel（CheckBox + ⓘ 说明），
+            // 这里把 CheckBox 和 ⓘ 拆开：开关只占固定 40 宽的列，ⓘ 放进固定 18 宽的提示列，
+            // 剩下的宽度全部给名称列，所有行的开关、名称、ⓘ、眼睛才能在各自的竖线上对齐。
             var units = new System.Collections.Generic.Dictionary<string, System.Windows.FrameworkElement>();
-            units["fps"] = ChkFps;
+            units["fps"] = ChkFps.Parent as System.Windows.FrameworkElement;
             units["low"] = ChkLow;
             units["ft"] = ChkFrameTime.Parent as System.Windows.FrameworkElement;
             units["cpu"] = ChkCpu;
@@ -309,22 +315,16 @@ namespace PerfOverlay.Views
             units["gt"] = ChkGpuTemp;
             units["clock"] = ChkClock;
             units["uptime"] = ChkUptime;
-            units["gen"] = ChkGenFps;
+            units["gen"] = ChkGenFps.Parent as System.Windows.FrameworkElement;
             units["cpup"] = ChkCpuPower;
             units["gpup"] = ChkGpuPower;
 
-            // 感叹号要被单独安置，先把它从池子里那个 StackPanel 上摘下来 ——
-            // 一个元素只能有一个父级，留在原处就没法加进模块的 Grid。
+            // 温度感叹号是分组标题行里的按钮，先从池子的 StackPanel 上摘下来。
             var warnHost = BtnTempWarn.Parent as System.Windows.Controls.Panel;
             if (warnHost != null) warnHost.Children.Remove(BtnTempWarn);
 
-            // 一个元素只能有一个父级：先从池子里摘下来。
-            foreach (var kv in units)
-            {
-                var p = kv.Value == null ? null : kv.Value.Parent as System.Windows.Controls.Panel;
-                if (p != null) p.Children.Remove(kv.Value);
-            }
-            MetricPool.Children.Clear();
+            var checkBoxes = new System.Collections.Generic.Dictionary<string, System.Windows.Controls.CheckBox>();
+            var infoTips = new System.Collections.Generic.Dictionary<string, System.Windows.FrameworkElement>();
 
             foreach (var kv in units)
             {
@@ -332,63 +332,96 @@ namespace PerfOverlay.Views
                 var unit = kv.Value;
                 if (unit == null) continue;
 
-                unit.Margin = new Thickness(0);
-                unit.VerticalAlignment = VerticalAlignment.Center;
+                var cb = unit as System.Windows.Controls.CheckBox;
+                System.Windows.FrameworkElement info = null;
+                if (cb == null)
+                {
+                    cb = FindChild<System.Windows.Controls.CheckBox>(unit);
+                    var panel = unit as System.Windows.Controls.Panel;
+                    if (panel != null)
+                    {
+                        foreach (System.Windows.UIElement child in panel.Children)
+                        {
+                            var b = child as System.Windows.Controls.Border;
+                            if (b != null && !ReferenceEquals(b, cb)) { info = b; break; }
+                        }
+                    }
+                }
+                if (cb == null) continue;
 
-                // 三列：开关 + 名称气泡（44）+ 最右「名称」小开关（18，含 2 DIP 左隙）。
-                // 所有行结构一致，气泡左沿在每一列都落在同一条竖线上。
+                var cbParent = cb.Parent as System.Windows.Controls.Panel;
+                if (cbParent != null) cbParent.Children.Remove(cb);
+                if (info != null)
+                {
+                    var infoParent = info.Parent as System.Windows.Controls.Panel;
+                    if (infoParent != null) infoParent.Children.Remove(info);
+                }
+
+                cb.Content = null;                 // 名称只显示一次（在名称气泡里），开关只留滑轨
+                cb.Width = 40;
+                cb.Margin = new Thickness(0);
+                cb.HorizontalAlignment = HorizontalAlignment.Left;
+                cb.VerticalAlignment = VerticalAlignment.Center;
+
+                checkBoxes[key] = cb;
+                if (info != null) infoTips[key] = info;
+            }
+            MetricPool.Children.Clear();
+
+            foreach (var kv in checkBoxes)
+            {
+                string key = kv.Key;
+                var cb = kv.Value;
+                System.Windows.FrameworkElement info;
+                infoTips.TryGetValue(key, out info);
+
+                // 四列固定：开关(40+6 隙) | 名称(*) | 提示(18) | 眼睛(18)。同一列里四个控件的
+                // 左缘/右缘由 Grid 列宽统一决定，横平竖直，不会随名字长短左右漂移。
                 var grid = new System.Windows.Controls.Grid
                 {
                     Margin = new Thickness(0, 0, 7, 10),
                     Tag = key
                 };
+                grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(46) });
                 grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(48) });
+                grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(18) });
                 grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(18) });
 
-                System.Windows.Controls.Grid.SetColumn(unit, 0);
-                grid.Children.Add(unit);
+                System.Windows.Controls.Grid.SetColumn(cb, 0);
+                grid.Children.Add(cb);
 
-                // 名称气泡：圆角 + 淡底 + 居中文字，不再是那条下划线。
-                // 文字超长在气泡内省略，绝不撑宽模块 —— 组内/组外间距都是定值。
-                //
-                // 颜色必须用 SetResourceReference，不能 Res() 取一把刷子再赋上去：
-                // FindResource 返回的是「此刻」那个 SolidColorBrush 实例，赋给属性等于把
-                // 当时的颜色冻在元素上。换主题只换 Application.Resources 里的字典，这个
-                // 属性还指着旧刷子 —— 表现就是「启动时深色，切浅色气泡还是深色；启动时
-                // 浅色，切深色也一样」（v1.2.3 修的就是这条）。
+                // 名称：唯一一处显示；左对齐、超长省略号；点击改名，按住整行空白/名称可拖动。
                 var label = new System.Windows.Controls.TextBlock
                 {
-                    FontSize = 10,
-                    HorizontalAlignment = HorizontalAlignment.Center,
+                    FontSize = 13,
+                    HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    // 气泡里显示的是浮窗上的前缀名：v1.3 起时间也有自己的前缀（默认「时」），
-                    // 所以不再用行名「时间」顶替，而是和其它项一样显示 DisplayName（可改）。
                     Text = _s.DisplayName(key)
                 };
-                label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextSecondary");
+                label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextPrimary");
 
                 var bubble = new System.Windows.Controls.Border
                 {
-                    Height = 20,
-                    Width = 48,
-                    Margin = new Thickness(0),
-                    Padding = new Thickness(2, 0, 2, 0),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(9),
-                    Cursor = Cursors.Hand,
-                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Style = TryFindResource("NameBubble") as Style,
                     VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
                     ToolTip = UiText.T("L.MetricNameTip"),
                     Child = label
                 };
-                bubble.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SegBg");
-                bubble.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "SegBorder");
                 System.Windows.Controls.Grid.SetColumn(bubble, 1);
                 grid.Children.Add(bubble);
 
-                // 「名称」小开关（v2.4.0）：勾选 = 浮窗显示该项前缀，取消 = 只显示数值。
+                if (info != null)
+                {
+                    info.HorizontalAlignment = HorizontalAlignment.Center;
+                    info.VerticalAlignment = VerticalAlignment.Center;
+                    info.Margin = new Thickness(0);
+                    System.Windows.Controls.Grid.SetColumn(info, 2);
+                    grid.Children.Add(info);
+                }
+
+                // 名称前缀小开关（v2.4.5 眼睛版）：睁开 = 显示该项前缀，划斜线 = 只显示数值。
                 var toggle = new System.Windows.Controls.CheckBox
                 {
                     Style = TryFindResource("MiniToggle") as Style,
@@ -400,27 +433,24 @@ namespace PerfOverlay.Views
                 };
                 toggle.Checked += OnLabelToggleChanged;
                 toggle.Unchecked += OnLabelToggleChanged;
-                System.Windows.Controls.Grid.SetColumn(toggle, 2);
+                System.Windows.Controls.Grid.SetColumn(toggle, 3);
                 grid.Children.Add(toggle);
                 _labelToggles[key] = toggle;
 
                 _modules[key] = grid;
                 _bubbles[key] = bubble;
                 _bubbleLabels[key] = label;
-                _units[key] = unit;
+                _units[key] = cb;
 
-                // v1.3 起时间与其它项同权：点气泡可改前缀名、恢复默认。
                 BuildNamePopup(key, bubble);
 
-                // 整块都能拖：左侧 CheckBox 的文字区、中间的空隙、右侧气泡都算把手。
-                // 只有那枚 40×22 的开关轨道与「名称」小开关不能拖 —— 它们是用来点的。
                 grid.PreviewMouseLeftButtonDown += (s, e) =>
                 {
                     if (_dragging) return;
                     var src = e.OriginalSource as System.Windows.DependencyObject;
                     if (IsOnSwitchTrack(src)) return;
                     if (IsInside(src, toggle)) return;
-                    // 感叹号是按钮：点它是「看原因 / 去修复」，不该顺手把这行拖起来。
+                    if (info != null && IsInside(src, info)) return;
                     if (IsInside(src, BtnTempWarn)) return;
                     _dragKey = key;
                     _dragSource = src;
@@ -433,9 +463,6 @@ namespace PerfOverlay.Views
             }
 
             BuildGroupSections();
-
-            // 不再用 DoDragDrop：那套是「拖影 + 松手才重排」，中间没有挤压反馈，
-            // 而且必须等系统拖拽手势启动，手感很僵。现在走实时重排，见 OnMetricDragMove。
         }
 
         /// <summary>
@@ -448,6 +475,7 @@ namespace PerfOverlay.Views
             _groupHosts.Clear();
             _groupHeaderLabels.Clear();
             _groupPills.Clear();
+            _groupToggles.Clear();
 
             foreach (string g in AppSettings.GroupKeys)
             {
@@ -459,12 +487,14 @@ namespace PerfOverlay.Views
 
                 var row = new System.Windows.Controls.Grid
                 {
-                    Margin = new System.Windows.Thickness(0, 0, 0, 4),
+                    // 右缘与项模块同样留 7 DIP：组名行的眼睛才能和右列项的眼睛落在同一条竖线上。
+                    Margin = new System.Windows.Thickness(0, 0, 7, 4),
                     Tag = "ghead:" + g
                 };
                 row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = System.Windows.GridLength.Auto });
                 row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = System.Windows.GridLength.Auto });
                 row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new System.Windows.GridLength(1, System.Windows.GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = System.Windows.GridLength.Auto });
 
                 var label = new System.Windows.Controls.TextBlock
                 {
@@ -511,13 +541,31 @@ namespace PerfOverlay.Views
                 var line = new System.Windows.Controls.Border
                 {
                     Height = 1,
-                    Margin = new System.Windows.Thickness(6, 0, 0, 0),
+                    Margin = new System.Windows.Thickness(6, 0, 6, 0),
                     VerticalAlignment = System.Windows.VerticalAlignment.Center,
                     Opacity = 0.55
                 };
                 line.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SegBorder");
                 System.Windows.Controls.Grid.SetColumn(line, 2);
                 row.Children.Add(line);
+
+                // v2.4.5：组名右侧无字小开关，控制该组组名是否在浮窗显示（组内各项不受影响）。
+                var groupToggle = new System.Windows.Controls.CheckBox
+                {
+                    Style = TryFindResource("MiniToggle") as Style,
+                    Tag = g,
+                    IsChecked = !_s.IsGroupLabelHidden(g),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    Margin = new System.Windows.Thickness(0),
+                    ToolTip = UiText.T("L.GroupShowLabelTip")
+                };
+                groupToggle.Checked += OnGroupLabelToggleChanged;
+                groupToggle.Unchecked += OnGroupLabelToggleChanged;
+                System.Windows.Controls.Grid.SetColumn(groupToggle, 3);
+                row.Children.Add(groupToggle);
+                _groupToggles[g] = groupToggle;
+
                 section.Children.Add(row);
 
                 var host = new System.Windows.Controls.Primitives.UniformGrid
@@ -1311,6 +1359,13 @@ namespace PerfOverlay.Views
             return _groupPills.TryGetValue(group, out b) ? b : null;
         }
 
+        /// <summary>诊断用：某分组标题右侧的组名显示开关。</summary>
+        public System.Windows.Controls.CheckBox GroupLabelToggleForAudit(string group)
+        {
+            System.Windows.Controls.CheckBox cb;
+            return _groupToggles.TryGetValue(group, out cb) ? cb : null;
+        }
+
         /// <summary>诊断用：某显示项的「名称」小开关。</summary>
         public System.Windows.Controls.CheckBox LabelToggleForAudit(string key)
         {
@@ -1566,7 +1621,8 @@ namespace PerfOverlay.Views
             var cb = MetricSwitchFor(key) as System.Windows.Controls.CheckBox;
             if (cb == null || cb.Template == null) return "no-checkbox";
             var track = cb.Template.FindName("Track", cb) as System.Windows.DependencyObject;
-            var label = FindChild<System.Windows.Controls.TextBlock>(cb);
+            System.Windows.Controls.TextBlock label;
+            _bubbleLabels.TryGetValue(key, out label);
             bool trackBlocked = track != null && IsOnSwitchTrack(track);
             bool labelAllowed = label != null && !IsOnSwitchTrack(label);
             return (trackBlocked && labelAllowed) ? "ok" : "track=" + trackBlocked + ",label=" + labelAllowed;
@@ -1757,9 +1813,8 @@ namespace PerfOverlay.Views
         /// </summary>
         public System.Windows.Controls.TextBlock MetricNameLabelFor(string key)
         {
-            var cb = MetricSwitchFor(key);
-            if (cb == null) return null;
-            return FindChild<System.Windows.Controls.TextBlock>(cb);
+            System.Windows.Controls.TextBlock label;
+            return _bubbleLabels.TryGetValue(key, out label) ? label : null;
         }
 
         /// <summary>这一项的模块容器（每行 = 开关 + 气泡那一格），量「气泡离模块右沿多远」要用。</summary>
@@ -1866,6 +1921,12 @@ namespace PerfOverlay.Views
         public void RefreshMetricNamesForAudit()
         {
             RefreshMetricNames();
+            UpdateLayout();
+        }
+
+        public void RefreshLabelTogglesForAudit()
+        {
+            RefreshLabelToggles();
             UpdateLayout();
         }
 
@@ -2242,6 +2303,7 @@ namespace PerfOverlay.Views
             BtnElevate.IsEnabled = !PrivilegeHelper.IsElevated;
             BtnElevate.Visibility = can ? Visibility.Collapsed : Visibility.Visible;
             BtnRecover.Visibility = can ? Visibility.Visible : Visibility.Collapsed;
+            SyncMinHeightToContent();
         }
 
         /// <summary>
@@ -2384,6 +2446,18 @@ namespace PerfOverlay.Views
             Emit();
         }
 
+        private void OnGroupLabelToggleChanged(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            var cb = sender as System.Windows.Controls.CheckBox;
+            if (cb == null || cb.Tag == null) return;
+            string group = cb.Tag.ToString();
+            bool show = cb.IsChecked == true;
+            if (show == !_s.IsGroupLabelHidden(group)) { Emit(); return; }
+            _s.SetGroupLabelHidden(group, !show);
+            Emit();
+        }
+
         private void RefreshLabelToggles()
         {
             bool old = _loading;
@@ -2392,6 +2466,8 @@ namespace PerfOverlay.Views
             {
                 foreach (var kv in _labelToggles)
                     kv.Value.IsChecked = !_s.IsLabelHidden(kv.Key);
+                foreach (var kv in _groupToggles)
+                    kv.Value.IsChecked = !_s.IsGroupLabelHidden(kv.Key);
             }
             finally { _loading = old; }
         }
@@ -2879,6 +2955,76 @@ namespace PerfOverlay.Views
         {
             if (e.ButtonState == MouseButtonState.Pressed) DragMove();
         }
+
+        // ---- v2.4.5：窗口可手动拉伸，但不允许小于首次显示时的固定尺寸 ----
+        private bool _boundsFrozen;
+        private double _baseMinHeight;
+        private bool _syncingMinHeight;
+
+        /// <summary>
+        /// 首次 Loaded 时把 SizeToContent=Height 量出来的内容高度冻结成 MinHeight，再切回手动尺寸。
+        /// 之后用户可拉大窗口，但宽度/高度都不会低于这一刻的大小；不冻结的话 SizeToContent
+        /// 会一直按内容改高度，从底边往下拉也拉不动。
+        /// </summary>
+        private void InitResizableBounds()
+        {
+            if (_boundsFrozen) return;
+            _boundsFrozen = true;
+            double w = Math.Ceiling(ActualWidth);
+            // 用内容期望高度而不是此刻的 ActualHeight：Loaded 时窗口可能还带着一帧过渡尺寸，
+            // 旧固定窗的基准高度应以 MeasureContentHeight 算出的值为准。
+            double h = Math.Ceiling(ActualHeight);
+            var root = Content as FrameworkElement;
+            if (root != null)
+            {
+                root.Measure(new Size(Math.Max(Width, w), double.PositiveInfinity));
+                h = Math.Ceiling(root.DesiredSize.Height);
+            }
+            _baseMinHeight = h;
+            MinWidth = Math.Max(MinWidth, w);
+            MinHeight = Math.Max(MinHeight, h);
+            SizeToContent = SizeToContent.Manual;
+            Width = w;
+            Height = h;
+        }
+
+        /// <summary>
+        /// 内容变高（例如未提权时多出「以管理员身份启动」按钮）时同步抬高最小高度并撑开窗口，
+        /// 避免冻结高度后内容被裁掉。只在需要变高时动，不缩小 MinHeight。
+        /// </summary>
+        private void SyncMinHeightToContent()
+        {
+            if (!_boundsFrozen || _syncingMinHeight) return;
+            var root = Content as FrameworkElement;
+            if (root == null) return;
+            _syncingMinHeight = true;
+            try
+            {
+                double w = Math.Max(MinWidth, ActualWidth);
+                root.Measure(new Size(w, double.PositiveInfinity));
+                double need = Math.Ceiling(root.DesiredSize.Height);
+                double target = Math.Max(_baseMinHeight, need);
+                if (target > MinHeight + 0.5)
+                {
+                    MinHeight = target;
+                    if (ActualHeight < target - 0.5) Height = target;
+                }
+            }
+            catch (Exception) { }
+            finally { _syncingMinHeight = false; }
+        }
+
+        /// <summary>诊断用：内容变高后按真实路径重算最小高度（等价于 RefreshPrivilegeUi 末尾那次调用）。</summary>
+        public void FitHeightToContentForAudit()
+        {
+            SyncMinHeightToContent();
+            UpdateLayout();
+        }
+
+        /// <summary>诊断用：是否已切换成可手动拉伸（SizeToContent=Manual + MinWidth/MinHeight 已冻结）。</summary>
+        public bool ResizableForAudit { get { return _boundsFrozen && SizeToContent == SizeToContent.Manual && MinWidth >= 940; } }
+        public double MinWidthForAudit { get { return MinWidth; } }
+        public double MinHeightForAudit { get { return MinHeight; } }
 
         private void OnCloseClick(object sender, RoutedEventArgs e)
         {

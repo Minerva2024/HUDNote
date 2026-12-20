@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
@@ -154,7 +154,8 @@ namespace PerfOverlay.Views
                 if (block.Root.Visibility != Visibility.Visible) continue;
                 if (block.Separator != null && block.Separator.Visibility == Visibility.Visible)
                     list.Add(block.Separator);
-                if (block.Header != null) list.Add(block.Header);
+                if (block.Header != null && block.Header.Visibility == Visibility.Visible)
+                    list.Add(block.Header);
                 for (int k = 0; k < block.Keys.Count; k++)
                 {
                     GroupUi g;
@@ -247,6 +248,17 @@ namespace PerfOverlay.Views
                          + (block.Root.Visibility == Visibility.Visible ? "1" : "0"));
             }
             return list.ToArray();
+        }
+
+        /// <summary>诊断用：某分组的组名（组头）此刻是否可见（v2.4.5 逐组隐藏组名）。</summary>
+        public bool GroupHeaderVisibleForAudit(string group)
+        {
+            foreach (var block in _groupBlocks)
+            {
+                if (block.Group != group) continue;
+                return block.Header != null && block.Header.Visibility == Visibility.Visible;
+            }
+            return false;
         }
 
         /// <summary>诊断用：某项的标签当前宽度（隐藏名称时为 0）。</summary>
@@ -523,7 +535,8 @@ namespace PerfOverlay.Views
                     VerticalAlignment = VerticalAlignment.Bottom,
                     Margin = column ? new Thickness(0, 0, 0, headerGap)
                                     : new Thickness(0, 0, Math.Round(fs * 0.30), 2),
-                    IsHitTestVisible = false
+                    IsHitTestVisible = false,
+                    Visibility = _settings.IsGroupLabelHidden(group) ? Visibility.Collapsed : Visibility.Visible
                 };
                 block.Root.Children.Add(block.Header);
 
@@ -709,6 +722,13 @@ namespace PerfOverlay.Views
                 }
                 var want = vis ? Visibility.Visible : Visibility.Collapsed;
                 if (block.Root.Visibility != want) block.Root.Visibility = want;
+                // 组名单独可关（v2.4.5）：只藏组头，组内项与组间竖线照常保留。
+                if (block.Header != null)
+                {
+                    var headerWant = (vis && !_settings.IsGroupLabelHidden(block.Group))
+                        ? Visibility.Visible : Visibility.Collapsed;
+                    if (block.Header.Visibility != headerWant) block.Header.Visibility = headerWant;
+                }
                 if (block.Separator != null)
                 {
                     var sepWant = (vis && prevVisible) ? Visibility.Visible : Visibility.Collapsed;

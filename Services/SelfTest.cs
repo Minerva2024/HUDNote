@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -156,7 +156,7 @@ namespace PerfOverlay.Services
             oldCfg = AppSettings.Migrate(oldCfg);
             bool oldOff = !oldCfg.ShowGenFps;
             fresh.SetDisplayName("gen", "出屏帧");
-            bool nameOk = fresh.DisplayName("gen") == "出屏帧" && fresh.DisplayName("uptime") == "UP";
+            bool nameOk = fresh.DisplayName("gen") == "出屏帧" && fresh.DisplayName("uptime") == "运行时长";
             bool okSet = defaultOff && tail && oldOff && nameOk;
             if (okSet) pass++; else fail++;
             w(string.Format("  [{0}] 新显示项：仅「生成帧」一项 / 默认关 / 老配置保持关 / 追加在末尾 / 可改名",
@@ -284,8 +284,8 @@ namespace PerfOverlay.Services
                 oldKeys.IndexOf("clock") >= 0 && oldKeys.IndexOf("uptime") == oldKeys.IndexOf("clock") + 1,
                 string.Join(",", oldKeys.ToArray()));
             check("老配置 → 显示名回落默认",
-                old.DisplayName("fps") == "FPS" && old.DisplayName("low") == "low(1%)"
-                && old.DisplayName("uptime") == "UP" && old.DisplayName("clock") == "时",
+                old.DisplayName("fps") == "真实帧" && old.DisplayName("low") == "1% Low"
+                && old.DisplayName("uptime") == "运行时长" && old.DisplayName("clock") == "当前时间",
                 old.DisplayName("fps") + " / " + old.DisplayName("low") + " / " + old.DisplayName("uptime")
                 + " / " + old.DisplayName("clock"));
 
@@ -310,7 +310,7 @@ namespace PerfOverlay.Services
 
             // 4) 清空自定义名要能回到默认（用户把输入框删空时的路径）
             back.SetDisplayName("gt", "");
-            check("清空名字 → 回落默认", back.DisplayName("gt") == "GT", back.DisplayName("gt"));
+            check("清空名字 → 回落默认", back.DisplayName("gt") == "GPU温度", back.DisplayName("gt"));
 
             w(string.Format("  v1.2.0 设置：通过 {0} 项，失败 {1} 项", pass, fail));
             w("");
@@ -463,7 +463,7 @@ namespace PerfOverlay.Services
         /// </summary>
         private static void RunClockChecks(Action<string> w)
         {
-            w("--- 时间前缀与改名（v1.3：默认「时」前缀 + 时:分:秒）---");
+            w("--- 时间前缀与改名（v1.3：默认前缀 + 时:分:秒；v2.4.5 起默认「时间」）---");
             int pass = 0, fail = 0;
             Action<string, bool, string> check = (name, ok, detail) =>
             {
@@ -472,9 +472,9 @@ namespace PerfOverlay.Services
                     string.IsNullOrEmpty(detail) ? "" : "：" + detail));
             };
 
-            // 1) 默认前缀「时」
+            // 1) 默认前缀「时间」
             var s = new AppSettings();
-            check("默认前缀为「时」", s.DisplayName("clock") == "时" && AppSettings.DefaultMetricName("clock") == "时",
+            check("默认前缀为「当前时间」", s.DisplayName("clock") == "当前时间" && AppSettings.DefaultMetricName("clock") == "当前时间",
                 s.DisplayName("clock"));
 
             // 2) 老配置（无 NameClock 字段）→ 默认「时」；已有自定义名 → 保留
@@ -493,7 +493,7 @@ namespace PerfOverlay.Services
                 }
             };
             var old = read("{\"ShowClock\":true}");
-            check("老配置回落默认前缀「时」", old.DisplayName("clock") == "时", old.DisplayName("clock"));
+            check("老配置回落默认前缀「当前时间」", old.DisplayName("clock") == "当前时间", old.DisplayName("clock"));
             var named = read("{\"NameClock\":\"TIME\"}");
             check("自定义时间前缀保留", named.DisplayName("clock") == "TIME", named.DisplayName("clock"));
 
@@ -504,7 +504,7 @@ namespace PerfOverlay.Services
             check("时间改名为「现在」并往返一致", m.DisplayName("clock") == "现在" && back.DisplayName("clock") == "现在",
                 back.DisplayName("clock"));
             m.SetDisplayName("clock", "");
-            check("清空时间前缀回落默认「时」", m.DisplayName("clock") == "时", m.DisplayName("clock"));
+            check("清空时间前缀回落默认「当前时间」", m.DisplayName("clock") == "当前时间", m.DisplayName("clock"));
 
             // 4) 显示格式统一 时:分:秒（含补零）
             DateTime t1 = new DateTime(2026, 12, 17, 21, 47, 5);
@@ -647,7 +647,7 @@ namespace PerfOverlay.Services
 
             var fresh = new AppSettings();
             check("新配置默认右上档、无旧偏移",
-                fresh.HAlign == 2 && fresh.CenterOffsetX == 0 && fresh.SchemaVersion == 6,
+                fresh.HAlign == 2 && fresh.CenterOffsetX == 0 && fresh.SchemaVersion == 7,
                 "HAlign=" + fresh.HAlign + " SchemaVersion=" + fresh.SchemaVersion);
             check("锁定位置 / 鼠标穿透字段已从配置移除",
                 typeof(AppSettings).GetField("LockPosition") == null
@@ -914,9 +914,9 @@ namespace PerfOverlay.Services
             check("每个显示项恰属一个固定分组（4 组 / 14 项）",
                 groupOk && mapped == AppSettings.MetricKeys.Length
                 && AppSettings.DefaultGroupMetricOrder("fps").Length == 4
-                && AppSettings.DefaultGroupMetricOrder("cpu").Length == 3
+                && AppSettings.DefaultGroupMetricOrder("cpu").Length == 4
                 && AppSettings.DefaultGroupMetricOrder("gpu").Length == 4
-                && AppSettings.DefaultGroupMetricOrder("other").Length == 3, "");
+                && AppSettings.DefaultGroupMetricOrder("other").Length == 2, "");
 
             check("默认组名：帧数 / CPU / GPU / 其他",
                 fresh.GroupDisplayName("fps") == "帧数" && fresh.GroupDisplayName("cpu") == "CPU"
@@ -931,6 +931,13 @@ namespace PerfOverlay.Services
             // 2) 组内默认顺序 & 自定义顺序
             var og = fresh.OrderedKeysInGroup("gpu");
             bool gpuDef = og.Count == 4 && og[0] == "gpu" && og[1] == "vram" && og[2] == "gt" && og[3] == "gpup";
+            var ocpu = fresh.OrderedKeysInGroup("cpu");
+            var oother = fresh.OrderedKeysInGroup("other");
+            bool memMoved = AppSettings.GroupOf("mem") == "cpu"
+                            && ocpu.Count == 4 && ocpu[0] == "cpu" && ocpu[1] == "mem" && ocpu[2] == "ct" && ocpu[3] == "cpup"
+                            && oother.Count == 2 && oother[0] == "clock" && oother[1] == "uptime";
+            check("v2.4.5 内存移入 CPU 组（CPU/内存/CT/CPU功耗），其他组只剩 时间/运行时长",
+                memMoved, string.Join(",", ocpu.ToArray()) + " | " + string.Join(",", oother.ToArray()));
             fresh.SetOrder(new[] { "low", "fps", "gt", "vram" });
             var ofps = fresh.OrderedKeysInGroup("fps");
             var ogpus = fresh.OrderedKeysInGroup("gpu");
@@ -938,6 +945,16 @@ namespace PerfOverlay.Services
             check("ItemOrder 决定组内相对顺序，缺项补末尾",
                 ofps.Count == 4 && ofps[0] == "low" && ofps[1] == "fps" && ofps[2] == "ft" && ofps[3] == "gen"
                 && ogpus[0] == "gt" && ogpus[1] == "vram" && ogpus[2] == "gpu" && ogpus[3] == "gpup", "");
+
+            // 2.5) v2.4.5 默认名称全部统一
+            bool namesOk = fresh.DisplayName("fps") == "真实帧" && fresh.DisplayName("gen") == "FPS"
+                && fresh.DisplayName("low") == "1% Low" && fresh.DisplayName("ft") == "帧时"
+                && fresh.DisplayName("cpu") == "CPU使用率" && fresh.DisplayName("mem") == "内存使用率"
+                && fresh.DisplayName("ct") == "CPU温度" && fresh.DisplayName("cpup") == "CPU功耗"
+                && fresh.DisplayName("gpu") == "GPU使用率" && fresh.DisplayName("vram") == "显存使用率"
+                && fresh.DisplayName("gt") == "GPU温度" && fresh.DisplayName("gpup") == "GPU功耗"
+                && fresh.DisplayName("clock") == "当前时间" && fresh.DisplayName("uptime") == "运行时长";
+            check("v2.4.5 默认名称（真实帧/FPS/使用率/温度/功耗）", namesOk, fresh.DisplayName("fps") + " / " + fresh.DisplayName("gen"));
 
             // 3) 逐项隐藏名称
             var hl = new AppSettings();
@@ -953,7 +970,21 @@ namespace PerfOverlay.Services
             check("逐项隐藏名称：默认全显示 / 开关独立 / 去重与白名单", hideDef && hideSet && hideClear,
                 "[" + hl.HideLabels + "]");
 
-            // 4) JSON 往返 & 旧配置迁移（SchemaVersion 5 → 6）
+            // 3.5) 分组名逐组隐藏（v2.4.5）
+            var gh = new AppSettings();
+            bool ghDef = !gh.IsGroupLabelHidden("cpu") && !gh.IsGroupLabelHidden("gpu");
+            gh.SetGroupLabelHidden("cpu", true);
+            gh.SetGroupLabelHidden("gpu", true);
+            gh.SetGroupLabelHidden("cpu", true);       // 重复不叠加
+            gh.SetGroupLabelHidden("bogus", true);     // 未知组丢弃
+            bool ghSet = gh.IsGroupLabelHidden("cpu") && gh.IsGroupLabelHidden("gpu") && !gh.IsGroupLabelHidden("fps")
+                         && gh.HideGroupLabels == "cpu,gpu";
+            gh.SetGroupLabelHidden("cpu", false);
+            bool ghClear = !gh.IsGroupLabelHidden("cpu") && gh.IsGroupLabelHidden("gpu") && gh.HideGroupLabels == "gpu";
+            check("分组名隐藏：默认全显示 / 逐组独立 / 去重与白名单", ghDef && ghSet && ghClear,
+                "[" + gh.HideGroupLabels + "]");
+
+            // 4) JSON 往返 & 旧配置迁移（SchemaVersion 5 → 7）
             var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
             Func<string, AppSettings> read = text =>
             {
@@ -971,19 +1002,22 @@ namespace PerfOverlay.Services
             var o2 = new AppSettings { ShowCpuPower = true, ShowGpuPower = true };
             o2.SetGroupName("gpu", "显卡");
             o2.SetLabelHidden("gt", true);
+            o2.SetGroupLabelHidden("other", true);
             var back = read(write(o2));
-            check("功耗开关 / 组名 / 隐藏名称 JSON 往返一致",
+            check("功耗开关 / 组名 / 隐藏名称 / 隐藏组名 JSON 往返一致",
                 back.ShowCpuPower && back.ShowGpuPower
                 && back.GroupDisplayName("gpu") == "显卡" && back.IsLabelHidden("gt") && !back.IsLabelHidden("fps")
-                && back.SchemaVersion >= 6, "");
+                && back.IsGroupLabelHidden("other") && !back.IsGroupLabelHidden("cpu")
+                && back.SchemaVersion >= 7, "");
 
             var old5 = read("{\"ShowFps\":true,\"SchemaVersion\":5}");
-            check("旧配置（v5）升级：功耗默认关、组名默认、标签全显示、版本到 6",
+            check("旧配置（v5）升级：功耗默认关、组名默认、标签/组名全显示、版本到 7",
                 !old5.ShowCpuPower && !old5.ShowGpuPower
                 && old5.GroupDisplayName("fps") == "帧数" && old5.GroupDisplayName("cpu") == "CPU"
                 && old5.GroupDisplayName("gpu") == "GPU" && old5.GroupDisplayName("other") == "其他"
                 && !old5.IsLabelHidden("ct") && !old5.IsLabelHidden("cpu")
-                && old5.SchemaVersion >= 6, "v=" + old5.SchemaVersion);
+                && !old5.IsGroupLabelHidden("cpu") && !old5.IsGroupLabelHidden("gpu")
+                && old5.SchemaVersion >= 7, "v=" + old5.SchemaVersion);
             var oldOff = read("{\"ShowFps\":true,\"ShowCpuPower\":false,\"ShowGpuPower\":false,\"SchemaVersion\":6}");
             check("用户关掉功耗后保存不被迁移重新打开",
                 !oldOff.ShowCpuPower && !oldOff.ShowGpuPower, "");
