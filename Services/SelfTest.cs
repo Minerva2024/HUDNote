@@ -140,6 +140,63 @@ namespace PerfOverlay.Services
             check("空数据 → 0", FrameGen.EstimateMultiplier(new List<ulong>()), 0);
             check("null → 0", FrameGen.EstimateMultiplier(null), 0);
 
+            // ---- v2.4.6：四路信号自适应（生成帧占独立行后的新判据）----
+            // 新环境：XC2 上生成帧占 CSV 行，PresentId 每行 +1（差分恒 1，旧算法返回 0）。
+            // 用真实帧标记 / FrameType / 帧间隔双峰来数真实帧，倍率 = 总行 / 真实行。
+            var noIds = gen(new[] { 1 }, 240, 379051);   // 差分恒 1 → 旧算法认不出
+            check("新环境差分恒1：旧算法 → 0", FrameGen.EstimateMultiplier(noIds), 0);
+
+            // PCL 标记：240 行里 120 行有标记（真实帧）→ 2×，mode=PclMarker
+            Func<int, int, List<bool>> flags = (n, realCount) =>
+            {
+                var l = new List<bool>(n);
+                for (int i = 0; i < n; i++) l.Add(i < realCount);
+                return l;
+            };
+            var pclResult = FrameGen.Estimate(240, 0, 120, null, noIds);
+            check("PCL 真实帧120/总240 → 2×", pclResult.Multiplier, 2);
+            check("PCL 判据 mode=PclMarker", (int)pclResult.Mode, (int)FrameGen.Mode.PclMarker);
+            check("PCL 判据 rowsAreTotal=true", pclResult.RowsAreTotal ? 1 : 0, 1);
+            var pcl3 = FrameGen.Estimate(240, 0, 80, null, noIds);
+            check("PCL 真实帧80/总240 → 3×", pcl3.Multiplier, 3);
+
+            // FrameType 精确：240 行里 120 行标生成 → 2×（优先于 PCL）
+            var typeResult = FrameGen.Estimate(240, 120, 120, null, noIds);
+            check("FrameType 生成120/总240 → 2×", typeResult.Multiplier, 2);
+            check("FrameType 判据 mode=FrameType（优先）", (int)typeResult.Mode, (int)FrameGen.Mode.FrameType);
+
+            // XeSS / FSR 帧生成：驱动/SDK 在 FrameType 列明确标记，纯函数逐个识别
+            check("FrameType Intel_XEFG(XeSS-FG) → 生成帧", FrameGen.IsGeneratedFrameType("Intel_XEFG") ? 1 : 0, 1);
+            check("FrameType AMD_FSR_FG → 生成帧", FrameGen.IsGeneratedFrameType("AMD_FSR_FG") ? 1 : 0, 1);
+            check("FrameType AMD_AFMF → 生成帧", FrameGen.IsGeneratedFrameType("AMD_AFMF") ? 1 : 0, 1);
+            check("FrameType Generated → 生成帧", FrameGen.IsGeneratedFrameType("Generated") ? 1 : 0, 1);
+            check("FrameType Application → 真实帧", FrameGen.IsGeneratedFrameType("Application") ? 1 : 0, 0);
+            check("FrameType Unspecified → 真实帧", FrameGen.IsGeneratedFrameType("Unspecified") ? 1 : 0, 0);
+            check("FrameType 空 → 真实帧", FrameGen.IsGeneratedFrameType("") ? 1 : 0, 0);
+            // XeSS 3×：240 行里 80 行标 XeSS-FG 生成 → 3×
+            var xess3 = FrameGen.Estimate(240, 160, 0, null, noIds);
+            check("XeSS-FG 标生成160/总240 → 3×", xess3.Multiplier, 3);
+
+            // 帧间隔双峰：240 帧里 120 个长间隔(16.7ms)、120 个短间隔(0.3ms) → 2×
+            var gaps = new List<double>(239);
+            for (int i = 0; i < 239; i++) gaps.Add((i % 2 == 0) ? 16.7 : 0.3);
+            var gapResult = FrameGen.Estimate(240, 0, 0, gaps, noIds);
+            check("帧间隔双峰 长120/短120 → 2×", gapResult.Multiplier, 2);
+            check("帧间隔判据 mode=GapPattern", (int)gapResult.Mode, (int)FrameGen.Mode.GapPattern);
+
+            // 差分回退：老环境（无 PCL/FrameType/双峰），差分恒 2 → 2×，rowsAreTotal=false
+            var oldIds = gen(new[] { 2 }, 240, 379051);
+            var diffResult = FrameGen.Estimate(240, 0, 0, null, oldIds);
+            check("差分回退 每帧+2 → 2×", diffResult.Multiplier, 2);
+            check("差分回退 mode=DiffPresentId", (int)diffResult.Mode, (int)FrameGen.Mode.DiffPresentId);
+            check("差分回退 rowsAreTotal=false", diffResult.RowsAreTotal ? 1 : 0, 0);
+
+            // 反例：未开帧生成（全真实帧）不能误判
+            var allReal = FrameGen.Estimate(240, 0, 240, null, noIds);
+            check("全部真实帧（PCL=总数）→ 0", allReal.Multiplier, 0);
+            var noSignal = FrameGen.Estimate(240, 0, 0, null, noIds);
+            check("无任何信号 + 差分恒1 → 0", noSignal.Multiplier, 0);
+
             // 5) 设置项：只剩「生成帧」一项；默认关、排在末尾、改名可用、老配置保持关
             var fresh = new AppSettings();
             bool defaultOff = !fresh.ShowGenFps;

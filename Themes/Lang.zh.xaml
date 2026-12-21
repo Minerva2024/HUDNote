@@ -16,7 +16,7 @@
     <sys:String x:Key="L.FpsTip">前台程序的真实帧率（游戏 / 播放器），取自 Present 层，不含生成帧</sys:String>
     <sys:String x:Key="L.LowTip">最近 10 秒最差 1% 帧的平均帧率</sys:String>
     <sys:String x:Key="L.GenFps">FPS</sys:String>
-    <sys:String x:Key="L.GenFpsTip">DLSS 帧生成开启后的总出屏帧率（真实帧 × 生成倍率，例如真实 60 帧开 2× 显示 120）；识别不到就不显示</sys:String>
+    <sys:String x:Key="L.GenFpsTip">帧生成开启后的总出屏帧率（真实帧 × 生成倍率，例如真实 60 帧开 2× 显示 120）；支持 DLSS / XeSS / FSR，识别不到就不显示</sys:String>
     <sys:String x:Key="L.FrameTime">帧时</sys:String>
     <sys:String x:Key="L.FrameTimeTip">相邻两次 Present 的间隔（毫秒），取 1 秒窗口的中位数</sys:String>
     <sys:String x:Key="L.FrameTimeWhat">什么是帧时</sys:String>
@@ -246,10 +246,10 @@
     <sys:String x:Key="L.GroupShowLabelTip">在浮窗上显示该组的组名（关掉后只隐藏组名，组内各项不变）</sys:String>
     <sys:String x:Key="L.FpsWhat">什么是真实帧</sys:String>
     <sys:String x:Key="L.FpsP1">取自 Present 层，按最近 1 秒统计的呈现帧率，也就是游戏实际提交的帧。</sys:String>
-    <sys:String x:Key="L.FpsP2">DLSS 等帧生成不占 Present 行，所以开了帧生成后这里仍是真实帧率；出屏总帧数看「FPS」。</sys:String>
+    <sys:String x:Key="L.FpsP2">开启帧生成时这里显示的是游戏真实渲染帧率（不含生成帧）；出屏总帧数看「FPS」。</sys:String>
     <sys:String x:Key="L.GenFpsWhat">什么是 FPS</sys:String>
-    <sys:String x:Key="L.GenFpsP1">开启 DLSS 帧生成后的总出屏帧率，等于真实帧率乘以生成倍率。真实 60 帧开 2× 显示 120。</sys:String>
-    <sys:String x:Key="L.GenFpsP2">倍率由相邻真实帧的 PresentId 差分估算，可以是小数；目前只验证过 DLSS，FSR / XeSS 未适配，识别不到时整项隐藏。</sys:String>
+    <sys:String x:Key="L.GenFpsP1">帧生成开启后的总出屏帧率，等于真实帧率乘以生成倍率。真实 60 帧开 2× 显示 120。</sys:String>
+    <sys:String x:Key="L.GenFpsP2">倍率可以是小数：XeSS / FSR 用驱动标记精确识别，DLSS 用 Reflex 帧标记估算；识别不到时整项隐藏。</sys:String>
     <sys:String x:Key="L.GenFpsP3">没开帧生成时，数值与「真实帧」相同。</sys:String>
 
 </ResourceDictionary>

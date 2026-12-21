@@ -169,6 +169,10 @@ namespace PerfOverlay.Services
         private double _timeScale = 1.0;
         /// <summary>PresentId 列（v2 + --write_display_metadata）：出屏翻转计数，用于识别帧生成。</summary>
         private int _idxPresentId = -1;
+        /// <summary>FrameType 列（v2 + --track_frame_type）：驱动/SDK 标记的帧类型。</summary>
+        private int _idxFrameType = -1;
+        /// <summary>MsPCLatency 列（v2 + --track_pc_latency）：Reflex/PCL 标记，有值=真实渲染帧。</summary>
+        private int _idxPcl = -1;
         private int _idxSwapChain = -1;
         private int _idxUntilDisplayed = -1;
         /// <summary>PresentMode 列：低频采样即可，它不会逐帧变，没必要每帧切字符串。</summary>
@@ -221,6 +225,10 @@ namespace PerfOverlay.Services
         private string _fgDiag = "cap=0";
         /// <summary>帧生成识别用的帧间隔缓冲（复用，避免每 500ms 分配）。</summary>
         private readonly List<ulong> _fgScratch = new List<ulong>(1024);
+        /// <summary>帧生成识别：窗口内帧间隔（ms）缓冲。</summary>
+        private readonly List<double> _fgGapScratch = new List<double>(1024);
+        /// <summary>帧生成识别：识别模式，决定真实帧率/总出屏帧率怎么换算。</summary>
+        private FrameGen.Mode _fgMode = FrameGen.Mode.None;
 
         // 求分位数时的临时缓冲：复用一块，避免每 500ms 在 GC 上扔一个大数组。
         // 只在 _gate 内使用，所以不需要额外加锁。
@@ -433,14 +441,17 @@ namespace PerfOverlay.Services
                     // 默认只有 2048 条（-h 里写明），300fps 下不到 7 秒就绕一圈。超过就丢，
                     // 丢掉的帧连 ETW 层都到不了。调到 32768（必须是 2 的幂），给消费端留余量。
                     // 2.6 以下没有这个开关，加了会直接启动失败，所以按版本探测后再加。
-                    // v2.3.0 起改用 --v2_metrics + --track_frame_type + --write_display_metadata：
-                    // 实测 DLSS 生成的帧不会出现在 CSV 行里（FrameType 恒 Application），
-                    // 出屏翻转次数只能靠 PresentId 差分读出来（v1 下该参数被 PresentMon 忽略）。
-                    // 实测还发现：v2 下只给 --write_display_metadata 时 PresentId 列恒为 0，
+                    // v2.4.6 起采集参数：--v2_metrics + --track_frame_type + --track_pc_latency
+                    // + --write_display_metadata。多带 --track_pc_latency 是为了拿 MsPCLatency 列
+                    // （Reflex/PCL 标记）：DLSS 游戏只对真实渲染帧发标记，生成帧没有 —— 这是 2026-12-21
+                    // 实测信号变化后唯一可靠的真实帧判据（GeraFPS Overlay 同款做法）。
+                    // 旧版只靠 PresentId 差分（假设生成帧不占行），XC2 上已失效：生成帧现在占独立行、
+                    // 差分恒 1，所以必须加这一列并保留 FrameType / PresentId 做多路回退。
+                    // 注意：v2 下 --write_display_metadata 单独给时 PresentId 列恒为 0，
                     // 必须同时带 --track_frame_type 才出非零 PresentId（XC2 + 5080 实测）。
                     Arguments = (UseV1Metrics
                                     ? "--output_stdout --no_console_stats --v1_metrics "
-                                    : "--output_stdout --no_console_stats --v2_metrics --track_frame_type --write_display_metadata ")
+                                    : "--output_stdout --no_console_stats --v2_metrics --track_frame_type --track_pc_latency --write_display_metadata ")
                               + "--session_name " + _sessionName
                               + (ExcludeSelf ? " --exclude " + SelfExeName : "")
                               + CircularBufferArg(),
@@ -625,6 +636,8 @@ namespace PerfOverlay.Services
             int dlStart = -1, dlLen = 0;
             int modeStart = -1, modeLen = 0;
             int fgStart = -1, fgLen = 0;
+            int ftStart = -1, ftLen = 0;
+            int pclStart = -1, pclLen = 0;
 
             int col = 0, start = 0, total = line.Length;
             for (int i = 0; i <= total; i++)
@@ -637,6 +650,8 @@ namespace PerfOverlay.Services
                 else if (col == _idxSwapChain) { chStart = start; chLen = i - start; }
                 else if (col == _idxApp) { appStart = start; appLen = i - start; }
                 else if (col == _idxPresentId) { fgStart = start; fgLen = i - start; }
+                else if (_captureFrameGen && col == _idxFrameType) { ftStart = start; ftLen = i - start; }
+                else if (_captureFrameGen && col == _idxPcl) { pclStart = start; pclLen = i - start; }
                 else if (_captureLatency && col == _idxUntilDisplayed) { dlStart = start; dlLen = i - start; }
                 else if (_captureLatency && col == _idxMode) { modeStart = start; modeLen = i - start; }
 
@@ -676,6 +691,28 @@ namespace PerfOverlay.Services
             // PresentId：出屏元数据，逐帧递增；没有该列（v1 CSV / 老版本）时记 0。
             ulong presentId = 0;
             if (fgLen > 0) TryParseULong(line, fgStart, fgLen, out presentId);
+
+            // 帧生成信号（v2.4.6）：FrameType 标生成 + MsPCLatency 有值 = 真实帧。
+            // 只在开着「生成帧」显示项时解析，关掉时零开销。
+            bool genByType = false, realByPcl = false;
+            if (_captureFrameGen)
+            {
+                if (ftLen > 0)
+                {
+                    // 纯函数判定：Application/Unspecified/NotSet/空 = 真实帧；
+                    // XeSS-FG(Intel_XEFG) / AMD-AFMF / AMD-FSR-FG / Generated = 生成帧。
+                    genByType = FrameGen.IsGeneratedFrameType(line.Substring(ftStart, ftLen));
+                }
+                if (pclLen > 0)
+                {
+                    double pcl;
+                    // MsPCLatency 有正数 = 这一帧有 Reflex/PCL 标记 = 游戏真实渲染帧；
+                    // 空 / NA / 0 都不是标记（生成帧没有）。
+                    if (double.TryParse(line.Substring(pclStart, pclLen).Trim(),
+                                        NumberStyles.Float, CultureInfo.InvariantCulture, out pcl) && pcl > 0)
+                        realByPcl = true;
+                }
+            }
 
             // swapchain 用 ulong 当 key：地址是十六进制整数，解析成数值就不必每帧切字符串
             ulong chain = 0;
@@ -743,7 +780,7 @@ namespace PerfOverlay.Services
                     q = new FrameQueue();
                     perChain[chain] = q;
                 }
-                q.Push(t, ms, delay, presentId);
+                q.Push(t, ms, delay, presentId, genByType, realByPcl);
             }
         }
 
@@ -843,6 +880,9 @@ namespace PerfOverlay.Services
                     _timeScale = 0.001;
                 }
                 _idxPresentId = IndexOf(cols, "PresentId");
+                _idxFrameType = IndexOf(cols, "FrameType");
+                _idxPcl = IndexOf(cols, "MsPCLatency");
+                if (_idxPcl < 0) _idxPcl = IndexOf(cols, "PCLatency");
                 _idxSwapChain = IndexOf(cols, "SwapChainAddress");
                 // 显示延迟列。v1_metrics（PresentMon 1.x 口径）里就是这个名字；
                 // 换 --v2_metrics 的话叫 DisplayLatency，届时这里补一条即可。
@@ -976,26 +1016,38 @@ namespace PerfOverlay.Services
                     snap.FrameTimeSamples = _frameScratch.Count;
                 }
 
-                // ---- 帧生成识别（真实帧 / 生成帧，估算）----
-                // 与 FPS 同一个队列、同一批帧间隔；只在对应显示项打开时才算。
-                // 这里不改 FPS 口径：总 FPS 仍是全部 Present（真实 + 生成）。
+                // ---- 帧生成识别（真实帧 / 生成帧，估算）—— v2.4.6 四路信号自适应 ----
+                // 与 FPS 同一个队列、同一批帧；只在「生成帧」显示项打开时才算，关掉零开销。
+                // 2026-12-21 实测：XC2 上生成帧现在占独立 Present 行（FPS 从 57 跳到 117、
+                // 每行 PresentId 只 +1），旧的单靠差分判据失效。新版按精度优先依次尝试
+                // FrameType 标记 / PCL 标记 / 帧间隔双峰 / PresentId 差分回退。
                 if (!_captureFrameGen) _fgDiag = "cap=0";
                 if (_captureFrameGen && snap.Available && snap.Fps > 0)
                 {
                     _fgScratch.Clear();
+                    _fgGapScratch.Clear();
                     double fgStart = now - FrameGenWindowSeconds;
                     var ids = q.PresentIds;
+                    var gt = q.GenByType;
+                    var rp = q.RealByPcl;
+                    var gaps = q.FrameMs;
+                    int genTypeCount = 0, pclCount = 0;
                     for (int i = times.Count - 1; i >= 0; i--)
                     {
                         var item = times[i];
                         if (item.Key < fgStart) break;
-                        if (ids[i] != 0) _fgScratch.Add(ids[i]);
+                        if (i < gaps.Count && gaps[i] > 0 && gaps[i] < 1000) _fgGapScratch.Add(gaps[i]);
+                        if (i < gt.Count && gt[i]) genTypeCount++;
+                        if (i < rp.Count && rp[i]) pclCount++;
+                        if (i < ids.Count && ids[i] != 0) _fgScratch.Add(ids[i]);
                         if (_fgScratch.Count >= FrameGenMaxFrames) break;
                     }
 
-                    double k = FrameGen.EstimateMultiplier(_fgScratch);
-                    // 诊断：窗口内 PresentId 数量、合法差分对数、差分均值/范围、识别倍率与连续命中数。
-                    // 差分范围能直观看出偶数档位是否掺了奇数差分（如 2× 里混 1/3）。
+                    FrameGen.Result r = FrameGen.Estimate(
+                        _fgGapScratch.Count + 1, genTypeCount, pclCount, _fgGapScratch, _fgScratch);
+                    double k = r.Multiplier;
+
+                    // 诊断：行数 / FrameType 生成数 / PCL 真实帧数 / 差分均值 / k / mode / hits。
                     int dp = 0; double ds = 0; ulong dmin = ulong.MaxValue, dmax = 0;
                     for (int j = 1; j < _fgScratch.Count; j++)
                     {
@@ -1006,10 +1058,11 @@ namespace PerfOverlay.Services
                         if (d < dmin) dmin = d;
                         if (d > dmax) dmax = d;
                     }
-                    _fgDiag = string.Format("cap=1 ids={0} pairs={1} ratio={2:0.00} diff={3}-{4} k={5:0.00} hits={6}",
-                        _fgScratch.Count, dp, dp > 0 ? ds / dp : 0,
-                        dp > 0 ? dmin : 0, dmax, k, _fgHits);
-                    // 倍率是差分均值，两次快照允许小幅漂移；用 SameRatio 判「同一档」。
+                    _fgDiag = string.Format("cap=1 rows={0} gt={1} pcl={2} pairs={3} ratio={4:0.00} diff={5}-{6} k={7:0.00} m={8} hits={9}",
+                        _fgGapScratch.Count + 1, genTypeCount, pclCount, dp,
+                        dp > 0 ? ds / dp : 0, dp > 0 ? dmin : 0, dmax, k, (int)r.Mode, _fgHits);
+
+                    // 倍率允许小数，两次快照小幅漂移用 SameRatio 判「同一档」。
                     if (k >= FrameGen.MinRatio)
                     {
                         if (FrameGen.SameRatio(k, _fgK)) { if (_fgHits < FrameGenStableSnapshots) _fgHits++; }
@@ -1023,11 +1076,29 @@ namespace PerfOverlay.Services
 
                     if (_fgK >= FrameGen.MinRatio && _fgHits >= FrameGenStableSnapshots)
                     {
-                        // 真实帧 = 行速率（现有 FPS，生成帧不占 CSV 行）；
-                        // 出屏总帧率 = 真实帧 × 差分均值倍率（含生成帧，允许小数）。
                         snap.FrameGenOk = true;
                         snap.FrameGenMultiplier = _fgK;
-                        snap.TotalFps = snap.Fps * _fgK;
+                        _fgMode = r.Mode;
+                        // 口径按识别模式分流：
+                        // · 差分回退：CSV 行 = 真实帧，Fps = 真实帧率，总出屏 = Fps × k；
+                        //   snap.Fps 不动（UI 的「真实帧」项直接显示它）。
+                        // · 新信号（FrameType/PCL/双峰）：CSV 行 = 总出屏（行速率已是总帧率），
+                        //   把 snap.Fps 改写成真实帧率 = 行速率 / k，总出屏 = 原行速率。
+                        //   这样 UI 的「真实帧」项显示真实帧、「生成帧」项显示总出屏，与旧版一致。
+                        if (r.RowsAreTotal)
+                        {
+                            double total = snap.Fps;
+                            snap.Fps = total / _fgK;
+                            snap.TotalFps = total;
+                        }
+                        else
+                        {
+                            snap.TotalFps = snap.Fps * _fgK;
+                        }
+                    }
+                    else
+                    {
+                        _fgMode = FrameGen.Mode.None;
                     }
                 }
 
@@ -1304,6 +1375,10 @@ namespace PerfOverlay.Services
             public readonly List<double> DelayMs = new List<double>(2048);
             /// <summary>与 FrameMs 一一对应的出屏 PresentId；0 表示该帧没有元数据。</summary>
             public readonly List<ulong> PresentIds = new List<ulong>(2048);
+            /// <summary>与帧一一对应：该帧被驱动/SDK 标记为生成帧。</summary>
+            public readonly List<bool> GenByType = new List<bool>(2048);
+            /// <summary>与帧一一对应：该帧有 Reflex/PCL 标记（游戏真实渲染帧）。</summary>
+            public readonly List<bool> RealByPcl = new List<bool>(2048);
             private const int MaxPoints = 3000;   // ≈ 300fps × 10s
 
             // 最后见过的帧时间戳，与「是否入队」解耦：
@@ -1319,7 +1394,7 @@ namespace PerfOverlay.Services
             }
 
             /// <summary>ms 为 0（CSV 未给或首帧）时，用与上一帧的时间差补出来。</summary>
-            public void Push(double t, double ms, double delay, ulong presentId)
+            public void Push(double t, double ms, double delay, ulong presentId, bool genByType, bool realByPcl)
             {
                 if (ms <= 0 && _lastSeenT > 0)
                 {
@@ -1334,6 +1409,8 @@ namespace PerfOverlay.Services
                 FrameMs.Add(ms);
                 DelayMs.Add(delay);
                 PresentIds.Add(presentId);
+                GenByType.Add(genByType);
+                RealByPcl.Add(realByPcl);
 
                 if (Times.Count > MaxPoints)
                 {
@@ -1342,6 +1419,8 @@ namespace PerfOverlay.Services
                     FrameMs.RemoveRange(0, drop);
                     DelayMs.RemoveRange(0, drop);
                     PresentIds.RemoveRange(0, drop);
+                    GenByType.RemoveRange(0, drop);
+                    RealByPcl.RemoveRange(0, drop);
                 }
             }
 
@@ -1355,6 +1434,8 @@ namespace PerfOverlay.Services
                     if (drop <= FrameMs.Count) FrameMs.RemoveRange(0, drop);
                     if (drop <= DelayMs.Count) DelayMs.RemoveRange(0, drop);
                     if (drop <= PresentIds.Count) PresentIds.RemoveRange(0, drop);
+                    if (drop <= GenByType.Count) GenByType.RemoveRange(0, drop);
+                    if (drop <= RealByPcl.Count) RealByPcl.RemoveRange(0, drop);
                 }
             }
 
