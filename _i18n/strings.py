@@ -248,7 +248,7 @@ STRINGS = [
     ("TipCpuPowerNA", "CPU 功耗不可用"),
     ("TipGpuPowerNA", "GPU 功耗不可用"),
     ("CpuPower", "CPU功耗"),
-    ("CpuPowerTip", "CPU 封装功耗（W）：通过 PawnIO 读 Intel RAPL 能量计数器差分，约 1 秒平滑；不支持或读不到时不显示"),
+    ("CpuPowerTip", "CPU 封装功耗（W）：读 RAPL 能量计数器差分，约 1 秒平滑；优先用 Windows 内置计量接口（Intel/AMD 通吃），不支持或读不到时不显示"),
     ("GpuPower", "GPU功耗"),
     ("GpuPowerTip", "GPU 板卡功耗（W）：NVML 读取，N 卡可用；读不到时不显示"),
     ("GroupEditTitle", "分组名称"),

@@ -6,16 +6,16 @@ using System.Reflection;
 namespace PerfOverlay.Services
 {
     /// <summary>
-    /// CPU 封装功耗（W）：PawnIO + IntelMSR 读 Intel RAPL 能量计数器。
+    /// CPU 封装功耗（W）：两条路径按优先级取第一个可用的 ——
+    ///   1) v2.4.6 起优先 Windows 11 Energy Meter Interface（EMI）：免驱动、免管理员，
+    ///      读系统暴露的 RAPL package 计数器，Intel 与 AMD 都支持（见 EmiCpuPowerProbe）；
+    ///   2) 回退 PawnIO + IntelMSR 读 Intel RAPL（仅 Intel，需驱动+管理员）：
+    ///      0x606 MSR_RAPL_POWER_UNIT   bits[12:8] = ESU，能量单位 = 1 / 2^ESU 焦耳
+    ///      0x611 MSR_PKG_ENERGY_STATUS low 32 位 = 封装能量累计计数（32 位回绕）
+    /// 相邻两轮采样差分：power(W) = Δ能量 ÷ Δ时间。第一轮只建立基线，不给值。
     ///
-    /// 原理和 HWiNFO / LHM 的「CPU Package Power」同源：
-    ///   0x606 MSR_RAPL_POWER_UNIT   bits[12:8] = ESU，能量单位 = 1 / 2^ESU 焦耳
-    ///   0x611 MSR_PKG_ENERGY_STATUS low 32 位 = 封装能量累计计数（每约 1ms 更新，32 位回绕）
-    /// 相邻两轮采样差分：power(W) = Δ能量 × 能量单位 ÷ Δ时间。第一轮只建立基线，不给值。
-    ///
-    /// 只走 Intel 路线是因为 PawnIO 官方模块里只有 IntelMSR 明列读 MSR 的通道；
-    /// AMD 的 RAPL 计数在 0xC001029B，AMD 模块没放行，读不到就返回 false、界面整项隐藏。
-    /// 模块白名单是否放行 0x606 / 0x611 以实际读取为准，读失败时报 read_failed。
+    /// 旧版只走 PawnIO+IntelMSR，AMD 的 RAPL 在 0xC001029B、模块没放行，读不到就隐藏。
+    /// EMI 绕开 MSR，因此 AMD 也能读到 CPU 封装功耗。
     /// </summary>
     public sealed class CpuPowerProbe : IDisposable
     {
@@ -29,6 +29,8 @@ namespace PerfOverlay.Services
         /// <summary>指数平滑系数：0.5 兼顾响应与抖动（默认 0.5s 刷新即约 1 秒时间常数）。</summary>
         private const double EmaAlpha = 0.5;
 
+        private EmiCpuPowerProbe _emi;
+        private bool _useEmi;
         private PawnIoBridge _io;
         private bool _moduleLoaded;
         private bool _tried;
@@ -63,9 +65,21 @@ namespace PerfOverlay.Services
             _tried = true;
             _ok = false;
 
+            // v2.4.6：优先走 Windows 11 EMI（免驱动、免管理员，Intel/AMD 通吃）。
+            // 失败再回退老 PawnIO+IntelMSR 路线（仅 Intel）。
+            if (_emi == null) _emi = new EmiCpuPowerProbe();
+            if (_emi.Probe())
+            {
+                _useEmi = true;
+                _ok = true;
+                _state = "ready";
+                _why = "就绪（RAPL，Windows Energy Meter）";
+                return true;
+            }
+
             if (!Supported)
             {
-                _why = "CPU 功耗仅支持 Intel 处理器的 RAPL 计数器";
+                _why = "CPU 功耗不可用：EMI 无法读取，PawnIO 路线仅支持 Intel（" + _emi.Status + "）";
                 _state = "unsupported";
                 return false;
             }
@@ -145,6 +159,14 @@ namespace PerfOverlay.Services
                 return false;
             }
 
+            if (_useEmi)
+            {
+                if (_emi.TryRead(out watts, out why)) return true;
+                _state = _emi.State;
+                _why = _emi.Status;
+                return false;
+            }
+
             ulong raw;
             if (!_io.TryReadMsr(MsrPkgEnergyStatus, out raw, out why))
             {
@@ -214,6 +236,12 @@ namespace PerfOverlay.Services
 
         public void Dispose()
         {
+            if (_emi != null)
+            {
+                try { _emi.Dispose(); } catch (Exception) { }
+                _emi = null;
+            }
+            _useEmi = false;
             if (_io != null)
             {
                 try { _io.Dispose(); } catch (Exception) { }

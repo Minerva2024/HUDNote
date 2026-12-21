@@ -611,6 +611,17 @@ namespace PerfOverlay
                 return;
             }
 
+            // ---- CPU 功耗诊断：直接读 Windows Energy Meter（EMI），验证 Intel/AMD RAPL 是否可用 ----
+            // EMI 免驱动免管理员，不需要提权。报告写入 %TEMP%\perfoverlay-cpupower-diag.txt。
+            if (HasArg(e.Args, "--cpu-power-diag"))
+            {
+                int secs2 = 4;
+                string sv2 = ArgValue(e.Args, "--cpu-power-diag");
+                if (!string.IsNullOrEmpty(sv2)) { if (!int.TryParse(sv2, out secs2)) secs2 = 4; }
+                Shutdown(Services.EmiPowerDiag.Run(secs2));
+                return;
+            }
+
             // ---- 托盘图标探针：两套图标都能加载、都含全尺寸、切换真的换了引用 ----
             if (HasArg(e.Args, "--tray-icon-test"))
             {
@@ -2632,7 +2643,8 @@ namespace PerfOverlay
                 "--selftest", "--measure", "--measure-settings", "--screen-audit", "--shot", "--live-shot",
                 "--readme-shot", "--menu-shot", "--window-audit", "--theme-probe", "--align",
                 "--tray-menu", "--tray-icon-test", "--hotkey-test", "--latency-test",
-                "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--fg-probe", "--replay"
+                "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--fg-probe", "--replay",
+                "--cpu-power-diag"
             };
             foreach (var a in args)
             {
@@ -4022,6 +4034,7 @@ namespace PerfOverlay
         {
             return HasArg(args, "--pm-cols")
                 || HasArg(args, "--fg-probe")
+                || HasArg(args, "--cpu-power-diag")
                 || HasArg(args, "--handle-cycle")
                 || HasArg(args, "--handle-probe")
                 || HasArg(args, "--latency-test")

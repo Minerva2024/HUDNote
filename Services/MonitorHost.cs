@@ -875,7 +875,7 @@ namespace PerfOverlay.Services
             {
                 snap.CpuPowerOk = true;
                 snap.CpuPowerW = w;
-                snap.CpuPowerDetail = "CPU 封装功耗（RAPL，PawnIO）";
+                snap.CpuPowerDetail = "CPU 封装功耗（RAPL）";
                 return;
             }
             snap.CpuPowerOk = false;
