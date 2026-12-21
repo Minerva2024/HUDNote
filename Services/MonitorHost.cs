@@ -122,6 +122,8 @@ namespace PerfOverlay.Services
         // NVML 降为兜底：只有上面两条路都失败（或非 Windows 常见显卡）时才去加载 nvml.dll。
         private NvmlProbe _nvml;
         private bool _nvmlTried;
+        // GPU 功耗：NVML 只认 N 卡；读不到时回退 ADL 读 AMD 整卡功耗（随 AMD 驱动安装）。
+        private AdlGpuPowerProbe _adlPower;
         // CPU 温度：第一级读 ACPI 热区（系统自带 WMI，零驱动零安装）。
         private AcpiTempProbe _temp;
         /// <summary>ACPI 兜底路径的「读数是否长时间不动」监控（见 FreezeWatch）。</summary>
@@ -538,6 +540,12 @@ namespace PerfOverlay.Services
                 _nvml = null;
                 _nvmlTried = false;
             }
+            // GPU 功耗关掉时释放 ADL 上下文
+            if (!s.ShowGpuPower && _adlPower != null)
+            {
+                _adlPower.Dispose();
+                _adlPower = null;
+            }
         }
 
         /// <summary>
@@ -864,8 +872,8 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// CPU 功耗（RAPL 封装功耗，PawnIO 读 MSR 0x606/0x611 差分）：单路数据源，
-        /// 不支持的架构 / 没装驱动 / 没权限 / 读不到就保持 CpuPowerOk=false，界面整项隐藏。
+        /// CPU 功耗（RAPL 封装功耗）：优先 Windows 11 EMI，失败回退 PawnIO 读 MSR。
+        /// 两条路都不通就保持 CpuPowerOk=false，界面整项隐藏。
         /// </summary>
         private void FillCpuPower(MetricsSnapshot snap)
         {
@@ -884,7 +892,7 @@ namespace PerfOverlay.Services
                 : (_cpuPower != null && !string.IsNullOrEmpty(_cpuPower.Status) ? _cpuPower.Status : "CPU 功耗不可用");
         }
 
-        /// <summary>GPU 板卡功耗：NVML（N 卡免管理员即可读）。读不到整项隐藏，由 tooltip 说明原因。</summary>
+        /// <summary>GPU 板卡功耗：先 NVML（N 卡），读不到回退 ADL（AMD 卡）。两者都不行整项隐藏。</summary>
         private void FillGpuPower(MetricsSnapshot snap)
         {
             double w;
@@ -898,8 +906,22 @@ namespace PerfOverlay.Services
                     : "GPU 板卡功耗（NVML）";
                 return;
             }
+            if (TryAdlPower(out w, out why))
+            {
+                snap.GpuPowerOk = true;
+                snap.GpuPowerW = w;
+                snap.GpuPowerDetail = "AMD 显卡板卡功耗（ADL）";
+                return;
+            }
             snap.GpuPowerOk = false;
             snap.GpuPowerDetail = !string.IsNullOrEmpty(why) ? why : "GPU 功耗不可用";
+        }
+
+        private bool TryAdlPower(out double watts, out string why)
+        {
+            watts = 0;
+            if (_adlPower == null) _adlPower = new AdlGpuPowerProbe();
+            return _adlPower.TryRead(out watts, out why);
         }
 
         private bool TryNvmlPower(out double watts, out string why)

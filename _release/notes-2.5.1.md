@@ -1,6 +1,6 @@
-# PerfOverlay 2.5.1：帧生成算法重构，支持 XeSS / FSR 与 AMD CPU 功耗
+# PerfOverlay 2.5.1：帧生成算法重构，支持 XeSS / FSR 与 AMD 功耗
 
-这一版修好了帧生成读数，CPU 功耗也不再挑 Intel 了。
+这一版修好了帧生成读数，CPU 和 GPU 功耗都不再挑显卡和处理器了。
 
 ## 修复
 
@@ -11,10 +11,12 @@
 
 - FPS 项现在也认 XeSS Frame Generation 和 FSR Frame Generation。这两种会把生成帧明确标记出来，按标记数算，比估算准。之前只有 DLSS 能用。
 - CPU 功耗改为优先读 Windows 11 自带的能耗计量接口。Intel 和 AMD 处理器都能读，不用装 PawnIO 驱动，也不用管理员权限。读不到时才回退到原来的方式（仅 Intel，需要 PawnIO 和管理员）。
+- GPU 功耗加上了 AMD 显卡。N 卡仍走 NVML，A 卡改用 AMD 驱动自带的 ADL 读整卡功耗，同样免管理员。Intel 显卡还是读不到。
 
 ## 限制
 
 - DLSS 的帧生成还是估算：游戏只给真实渲染的帧打标记，生成帧没有，程序用总数减去真实帧数得到倍率。XeSS / FSR 有直接标记，识别得更准。
 - 帧生成倍率取一段时间的平均值，可能是小数。画面切到后台、交给桌面合成时会识别不出并隐藏，切回前台恢复。
-- GPU 功耗暂时仍只支持 NVIDIA 显卡，AMD 和 Intel 显卡该项隐藏。
+- GPU 功耗支持 NVIDIA 和 AMD，Intel 显卡该项隐藏。AMD 这条走 ADL，需要装了对应的 AMD 驱动；新卡或新驱动若改了接口，可能读不到，这时整项隐藏，不会乱报。
 - CPU 功耗的新接口要 Windows 11。Windows 10 上还是走老方式，只有 Intel 处理器能读。
+

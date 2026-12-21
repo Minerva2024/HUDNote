@@ -46,7 +46,7 @@
 | GPU使用率 | 关 | 整卡利用率，取最忙的引擎，NVIDIA / AMD / Intel 通用 |
 | 显存使用率 | 关 | 独占显存占用，与任务管理器同源 |
 | GPU温度 | 关 | GPU 温度，读 WDDM 适配器性能数据，免驱动、免管理员 |
-| GPU功耗 | 关 | GPU 板卡实时功耗（W）。通过 NVML 读取，NVIDIA 显卡可用；读不到时隐藏 |
+| GPU功耗 | 关 | GPU 板卡实时功耗（W）。NVIDIA 走 NVML，AMD 走驱动自带的 ADL，都免管理员；Intel 显卡或读不到时隐藏 |
 | **其他** | | |
 | 当前时间 | 关 | `时:分:秒`，默认前缀「当前时间」，可改名，也参与排序 |
 | 运行时长 | **开** | 当前采集目标进程的运行时长，按 PID 读取启动时刻，口径同任务管理器，格式 `时:分:秒` |
@@ -87,7 +87,7 @@
 | [PawnIO 模块 AMDFamily17](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | 读 AMD SMN 寄存器取 CPU 温度（可选） |
 | [PawnIO 模块 IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | 读 Intel MSR 寄存器取 CPU 温度，以及 Windows 10 上的回退 CPU 功耗（可选） |
 
-三个组件都以嵌入资源的形式打包进 exe，版权和许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 和 `LICENSES/`。PawnIO 驱动本体不由本项目分发，只在用户点「下载并安装」后从官方获取。CPU 功耗在 Windows 11 上走系统自带的能耗计量接口，不额外引入组件。除此之外只用到 .NET Framework 自带的 WPF、Windows Forms 和 System.Drawing，没有第三方 NuGet 运行时依赖。
+三个组件都以嵌入资源的形式打包进 exe，版权和许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 和 `LICENSES/`。PawnIO 驱动本体不由本项目分发，只在用户点「下载并安装」后从官方获取。CPU 功耗在 Windows 11 上走系统自带的能耗计量接口，AMD 显卡功耗走 AMD 驱动自带的 `atiadlxx.dll`，都不额外引入组件。除此之外只用到 .NET Framework 自带的 WPF、Windows Forms 和 System.Drawing，没有第三方 NuGet 运行时依赖。
 
 ## 来源与致谢
 

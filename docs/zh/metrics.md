@@ -16,4 +16,4 @@
 - **CPU温度**：装了可选的 PawnIO 温度组件并且能读到数时，优先用内嵌的 AMDFamily17（AMD Zen1~Zen5）或 IntelMSR（Intel Core）模块直接读 SMN / MSR 寄存器温度。没装、读不到，或者读数是死值（另一个来源还在变化）时，退回读固件 ACPI 热区；ACPI 不需要驱动，也不需要管理员，但不少主板只给一个固定的占位值。温度组件需要用户点安装，由程序引导下载官方签名安装包（约 3.3 MB，需要管理员授权）；驱动本体不由本项目分发，不装也不影响其它指标。PawnIO 设备只授权给 SYSTEM 和 Administrators，读取需要管理员。
 - **GPU温度**：读 WDDM 适配器性能数据，免驱动、免管理员，NVIDIA 和 AMD 都通用；读不到时用 NVML 兜底。
 - **CPU功耗**：CPU 封装实时功耗，约 1 秒平滑。Windows 11 上优先走系统自带的能耗计量接口，读 RAPL 封装计数器，Intel 和 AMD 都能读，不用装驱动也不用管理员。读不到时回退到 PawnIO 的 IntelMSR 模块（`0x606` 能量单位、`0x611` 封装能量计数），这条只支持 Intel Core，还要管理员权限和可选的 PawnIO 组件（和 CPU温度共用）。两条路都不通就隐藏。
-- **GPU功耗**：通过驱动自带的 `nvml.dll` 调用 `nvmlDeviceGetPowerUsage`，毫瓦换算成瓦。NVIDIA 显卡免管理员就能读，读数通常在几十到几百瓦之间。
+- **GPU功耗**：整卡实时功耗。NVIDIA 走驱动自带的 `nvml.dll`（`nvmlDeviceGetPowerUsage`，毫瓦换算成瓦）；AMD 走 `atiadlxx.dll` 的 ADL（`ADL2_Overdrive6_CurrentPower_Get` 读整卡功率，1/256 瓦定点数）。两条路都免管理员，需要装了对应厂商的驱动。Intel 显卡读不到，该项隐藏。

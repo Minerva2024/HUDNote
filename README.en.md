@@ -46,7 +46,7 @@
 | GPU使用率 (GPU usage) | Off | Whole-GPU utilization from the busiest engine, works on NVIDIA / AMD / Intel |
 | 显存使用率 (VRAM usage) | Off | Dedicated VRAM usage, same source as Task Manager |
 | GPU温度 (GPU temp) | Off | GPU temperature from WDDM adapter performance data; no driver or admin rights needed |
-| GPU功耗 (GPU power) | Off | Real-time GPU board power (W) through NVML (NVIDIA cards); hidden when unreadable |
+| GPU功耗 (GPU power) | Off | Real-time GPU board power (W). NVIDIA uses NVML, AMD uses the driver's ADL; neither needs admin rights. Hidden on Intel cards or when unreadable |
 | **Other** | | |
 | 当前时间 (time) | Off | `HH:mm:ss`, with a "当前时间" prefix by default; renamable and sortable |
 | 运行时长 (uptime) | **On** | Running time of the current capture target process, read from its PID like Task Manager does, formatted `HH:mm:ss` |
@@ -87,7 +87,7 @@ Chinese docs live in [docs/zh/](docs/zh/).
 | [PawnIO module AMDFamily17](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads AMD SMN registers for CPU temperature (optional) |
 | [PawnIO module IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads Intel MSR registers for CPU temperature, and for fallback CPU power on Windows 10 (optional) |
 
-All three are embedded in the exe as resources. Full copyright and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `LICENSES/`. The PawnIO driver itself is not distributed here; it is fetched from upstream only when the user clicks install. On Windows 11, CPU power uses the system's built-in energy meter and adds no component. Apart from these, only WPF, Windows Forms and System.Drawing from .NET Framework are used, with no third-party NuGet runtime dependencies.
+All three are embedded in the exe as resources. Full copyright and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `LICENSES/`. The PawnIO driver itself is not distributed here; it is fetched from upstream only when the user clicks install. On Windows 11, CPU power uses the system's built-in energy meter, and AMD GPU power uses the driver's own `atiadlxx.dll`; neither adds a component. Apart from these, only WPF, Windows Forms and System.Drawing from .NET Framework are used, with no third-party NuGet runtime dependencies.
 
 ## Credits
 
