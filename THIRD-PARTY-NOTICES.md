@@ -7,7 +7,8 @@ PerfOverlay 自身以 MIT 许可发布（见 `LICENSE`）。发布用的单个 e
 
 ## PresentMon 2.6.0
 
-- 用途：采集 GPU 提交的帧事件，用于「帧数 FPS」与「1% Low」两项指标。
+- 用途：采集 GPU 提交的帧事件，用于「真实帧」「1% Low」「帧时」和「FPS」几项指标
+  （FPS 项还需要 `--track_pc_latency` 输出的 PCL 标记来区分真实帧与生成帧）。
 - 来源：<https://github.com/GameTechDev/PresentMon>
 - 二进制：`PresentMon.exe`，980,320 字节，SHA-256
   `B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF`
@@ -54,10 +55,11 @@ OR OTHER DEALINGS IN THE SOFTWARE.
 - 许可：**LGPL-2.1**，全文见 `LICENSES/LGPL-2.1-PawnIO-Modules.txt`。
   源码获取：<https://github.com/namazso/PawnIO.Modules>（同名 `AMDFamily17.p`）。
 
-## PawnIO 模块 `IntelMSR.bin`（用于 CPU 温度）
+## PawnIO 模块 `IntelMSR.bin`（用于 CPU 温度与 CPU 功耗回退）
 
 - 用途：通过 PawnIO 驱动读 Intel 的 MSR —— `IA32_TEMPERATURE_TARGET`（`0x1A2`，取 TjMax）
-  与 `IA32_PACKAGE_THERM_STATUS`（`0x1B1`，取当前偏移），相减得到 CPU 封装温度（CT）。
+  与 `IA32_PACKAGE_THERM_STATUS`（`0x1B1`，取当前偏移），相减得到 CPU 封装温度（CT）；
+  Windows 10 没有能耗计量接口时，还用 `0x606` / `0x611` 读 RAPL 能量计数器估算 CPU 功耗。
   只在用户主动安装温度组件、且处理器为 Intel Core（family 6）时才会被加载。
 - 来源：<https://github.com/namazso/PawnIO.Modules>（同一模块包 `release_0_2_11.zip`）
 - 二进制：`IntelMSR.bin`，5,324 字节，SHA-256
@@ -83,8 +85,51 @@ OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
+## 参考实现（仅参考思路或公开接口定义，未复制代码）
+
+下面这些开源项目在本程序实现功耗与帧生成读取时作为参考。对应模块都是独立重写的 C#
+P/Invoke 实现，不链接、不打包也不复制它们的源码，仅在此说明来源。
+
+### LibreHardwareMonitor（MPL-2.0）
+
+- 来源：<https://github.com/LibreHardwareMonitor/LibreHardwareMonitor>
+- 参考处：AMD 显卡功耗（`Services/AdlGpuPowerProbe.cs`）借用了它读 AMD 整卡功耗的调用
+  流程，ADL 结构体字段布局与 `ADL2_*` 函数签名源自 AMD 公开的 ADL SDK 头文件。
+
+### GeraFPS Overlay（MIT）
+
+- 来源：<https://github.com/junior9283/gerafps-overlay>
+- 参考处：DLSS 帧生成识别（`Services/FrameGen.cs`）借用了「游戏只给真实帧打 Reflex /
+  PCL 标记，生成帧 = 总 Present − 真实帧」这一判据。
+
+### Joular Core（LGPL-3.0）
+
+- 来源：<https://github.com/joular/joularcore>
+- 参考处：Windows 11 能耗计量接口（EMI）读 RAPL 的调用流程（`Services/EmiCpuPowerProbe.cs`），
+  IOCTL 编号与设备 GUID 来自微软公开文档。
+
+### AMD ADL SDK
+
+- 来源：AMD Display Library（`atiadlxx.dll`）随 AMD 显卡驱动安装，公开的接口头文件
+  `adl_sdk.h` 定义了 `ADLAdapterInfo` 等结构与函数原型，本项目据此做 P/Invoke 声明。
+
+---
+
+## 系统与驱动自带接口（不随本项目分发）
+
+| 接口 | 来源 | 用途 |
+|---|---|---|
+| NVIDIA NVML（`nvml.dll`） | NVIDIA 驱动自带 | NVIDIA 显卡功耗 |
+| AMD ADL（`atiadlxx.dll`） | AMD 驱动自带 | AMD 显卡功耗 |
+| Windows 能耗计量接口（EMI） | Windows 11 自带 | CPU 封装功耗（Intel / AMD 通用） |
+| PDH、WDDM、DXGI、ACPI 热区 | Windows 自带 | CPU/GPU 使用率、显存、温度 |
+
+这些接口运行时从系统或驱动加载，本项目不打包也不分发它们的二进制。
+
+---
+
 ## .NET Framework / WPF / Windows Forms
 
 应用程序基于 .NET Framework 4.8 编写，运行时随 Windows 提供，**不随本项目分发**，
 因此不涉及再分发义务。本项目不依赖任何第三方 NuGet 运行时包
-（`Microsoft.NETFramework.ReferenceAssemblies` 仅在编译期用作引用程序集）。
+（`Microsoft.NETFramework.ReferenceAssemblies` 1.0.3，MIT，仅在编译期用作引用程序集）。

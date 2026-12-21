@@ -87,7 +87,7 @@ Chinese docs live in [docs/zh/](docs/zh/).
 | [PawnIO module AMDFamily17](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads AMD SMN registers for CPU temperature (optional) |
 | [PawnIO module IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads Intel MSR registers for CPU temperature, and for fallback CPU power on Windows 10 (optional) |
 
-All three are embedded in the exe as resources. Full copyright and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `LICENSES/`. The PawnIO driver itself is not distributed here; it is fetched from upstream only when the user clicks install. On Windows 11, CPU power uses the system's built-in energy meter, and AMD GPU power uses the driver's own `atiadlxx.dll`; neither adds a component. Apart from these, only WPF, Windows Forms and System.Drawing from .NET Framework are used, with no third-party NuGet runtime dependencies.
+All three are embedded in the exe as resources. Full copyright and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `LICENSES/`. The PawnIO driver itself is not distributed here; it is fetched from upstream only when the user clicks install. On Windows 11, CPU power uses the system's built-in energy meter, and AMD GPU power uses the driver's own `atiadlxx.dll`; neither adds a component. The approach for AMD power, the energy meter and DLSS frame-generation detection comes from LibreHardwareMonitor, Joular Core and GeraFPS Overlay respectively; all are independent rewrites with no copied code, credited in THIRD-PARTY-NOTICES.md. Apart from these, only WPF, Windows Forms and System.Drawing from .NET Framework are used, with no third-party NuGet runtime dependencies.
 
 ## Credits
 

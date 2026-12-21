@@ -87,7 +87,7 @@
 | [PawnIO 模块 AMDFamily17](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | 读 AMD SMN 寄存器取 CPU 温度（可选） |
 | [PawnIO 模块 IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | 读 Intel MSR 寄存器取 CPU 温度，以及 Windows 10 上的回退 CPU 功耗（可选） |
 
-三个组件都以嵌入资源的形式打包进 exe，版权和许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 和 `LICENSES/`。PawnIO 驱动本体不由本项目分发，只在用户点「下载并安装」后从官方获取。CPU 功耗在 Windows 11 上走系统自带的能耗计量接口，AMD 显卡功耗走 AMD 驱动自带的 `atiadlxx.dll`，都不额外引入组件。除此之外只用到 .NET Framework 自带的 WPF、Windows Forms 和 System.Drawing，没有第三方 NuGet 运行时依赖。
+三个组件都以嵌入资源的形式打包进 exe，版权和许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 和 `LICENSES/`。PawnIO 驱动本体不由本项目分发，只在用户点「下载并安装」后从官方获取。CPU 功耗在 Windows 11 上走系统自带的能耗计量接口，AMD 显卡功耗走 AMD 驱动自带的 `atiadlxx.dll`，都不额外引入组件。AMD 功耗、EMI 和 DLSS 帧生成的读取思路分别参考了 LibreHardwareMonitor、Joular Core 和 GeraFPS Overlay，均为独立重写，没有复制代码，致谢与来源写在 THIRD-PARTY-NOTICES.md 里。除此之外只用到 .NET Framework 自带的 WPF、Windows Forms 和 System.Drawing，没有第三方 NuGet 运行时依赖。
 
 ## 来源与致谢
 
