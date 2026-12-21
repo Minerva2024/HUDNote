@@ -140,7 +140,7 @@ namespace PerfOverlay.Services
             check("空数据 → 0", FrameGen.EstimateMultiplier(new List<ulong>()), 0);
             check("null → 0", FrameGen.EstimateMultiplier(null), 0);
 
-            // ---- v2.4.6：四路信号自适应（生成帧占独立行后的新判据）----
+            // ---- v2.5.1：四路信号自适应（生成帧占独立行后的新判据）----
             // 新环境：XC2 上生成帧占 CSV 行，PresentId 每行 +1（差分恒 1，旧算法返回 0）。
             // 用真实帧标记 / FrameType / 帧间隔双峰来数真实帧，倍率 = 总行 / 真实行。
             var noIds = gen(new[] { 1 }, 240, 379051);   // 差分恒 1 → 旧算法认不出

@@ -1,6 +1,6 @@
 # Settings and overlay behavior
 
-> PerfOverlay v2.4.5 docs. Back to [README](../../README.en.md).
+> PerfOverlay v2.5.1 docs. Back to [README](../../README.en.md).
 
 ## Overlay and groups
 

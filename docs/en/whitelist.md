@@ -1,6 +1,6 @@
 # Process whitelist and capture target
 
-> PerfOverlay v2.4.5 docs. Back to [README](../../README.en.md).
+> PerfOverlay v2.5.1 docs. Back to [README](../../README.en.md).
 
 The whitelist is on by default and starts empty. An empty whitelist means no frame capture and no overlay, so configure it first in Settings > Behavior > whitelist programs.
 

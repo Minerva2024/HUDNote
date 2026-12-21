@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>开发语言</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>平台</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>体积</b> 单文件约 1.5 MB &nbsp;|&nbsp; <b>版本</b> v2.4.5 &nbsp;|&nbsp; <b>许可</b> MIT
+  <b>开发语言</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>平台</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>体积</b> 单文件约 1.5 MB &nbsp;|&nbsp; <b>版本</b> v2.5.1 &nbsp;|&nbsp; <b>许可</b> MIT
 </p>
 
 ---
@@ -22,7 +22,7 @@
 
 ![PerfOverlay 控制面板与浮窗](docs/screenshot.png)
 
-> 当前版本（v2.4.5）的实机渲染图：左边是控制面板，右上和右下分别是深色、浅色背景上的浮窗。
+> 当前版本（v2.5.1）的实机渲染图：左边是控制面板，右上和右下分别是深色、浅色背景上的浮窗。
 
 ## 功能一览
 
@@ -33,15 +33,15 @@
 | 分组 / 显示项 | 默认 | 说明 |
 |---|---|---|
 | **帧数** | | |
-| 真实帧 | **开** | 采集目标的呈现帧率，按最近 1 秒统计。取自 Present 层，DLSS 生成帧不占 Present 行，所以开了帧生成后这里显示的仍是真实帧率 |
+| 真实帧 | **开** | 采集目标真实渲染的帧率，按最近 1 秒统计，不含生成帧。开了帧生成后，这里显示的仍是游戏实际渲染的帧率 |
 | 1% Low | **开** | 最近 10 秒里最慢 1% 帧的平均帧率，口径与 CapFrameX / MSI Afterburner 相同 |
-| FPS | 关 | DLSS 帧生成开启后的**总出屏帧率**（真实帧 × 生成倍率），真实 60 帧开 2× 显示 120。只支持 **DLSS 帧生成**（实测验证过，FSR / XeSS 未适配），识别不出时整项隐藏 |
+| FPS | 关 | 帧生成开启后的总出屏帧率（真实帧 × 生成倍率），真实 60 帧开 2× 显示 120。DLSS、XeSS、FSR 的帧生成都支持，识别不出时整项隐藏 |
 | 帧时 | 关 | 最近 1 秒内相邻两次 Present 间隔的中位数，单位毫秒。悬停可看最慢 5% 帧 |
 | **CPU** | | |
 | CPU使用率 | 关 | 整机 CPU 利用率 |
 | 内存使用率 | 关 | 整机内存利用率，悬停可看已用和总量 |
 | CPU温度 | 关 | CPU 温度。装了可选的 PawnIO 温度组件时优先读 die 寄存器（SMN / MSR），否则退回 ACPI 热区 |
-| CPU功耗 | 关 | CPU 封装实时功耗（W）。经 PawnIO 读 Intel RAPL 能量计数器，约 1 秒平滑；读不到时隐藏 |
+| CPU功耗 | 关 | CPU 封装实时功耗（W）。优先读 Windows 11 自带的能耗计量接口，Intel / AMD 都支持，免驱动免管理员；Windows 10 或读不到时回退到 PawnIO（仅 Intel），仍读不到就隐藏 |
 | **GPU** | | |
 | GPU使用率 | 关 | 整卡利用率，取最忙的引擎，NVIDIA / AMD / Intel 通用 |
 | 显存使用率 | 关 | 独占显存占用，与任务管理器同源 |
@@ -59,7 +59,7 @@
 
 ## 快速上手
 
-1. 到 [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest) 下载 `PerfOverlay-2.4.5.exe`，双击运行；首次启动会请求一次管理员权限用于采集帧数，拒绝提权也能运行，但帧率类指标不可用。
+1. 到 [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest) 下载 `PerfOverlay-2.5.1.exe`，双击运行；首次启动会请求一次管理员权限用于采集帧数，拒绝提权也能运行，但帧率类指标不可用。
 2. 白名单默认开启且为空。双击托盘图标打开控制面板，到「行为 → 白名单程序」点「添加白名单程序」，勾选要显示浮窗的程序并确认，浮窗才会出现。
 3. 浮窗默认停在右上档，位置、外观和显示项都在设置面板里改；显示/隐藏浮窗和退出在托盘右键菜单里。
 
@@ -85,9 +85,9 @@
 |---|---|---|---|
 | [PresentMon](https://github.com/GameTechDev/PresentMon) | 2.6.0 | MIT（Intel Corporation） | 读取 GPU 呈现事件，计算真实帧、1% Low、帧时与 FPS |
 | [PawnIO 模块 AMDFamily17](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | 读 AMD SMN 寄存器取 CPU 温度（可选） |
-| [PawnIO 模块 IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | 读 Intel MSR 寄存器取 CPU 温度与 RAPL CPU 功耗（可选） |
+| [PawnIO 模块 IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | 读 Intel MSR 寄存器取 CPU 温度，以及 Windows 10 上的回退 CPU 功耗（可选） |
 
-三个组件都以嵌入资源的形式打包进 exe，版权和许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 和 `LICENSES/`。PawnIO 驱动本体不由本项目分发，只在用户点「下载并安装」后从官方获取。除此之外只用到 .NET Framework 自带的 WPF、Windows Forms 和 System.Drawing，没有第三方 NuGet 运行时依赖。
+三个组件都以嵌入资源的形式打包进 exe，版权和许可全文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 和 `LICENSES/`。PawnIO 驱动本体不由本项目分发，只在用户点「下载并安装」后从官方获取。CPU 功耗在 Windows 11 上走系统自带的能耗计量接口，不额外引入组件。除此之外只用到 .NET Framework 自带的 WPF、Windows Forms 和 System.Drawing，没有第三方 NuGet 运行时依赖。
 
 ## 来源与致谢
 

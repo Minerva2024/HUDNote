@@ -1,5 +1,5 @@
 # expect fps=60.00 low=120.00 ft=8.33 frames=240 fgk=2
-# desc v2.4.6 新信号：生成帧占行(PresentId+1)，真实帧有 PCL 标记 → 真实 60 / 总出屏 120（1%Low 全出屏口径）
+# desc v2.5.1 新信号：生成帧占行(PresentId+1)，真实帧有 PCL 标记 → 真实 60 / 总出屏 120（1%Low 全出屏口径）
 Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,VidPnSourceId,LayerIndex,AllowsTearing,PresentMode,FrameType,CPUStartTime,FrameTime,CPUBusy,CPUWait,GPULatency,GPUTime,GPUBusy,GPUWait,DisplayLatency,DisplayedTime,AnimationError,AnimationTime,MsFlipDelay,AllInputToPhotonLatency,ClickToPhotonLatency,PresentId,MsPCLatency
 test3d.exe,4321,0xC1D9BFE0,DXGI,0,512,0,1,1,Hardware: Independent Flip,Application,20.0000,8.333333,8.0,0.1,4.0,8.0,3.0,5.0,14.0,8.3,0.0,20.0000,NA,NA,NA,379051,12.5
 test3d.exe,4321,0xC1D9BFE0,DXGI,0,512,0,1,1,Hardware: Independent Flip,Application,28.3333,8.333333,8.0,0.1,4.0,8.0,3.0,5.0,14.0,8.3,0.0,28.3333,NA,NA,NA,379052,NA

@@ -441,7 +441,7 @@ namespace PerfOverlay.Services
                     // 默认只有 2048 条（-h 里写明），300fps 下不到 7 秒就绕一圈。超过就丢，
                     // 丢掉的帧连 ETW 层都到不了。调到 32768（必须是 2 的幂），给消费端留余量。
                     // 2.6 以下没有这个开关，加了会直接启动失败，所以按版本探测后再加。
-                    // v2.4.6 起采集参数：--v2_metrics + --track_frame_type + --track_pc_latency
+                    // v2.5.1 起采集参数：--v2_metrics + --track_frame_type + --track_pc_latency
                     // + --write_display_metadata。多带 --track_pc_latency 是为了拿 MsPCLatency 列
                     // （Reflex/PCL 标记）：DLSS 游戏只对真实渲染帧发标记，生成帧没有 —— 这是 2026-12-21
                     // 实测信号变化后唯一可靠的真实帧判据（GeraFPS Overlay 同款做法）。
@@ -692,7 +692,7 @@ namespace PerfOverlay.Services
             ulong presentId = 0;
             if (fgLen > 0) TryParseULong(line, fgStart, fgLen, out presentId);
 
-            // 帧生成信号（v2.4.6）：FrameType 标生成 + MsPCLatency 有值 = 真实帧。
+            // 帧生成信号（v2.5.1）：FrameType 标生成 + MsPCLatency 有值 = 真实帧。
             // 只在开着「生成帧」显示项时解析，关掉时零开销。
             bool genByType = false, realByPcl = false;
             if (_captureFrameGen)
@@ -1016,7 +1016,7 @@ namespace PerfOverlay.Services
                     snap.FrameTimeSamples = _frameScratch.Count;
                 }
 
-                // ---- 帧生成识别（真实帧 / 生成帧，估算）—— v2.4.6 四路信号自适应 ----
+                // ---- 帧生成识别（真实帧 / 生成帧，估算）—— v2.5.1 四路信号自适应 ----
                 // 与 FPS 同一个队列、同一批帧；只在「生成帧」显示项打开时才算，关掉零开销。
                 // 2026-12-21 实测：XC2 上生成帧现在占独立 Present 行（FPS 从 57 跳到 117、
                 // 每行 PresentId 只 +1），旧的单靠差分判据失效。新版按精度优先依次尝试

@@ -1,6 +1,6 @@
 # 设置面板与浮窗行为
 
-> PerfOverlay v2.4.5 文档。返回 [README](../../README.md)。
+> PerfOverlay v2.5.1 文档。返回 [README](../../README.md)。
 
 ## 浮窗与分组
 

@@ -7,7 +7,7 @@ namespace PerfOverlay.Services
 {
     /// <summary>
     /// CPU 封装功耗（W）：两条路径按优先级取第一个可用的 ——
-    ///   1) v2.4.6 起优先 Windows 11 Energy Meter Interface（EMI）：免驱动、免管理员，
+    ///   1) v2.5.1 起优先 Windows 11 Energy Meter Interface（EMI）：免驱动、免管理员，
     ///      读系统暴露的 RAPL package 计数器，Intel 与 AMD 都支持（见 EmiCpuPowerProbe）；
     ///   2) 回退 PawnIO + IntelMSR 读 Intel RAPL（仅 Intel，需驱动+管理员）：
     ///      0x606 MSR_RAPL_POWER_UNIT   bits[12:8] = ESU，能量单位 = 1 / 2^ESU 焦耳
@@ -65,7 +65,7 @@ namespace PerfOverlay.Services
             _tried = true;
             _ok = false;
 
-            // v2.4.6：优先走 Windows 11 EMI（免驱动、免管理员，Intel/AMD 通吃）。
+            // v2.5.1：优先走 Windows 11 EMI（免驱动、免管理员，Intel/AMD 通吃）。
             // 失败再回退老 PawnIO+IntelMSR 路线（仅 Intel）。
             if (_emi == null) _emi = new EmiCpuPowerProbe();
             if (_emi.Probe())

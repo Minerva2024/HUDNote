@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.5 MB single file &nbsp;|&nbsp; <b>Version</b> v2.4.5 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.5 MB single file &nbsp;|&nbsp; <b>Version</b> v2.5.1 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -22,7 +22,7 @@
 
 ![PerfOverlay control panel and overlay](docs/screenshot.png)
 
-> Rendered by the current build (v2.4.5): the control panel on the left, and the overlay over dark / light backgrounds on the right.
+> Rendered by the current build (v2.5.1): the control panel on the left, and the overlay over dark / light backgrounds on the right.
 
 ## Features
 
@@ -33,15 +33,15 @@
 | Group / item | Default | Notes |
 |---|---|---|
 | **Frame rate** | | |
-| 真实帧 (real frames) | **On** | Present rate of the capture target, counted over the last second. Measured at the Present layer; DLSS generated frames do not occupy Present rows, so with frame generation on this is still the real frame rate |
+| 真实帧 (real frames) | **On** | Frames the target actually renders, counted over the last second. Generated frames are not included, so with frame generation on this is still the real frame rate |
 | 1% Low | **On** | Average frame rate of the slowest 1% frames in the last 10 seconds, same definition as CapFrameX / MSI Afterburner |
-| FPS | Off | **Total presented frame rate with DLSS Frame Generation on** (real frames × generation multiplier): steady real 60 fps at 2× reads 120. **DLSS only** (tested; FSR / XeSS not supported). Hidden when it cannot be detected |
+| FPS | Off | Total presented frame rate with frame generation on (real frames × generation multiplier): steady real 60 fps at 2× reads 120. DLSS, XeSS and FSR frame generation are supported. Hidden when it cannot be detected |
 | 帧时 (frame time) | Off | Median interval between consecutive Presents in the last second, in milliseconds. The slowest 5% are in the tooltip |
 | **CPU** | | |
 | CPU使用率 (CPU usage) | Off | System-wide CPU utilization |
 | 内存使用率 (memory usage) | Off | System-wide memory utilization; used and total in the tooltip |
 | CPU温度 (CPU temp) | Off | CPU temperature. With the optional PawnIO temperature component installed it reads the die registers (SMN / MSR) first, otherwise it falls back to the ACPI thermal zone |
-| CPU功耗 (CPU power) | Off | Real-time CPU package power (W). Reads the Intel RAPL energy counter through PawnIO, smoothed over about a second; hidden when unreadable |
+| CPU功耗 (CPU power) | Off | Real-time CPU package power (W). On Windows 11 it uses the built-in energy meter, which works on Intel and AMD without a driver or admin rights. Windows 10 falls back to PawnIO (Intel only); hidden when neither can read it |
 | **GPU** | | |
 | GPU使用率 (GPU usage) | Off | Whole-GPU utilization from the busiest engine, works on NVIDIA / AMD / Intel |
 | 显存使用率 (VRAM usage) | Off | Dedicated VRAM usage, same source as Task Manager |
@@ -59,7 +59,7 @@ For renaming, grouping, reordering, the eye toggles, appearance, position and tr
 
 ## Quick start
 
-1. Download `PerfOverlay-2.4.5.exe` from [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest) and run it; on first launch it asks once for administrator rights, which frame capture needs. If you decline, the app still runs, but frame-rate items are unavailable.
+1. Download `PerfOverlay-2.5.1.exe` from [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest) and run it; on first launch it asks once for administrator rights, which frame capture needs. If you decline, the app still runs, but frame-rate items are unavailable.
 2. The whitelist is on by default and empty. Double-click the tray icon to open the control panel, go to Behavior > whitelist programs, click "添加白名单程序", tick the program you want the overlay for and confirm. The overlay appears only after that.
 3. The overlay starts at the top-right preset. Position, appearance and display items are set in the settings panel; show/hide and exit are in the tray context menu.
 
@@ -85,9 +85,9 @@ Chinese docs live in [docs/zh/](docs/zh/).
 |---|---|---|---|
 | [PresentMon](https://github.com/GameTechDev/PresentMon) | 2.6.0 | MIT (Intel Corporation) | Reads GPU present events for 真实帧, 1% Low, 帧时 and FPS |
 | [PawnIO module AMDFamily17](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads AMD SMN registers for CPU temperature (optional) |
-| [PawnIO module IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads Intel MSR registers for CPU temperature and RAPL CPU power (optional) |
+| [PawnIO module IntelMSR](https://github.com/namazso/PawnIO.Modules) | 0.2.11 | LGPL-2.1 | Reads Intel MSR registers for CPU temperature, and for fallback CPU power on Windows 10 (optional) |
 
-All three are embedded in the exe as resources. Full copyright and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `LICENSES/`. The PawnIO driver itself is not distributed here; it is fetched from upstream only when the user clicks install. Apart from these, only WPF, Windows Forms and System.Drawing from .NET Framework are used, with no third-party NuGet runtime dependencies.
+All three are embedded in the exe as resources. Full copyright and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `LICENSES/`. The PawnIO driver itself is not distributed here; it is fetched from upstream only when the user clicks install. On Windows 11, CPU power uses the system's built-in energy meter and adds no component. Apart from these, only WPF, Windows Forms and System.Drawing from .NET Framework are used, with no third-party NuGet runtime dependencies.
 
 ## Credits
 

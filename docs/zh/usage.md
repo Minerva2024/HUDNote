@@ -1,10 +1,10 @@
 # 使用、权限与卸载
 
-> PerfOverlay v2.4.5 文档。返回 [README](../../README.md)。
+> PerfOverlay v2.5.1 文档。返回 [README](../../README.md)。
 
 ## 下载与使用
 
-1. 到 [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest) 下载 `PerfOverlay-2.4.5.exe`。
+1. 到 [Releases](https://github.com/Minerva2024/PerfOverlay/releases/latest) 下载 `PerfOverlay-2.5.1.exe`。
 2. 双击运行。首次启动会请求一次管理员权限，用来采集帧数。如果拒绝提权，程序照常运行，但真实帧、1% Low、帧时和 FPS 开不了 ETW 会话，会隐藏；CPU使用率、内存使用率、显存使用率、GPU使用率、GPU温度，还有走 ACPI 兜底的 CPU温度（能读到的话）照常显示，CPU功耗因为需要 PawnIO 权限也隐藏。
 3. 双击托盘图标，或者右键选「控制面板」，打开设置面板。
 4. 白名单默认开启而且是空的。先到「行为 → 白名单程序」点「添加白名单程序」，勾选要显示浮窗的程序，确认之后浮窗才会出现；不配置的话不会采集，也不会显示任何浮窗。详见 [进程白名单与采集目标](whitelist.md)。

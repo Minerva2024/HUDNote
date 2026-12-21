@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace PerfOverlay.Services
 {
     /// <summary>
-    /// DLSS 帧生成识别（v2.4.6 重写）。
+    /// DLSS 帧生成识别（v2.5.1 重写）。
     ///
     /// ── 为什么要重写 ────────────────────────────────────────────
     /// v2.3.0~2.4.5 只认 PresentId 差分（假设「生成帧不占 Present 行，2× 时差分≈2」）。
