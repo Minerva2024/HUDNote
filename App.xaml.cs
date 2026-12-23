@@ -534,6 +534,25 @@ namespace HUDNote
                 LogInfo("Visible", "配置里浮窗与托盘同时关闭，启动时强制打开托盘");
             }
 
+            // v3.2.0：按保留月数裁剪过期账本（UsageRetentionMonths = 0 时 Prune 直接返回 0）。
+            // 诊断探针只借用启动流程，不许动用户真实账本；每盘只在这里跑一次。失败不阻塞启动。
+            if (!IsDiagnosticRun(e.Args) && !IsWindowlessProbe(e.Args)
+                && !HasArg(e.Args, "--mem") && !HasArg(e.Args, "--mem-hide"))
+            {
+                try
+                {
+                    int pruned = UsageStore.Prune(_settings.UsageRetentionMonths, DateTime.Now);
+                    if (pruned > 0)
+                    {
+                        string msg = string.Format("按保留策略清理 {0} 条过期会话（保留 {1} 个月）",
+                            pruned, _settings.UsageRetentionMonths);
+                        var trace = UsageStore.Trace;
+                        if (trace != null) { try { trace(msg); } catch (Exception) { } }
+                    }
+                }
+                catch (Exception ex) { LogError("Usage", ex); }
+            }
+
             // 主题必须在建任何窗口之前应用：窗口 XAML 里的颜色全是 DynamicResource，
             // 先有字典再建窗口，第一帧就是正确配色；反过来会先闪一帧浅色再变色。
             ThemeManager.Apply(_settings.Theme);

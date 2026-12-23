@@ -70,6 +70,9 @@ namespace HUDNote.Services
         /// <summary>不显示组名的分组（逗号分隔组 key，如 "cpu,gpu"）。空串 = 四组都显示组名。</summary>
         [DataMember(Order = 71)] public string HideGroupLabels = "";
 
+        /// <summary>游戏日历记录保留月数：0 = 全部保留；支持 6 / 12 / 24。默认 0（不删旧数据）。</summary>
+        [DataMember(Order = 72)] public int UsageRetentionMonths = 0;
+
         /// <summary>
         /// 浮窗定位基准：true = 跟随帧数采集目标窗口（贴在目标窗口客户区内），false = 屏幕工作区定位。默认开启。
         /// </summary>
@@ -631,6 +634,11 @@ namespace HUDNote.Services
 
             // 空串即主屏。
             if (s.MonitorId == null) s.MonitorId = "";
+
+            // 保留月数只认 0（全部保留）/ 6 / 12 / 24；其它值（老配置缺省为 0、手改越界）归 0，不误删账本。
+            if (s.UsageRetentionMonths != 0 && s.UsageRetentionMonths != 6
+                && s.UsageRetentionMonths != 12 && s.UsageRetentionMonths != 24)
+                s.UsageRetentionMonths = 0;
 
             return s;
         }

@@ -44,7 +44,29 @@ namespace HUDNote.Services
                         string dir = Path.GetDirectoryName(shotPath);
                         if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
                         SavePng(w, shotPath);
-                        sb.AppendLine("shot=" + shotPath);
+
+                        // 深色主题同一页，看热力色/文字对比是否跟着变
+                        try
+                        {
+                            ThemeManager.Apply(ThemeManager.Dark);
+                            w.UpdateLayout();
+                            System.Threading.Thread.Sleep(80);
+                            w.UpdateLayout();
+                            SavePng(w, VariantPath(shotPath, "-dark"));
+                        }
+                        finally { ThemeManager.Apply(ThemeManager.Light); }
+                        w.UpdateLayout();
+                        System.Threading.Thread.Sleep(60);
+                        w.UpdateLayout();
+
+                        // 当日明细
+                        w.ShowCalendarDayForAudit(DateTime.Today);
+                        w.UpdateLayout();
+                        System.Threading.Thread.Sleep(80);
+                        w.UpdateLayout();
+                        sb.AppendLine(w.CalendarDayAuditReport());
+                        SavePng(w, VariantPath(shotPath, "-day"));
+                        sb.AppendLine("shot=" + shotPath + " (+ -dark, -day)");
                     }
                     catch (Exception ex) { sb.AppendLine("shot FAIL: " + ex.Message); }
                 }
@@ -110,6 +132,12 @@ namespace HUDNote.Services
                 AvgGpuPowerW = gpw,
                 SampleCount = (int)(dur / 1.0)
             });
+        }
+
+        private static string VariantPath(string path, string suffix)
+        {
+            return Path.Combine(Path.GetDirectoryName(path) ?? "",
+                Path.GetFileNameWithoutExtension(path) + suffix + Path.GetExtension(path));
         }
 
         private static void SavePng(Window w, string path)

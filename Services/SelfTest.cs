@@ -1293,6 +1293,145 @@ namespace HUDNote.Services
                 check("清空记录后账本为空",
                     UsageStore.ReadSessions().Count == 0 && !File.Exists(UsageStore.FilePath),
                     "剩余=" + UsageStore.ReadSessions().Count);
+
+                // 3) 保留月数裁剪（v3.2.0）：按窗口起点删过期会话，边界/脏数据保留，无删除不写盘
+                var now = new DateTime(2026, 12, 23, 15, 0, 0);
+                UsageStore.Append(new UsageSession
+                {
+                    ExePath = @"D:/Games/A/game.exe", Name = "old1",
+                    StartLocal = "2026-06-30 23:59:59", EndLocal = "2026-07-01 00:10:00", DurationSec = 600,
+                    ClosedReason = UsageStore.ClosedExit
+                });
+                UsageStore.Append(new UsageSession
+                {
+                    ExePath = @"D:/Games/A/game.exe", Name = "old2",
+                    StartLocal = "2025-03-15 10:00:00", EndLocal = "2025-03-15 11:00:00", DurationSec = 3600,
+                    ClosedReason = UsageStore.ClosedExit
+                });
+                UsageStore.Append(new UsageSession
+                {
+                    ExePath = @"D:/Games/A/game.exe", Name = "edge",
+                    StartLocal = "2026-07-01 00:00:00", EndLocal = "2026-07-01 01:00:00", DurationSec = 3600,
+                    ClosedReason = UsageStore.ClosedExit
+                });
+                UsageStore.Append(new UsageSession
+                {
+                    ExePath = @"D:/Games/A/game.exe", Name = "recent",
+                    StartLocal = "2026-12-23 20:00:00", EndLocal = "2026-12-23 21:00:00", DurationSec = 3600,
+                    ClosedReason = UsageStore.ClosedExit
+                });
+                UsageStore.Append(new UsageSession
+                {
+                    ExePath = @"D:/Games/A/game.exe", Name = "badtime",
+                    StartLocal = "not-a-date", EndLocal = "", DurationSec = 120,
+                    ClosedReason = UsageStore.ClosedExit
+                });
+                UsageStore.Append(new UsageSession
+                {
+                    ExePath = @"D:/Games/A/game.exe", Name = "emptytime",
+                    StartLocal = "", EndLocal = "", DurationSec = 120,
+                    ClosedReason = UsageStore.ClosedExit
+                });
+
+                int keep0 = UsageStore.Prune(0, now);
+                check("使用记录保留裁剪：months=0 不裁剪",
+                    keep0 == 0 && UsageStore.ReadSessions().Count == 6,
+                    "返回=" + keep0 + " 剩余=" + UsageStore.ReadSessions().Count);
+
+                int pruned6 = UsageStore.Prune(6, now);
+                var after6 = UsageStore.ReadSessions();
+                bool keptRight = after6.Count == 4
+                    && after6[0].Name == "edge" && after6[1].Name == "recent"
+                    && after6[2].Name == "badtime" && after6[3].Name == "emptytime";
+                check("使用记录保留裁剪：6 个月删 2 条，7/1 边界与脏时间保留",
+                    pruned6 == 2 && keptRight,
+                    "返回=" + pruned6 + " 剩余=" + after6.Count
+                        + (after6.Count > 0 ? " [" + after6[0].Name + "," + after6[1].Name + ","
+                            + after6[2].Name + "," + after6[3].Name + "]" : ""));
+
+                // 再次裁剪：返回 0，不写盘（文件字节与修改时间均不变）
+                string before = File.Exists(UsageStore.FilePath)
+                    ? Convert.ToBase64String(File.ReadAllBytes(UsageStore.FilePath)) : "";
+                DateTime mtimeBefore = File.Exists(UsageStore.FilePath)
+                    ? File.GetLastWriteTimeUtc(UsageStore.FilePath) : DateTime.MinValue;
+                System.Threading.Thread.Sleep(30);
+                int again = UsageStore.Prune(6, now);
+                string afterRaw = File.Exists(UsageStore.FilePath)
+                    ? Convert.ToBase64String(File.ReadAllBytes(UsageStore.FilePath)) : "";
+                DateTime mtimeAfter = File.Exists(UsageStore.FilePath)
+                    ? File.GetLastWriteTimeUtc(UsageStore.FilePath) : DateTime.MinValue;
+                check("使用记录保留裁剪：再次裁剪返回 0 且不写盘",
+                    again == 0 && before.Length > 0 && before == afterRaw && mtimeBefore == mtimeAfter,
+                    "返回=" + again + " 文件同=" + (before == afterRaw) + " 时间同=" + (mtimeBefore == mtimeAfter));
+
+                // 配置归一化：保留月数只认 0 / 6 / 12 / 24
+                int[] badVals = { 3, -1, 100 };
+                bool badOk = true;
+                for (int i = 0; i < badVals.Length; i++)
+                {
+                    var bs = AppSettings.Normalize(new AppSettings { UsageRetentionMonths = badVals[i] });
+                    if (bs.UsageRetentionMonths != 0) badOk = false;
+                }
+                int[] goodVals = { 0, 6, 12, 24 };
+                bool goodOk = true;
+                for (int i = 0; i < goodVals.Length; i++)
+                {
+                    var gs = AppSettings.Normalize(new AppSettings { UsageRetentionMonths = goodVals[i] });
+                    if (gs.UsageRetentionMonths != goodVals[i]) goodOk = false;
+                }
+                check("使用记录保留月数：归一化非法值归 0，0/6/12/24 保留",
+                    badOk && goodOk && new AppSettings().UsageRetentionMonths == 0,
+                    "非法→0=" + badOk + " 合法保留=" + goodOk);
+
+                // v3.2.0 性能验收：月度汇总与采样 tick 的开销（宽松上限，只防退化）
+                var perfSessions = new List<UsageSession>();
+                var pnow = new DateTime(2026, 12, 23, 22, 0, 0);
+                for (int d = 0; d < 720; d++)
+                {
+                    var day = pnow.Date.AddDays(-d);
+                    for (int k = 0; k < 6; k++)
+                    {
+                        var st = day.AddHours(9 + k * 2);
+                        perfSessions.Add(new UsageSession
+                        {
+                            ExePath = @"C:\Games\g" + (k % 3) + @"\g.exe",
+                            Name = "game" + (k % 3),
+                            StartLocal = UsageTime.FormatLocal(st),
+                            EndLocal = UsageTime.FormatLocal(st.AddMinutes(45)),
+                            DurationSec = 2700,
+                            AvgFps = 60 + k, Low1Pct = 40, AvgFrameTimeMs = 16.6,
+                            AvgCpuPct = 35, AvgGpuPct = 80, AvgCpuPowerW = 60, AvgGpuPowerW = 150,
+                            SampleCount = 2700
+                        });
+                    }
+                }
+                var swP = System.Diagnostics.Stopwatch.StartNew();
+                MonthSummary perfSum = UsageCalendar.Build(perfSessions, 2026, 12, RunCountMode.ByActiveDay);
+                swP.Stop();
+                check("性能：4320 条会话月度汇总 < 150ms",
+                    swP.ElapsedMilliseconds < 150 && perfSum.Games.Count == 3,
+                    swP.ElapsedMilliseconds + " ms / 游戏 " + perfSum.Games.Count);
+
+                // 记录器 Tick：2 目标 × 5 万次（模拟时钟 1ms 一步 = 50 秒，最多一次心跳写盘）
+                var tickRec = new UsageRecorder(pid => "");
+                var tickTargets = new List<CaptureTarget>
+                {
+                    new CaptureTarget { Pid = 9001, Name = "gameA" },
+                    new CaptureTarget { Pid = 9002, Name = "gameB" }
+                };
+                var tickSnap = new MetricsSnapshot
+                {
+                    Fps = 60, FpsOk = true, LowFps = 50,
+                    CpuOk = true, CpuPercent = 30, GpuOk = true, GpuPercent = 70,
+                    CpuPowerOk = true, CpuPowerW = 65, GpuPowerOk = true, GpuPowerW = 140,
+                    RawFrameTimeOk = true, RawFrameTimeMs = 16.6
+                };
+                tickRec.Tick(tickTargets, tickSnap, 0, pnow);
+                swP.Restart();
+                for (int i = 1; i <= 50000; i++) tickRec.Tick(tickTargets, tickSnap, 0.001 * i, pnow.AddMilliseconds(i));
+                swP.Stop();
+                check("性能：记录器 2 目标 × 5 万轮 Tick < 300ms", swP.ElapsedMilliseconds < 300,
+                    swP.ElapsedMilliseconds + " ms（每轮 " + (swP.Elapsed.TotalMilliseconds * 1000.0 / 50000).ToString("0.00") + " µs）");
             }
             catch (Exception ex)
             {

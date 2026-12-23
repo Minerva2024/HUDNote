@@ -242,6 +242,39 @@ namespace HUDNote.Services
             }
         }
 
+        /// <summary>
+        /// 保留最近 N 个月（含当月共 N 个自然月）：删除开始时间早于该窗口起点的已收尾会话。
+        /// months&lt;=0 不裁剪；返回删除条数；无删除不写盘；损坏/无法解析开始时间的会话保留不动。
+        /// 只按窗口过滤后整本写回 usage.json（不动 usage.open.json 与 .bak 逻辑）。
+        /// </summary>
+        public static int Prune(int months, DateTime nowLocal)
+        {
+            if (months <= 0) return 0;
+            lock (Gate)
+            {
+                if (SuppressWrites) return 0;
+                var data = ReadFile(FilePath);
+                DateTime cutoff = new DateTime(nowLocal.Year, nowLocal.Month, 1).AddMonths(-(months - 1));
+                var kept = new List<UsageSession>(data.Sessions.Count);
+                int removed = 0;
+                for (int i = 0; i < data.Sessions.Count; i++)
+                {
+                    var s = data.Sessions[i];
+                    DateTime start;
+                    // 空项 / 开始时间无法解析（脏数据）一律保留，不因为裁剪丢证据
+                    if (s != null && UsageTime.TryParseLocal(s.StartLocal, out start) && start < cutoff)
+                    {
+                        removed++;
+                        continue;
+                    }
+                    kept.Add(s);
+                }
+                if (removed == 0) return 0;
+                data.Sessions = kept;
+                return WriteFile(FilePath, data) ? removed : 0;
+            }
+        }
+
         /// <summary>清空账本（已收尾 + 未收尾心跳）。</summary>
         public static void ClearAll()
         {

@@ -285,5 +285,20 @@
     <sys:String x:Key="L.CalendarRunsUnit">{0} 次</sys:String>
     <sys:String x:Key="L.CalendarFpsChange">帧率 {0:0.0} → {1:0.0}（{2}）</sys:String>
     <sys:String x:Key="L.CalendarPowerChange">GPU 功耗 {0:0} → {1:0} W（{2}）</sys:String>
+    <sys:String x:Key="L.CalendarDayTitle">{0} 月 {1} 日明细</sys:String>
+    <sys:String x:Key="L.CalendarDaySub">共 {0} 场 · 合计 {1}</sys:String>
+    <sys:String x:Key="L.CalendarDayNoData">当日没有已收尾的游戏记录</sys:String>
+    <sys:String x:Key="L.CalendarDayBack">返回月度</sys:String>
+    <sys:String x:Key="L.CalendarDayBackTip">回到月度汇总与排行</sys:String>
+    <sys:String x:Key="L.CalendarDayMore">另有 {0} 场未显示（只列最近的 8 场）</sys:String>
+    <sys:String x:Key="L.CalendarRetention">记录保留</sys:String>
+    <sys:String x:Key="L.CalendarRet6">6 个月</sys:String>
+    <sys:String x:Key="L.CalendarRet12">12 个月</sys:String>
+    <sys:String x:Key="L.CalendarRet24">24 个月</sys:String>
+    <sys:String x:Key="L.CalendarRetAll">不限</sys:String>
+    <sys:String x:Key="L.CalendarClear">清空记录</sys:String>
+    <sys:String x:Key="L.CalendarClearConfirm">确认清空？</sys:String>
+    <sys:String x:Key="L.CalendarClearTip">清空全部已保存的游戏日历记录（正在游戏中的会话不受影响）；再点一次确认</sys:String>
+    <sys:String x:Key="L.CalendarPruned">已按保留策略清理 {0} 条过期记录</sys:String>
 
 </ResourceDictionary>

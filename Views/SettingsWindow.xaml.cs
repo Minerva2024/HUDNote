@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -2135,6 +2136,13 @@ namespace HUDNote.Views
             // 以注册表实际状态为准：用户可能在别处删过启动项
             ChkStartup.IsChecked = StartupHelper.IsEnabled;
 
+            // v3.2.0：游戏日历记录保留月数（0 = 不限）
+            int rm = _s.UsageRetentionMonths;
+            CalRet6.IsChecked = rm == 6;
+            CalRet12.IsChecked = rm == 12;
+            CalRet24.IsChecked = rm == 24;
+            CalRetAll.IsChecked = !(rm == 6 || rm == 12 || rm == 24);
+
             _overlayVisible = _s.OverlayVisible;
             _loading = false;
             RefreshPrivilegeUi();
@@ -3034,6 +3042,10 @@ namespace HUDNote.Views
         private int _calMonth = DateTime.Now.Month;
         private RunCountMode _calMode = RunCountMode.ByStart;
         private bool _calendarShown;
+        private MonthSummary _lastCalSummary;
+        private DateTime? _calSelected;
+        private DateTime _calClearArmedUntil = DateTime.MinValue;
+        private DispatcherTimer _calClearTimer;
 
         /// <summary>标题栏主 Tab 切换：监控设置 ↔ 游戏日历（只改两块内容的可见性，不新建窗口）。</summary>
         private void OnTabChecked(object sender, RoutedEventArgs e)
@@ -3093,6 +3105,11 @@ namespace HUDNote.Views
             {
                 sum = UsageCalendar.Build(new List<UsageSession>(), _calYear, _calMonth, _calMode);
             }
+            _lastCalSummary = sum;
+            _calSelected = null;
+            DisarmCalendarClear();
+            if (CalendarMonthPane != null) CalendarMonthPane.Visibility = Visibility.Visible;
+            if (CalendarDayPane != null) CalendarDayPane.Visibility = Visibility.Collapsed;
             TxtCalMonth.Text = string.Format(UiText.T("L.CalendarMonthFormat"), sum.Year, sum.Month);
             TxtCalTotalDur.Text = sum.TotalDurationSec > 0 ? UsageCalendar.FormatDuration(sum.TotalDurationSec) : "—";
             TxtCalRuns.Text = sum.TotalRuns.ToString();
@@ -3164,7 +3181,11 @@ namespace HUDNote.Views
                 cell.SetResourceReference(Border.BackgroundProperty, "SoftBox");
                 if (has) cell.ToolTip = string.Format(UiText.T("L.CalendarDayTip"), sum.Month, d.Date.Day,
                     UsageCalendar.FormatDuration(d.DurationSec), d.Runs) + (string.IsNullOrEmpty(d.Games) ? "" : "\n" + d.Games);
-                if (d.Date.Date == DateTime.Today) cell.SetResourceReference(Border.BorderBrushProperty, "Accent");
+                bool selected = _calSelected.HasValue && _calSelected.Value == d.Date.Date;
+                if (selected || d.Date.Date == DateTime.Today) cell.SetResourceReference(Border.BorderBrushProperty, "Accent");
+                DateTime cellDate = d.Date.Date;
+                cell.Cursor = Cursors.Hand;
+                cell.MouseLeftButtonUp += (s, ee) => OnCalendarDayClick(cellDate);
 
                 var g = new Grid();
                 if (has)
@@ -3295,6 +3316,210 @@ namespace HUDNote.Views
             if (shown == 0) CalChangeHost.Children.Add(CalendarHint(UiText.T("L.CalendarNoChange")));
         }
 
+        // ---- v3.2.0：按日期明细回看 + 记录保留 / 清空 ----
+
+        private void OnCalendarDayClick(DateTime date)
+        {
+            if (_lastCalSummary == null) return;
+            _calSelected = date.Date;
+            BuildCalCells(_lastCalSummary);
+            BuildDayDetail(date.Date);
+            CalendarMonthPane.Visibility = Visibility.Collapsed;
+            CalendarDayPane.Visibility = Visibility.Visible;
+        }
+
+        private void OnCalendarDayBackClick(object sender, RoutedEventArgs e)
+        {
+            _calSelected = null;
+            if (_lastCalSummary != null) BuildCalCells(_lastCalSummary);
+            CalendarDayPane.Visibility = Visibility.Collapsed;
+            CalendarMonthPane.Visibility = Visibility.Visible;
+        }
+
+        private static string ClockOf(string text)
+        {
+            DateTime t;
+            if (UsageTime.TryParseLocal(text, out t)) return t.ToString("HH:mm");
+            return "";
+        }
+
+        private static void AddMetricPart(List<string> parts, string label, double? v, string fmt, string unit)
+        {
+            if (!v.HasValue) return;
+            parts.Add(label + " " + v.Value.ToString(fmt) + unit);
+        }
+
+        private TextBlock DayDetailLine(string text)
+        {
+            var tb = new TextBlock
+            {
+                Text = text,
+                FontSize = 11,
+                Margin = new Thickness(0, 4, 0, 0),
+                TextWrapping = TextWrapping.Wrap
+            };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            return tb;
+        }
+
+        private sealed class CalDayEntry
+        {
+            public DateTime Start;
+            public UsageSession Session;
+            public double DayDuration;
+        }
+
+        private void BuildDayDetail(DateTime date)
+        {
+            List<UsageSession> all;
+            try { all = UsageStore.ReadSessions(); }
+            catch (Exception) { all = new List<UsageSession>(); }
+            double dayDur = 0;
+            var list = new List<CalDayEntry>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                UsageSession s = all[i];
+                if (s == null) continue;
+                double dur = 0;
+                try
+                {
+                    var parts = UsageTime.SplitByLocalDay(s);
+                    for (int k = 0; k < parts.Count; k++)
+                        if (parts[k].Key.Date == date) dur += parts[k].Value;
+                }
+                catch (Exception) { continue; }
+                if (dur <= 0) continue;
+                dayDur += dur;
+                DateTime st;
+                if (!UsageTime.TryParseLocal(s.StartLocal, out st)) st = DateTime.MinValue;
+                list.Add(new CalDayEntry { Start = st, Session = s, DayDuration = dur });
+            }
+            list.Sort((a, b) => b.Start.CompareTo(a.Start));        // 最近的排前面
+            TxtCalDayTitle.Text = string.Format(UiText.T("L.CalendarDayTitle"), date.Month, date.Day);
+            TxtCalDaySub.Text = list.Count == 0 ? UiText.T("L.CalendarDayNoData")
+                : string.Format(UiText.T("L.CalendarDaySub"), list.Count, UsageCalendar.FormatDuration(dayDur));
+            CalDayHost.Children.Clear();
+            int show = Math.Min(8, list.Count);
+            for (int i = 0; i < show; i++) CalDayHost.Children.Add(BuildSessionCard(list[i].Session, list[i].DayDuration));
+            if (list.Count > show)
+            {
+                var more = CalendarHint(string.Format(UiText.T("L.CalendarDayMore"), list.Count - show));
+                more.Margin = new Thickness(0, 2, 0, 0);
+                CalDayHost.Children.Add(more);
+            }
+        }
+
+        private FrameworkElement BuildSessionCard(UsageSession s, double dayDuration)
+        {
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 8),
+                BorderThickness = new Thickness(1)
+            };
+            card.SetResourceReference(Border.BackgroundProperty, "SoftBox");
+            card.SetResourceReference(Border.BorderBrushProperty, "SegBorder");
+            var sp = new StackPanel();
+
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            string name = ProcessWhitelist.Normalize(s.Name);
+            if (name.Length == 0 && !string.IsNullOrEmpty(s.ExePath))
+            {
+                try { name = ProcessWhitelist.Normalize(Path.GetFileName(s.ExePath)); } catch (Exception) { }
+            }
+            var title = new TextBlock
+            {
+                Text = name.Length > 0 ? name : "—",
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            string from = ClockOf(s.StartLocal), to = ClockOf(s.EndLocal);
+            string rightText = (from.Length > 0 ? from + (to.Length > 0 ? "–" + to : "") + " · " : "")
+                               + UsageCalendar.FormatDuration(dayDuration);
+            var right = new TextBlock { Text = rightText, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            right.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            Grid.SetColumn(title, 0);
+            Grid.SetColumn(right, 1);
+            head.Children.Add(title);
+            head.Children.Add(right);
+            sp.Children.Add(head);
+
+            var fpsParts = new List<string>();
+            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), s.AvgFps, "0.0", "");
+            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), s.Low1Pct, "0.0", "");
+            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), s.AvgFrameTimeMs, "0.0", " ms");
+            if (fpsParts.Count > 0) sp.Children.Add(DayDetailLine(string.Join(" · ", fpsParts.ToArray())));
+
+            var resParts = new List<string>();
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), s.AvgCpuPct, "0", "%");
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), s.AvgGpuPct, "0", "%");
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), s.AvgCpuPowerW, "0.0", " W");
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), s.AvgGpuPowerW, "0.0", " W");
+            if (resParts.Count > 0) sp.Children.Add(DayDetailLine(string.Join(" · ", resParts.ToArray())));
+
+            card.Child = sp;
+            return card;
+        }
+
+        private void OnCalendarRetentionChanged(object sender, RoutedEventArgs e)
+        {
+            if (_loading || CalRet6 == null || _s == null) return;
+            int months = CalRet6.IsChecked == true ? 6
+                       : CalRet12.IsChecked == true ? 12
+                       : CalRet24.IsChecked == true ? 24 : 0;
+            if (_s.UsageRetentionMonths == months) return;
+            _s.UsageRetentionMonths = months;
+            if (months > 0)
+            {
+                int removed = 0;
+                try { removed = UsageStore.Prune(months, DateTime.Now); } catch (Exception) { }
+                if (removed > 0)
+                {
+                    Emit();
+                    RefreshCalendar();
+                    return;
+                }
+            }
+            Emit();
+        }
+
+        private void OnCalendarClearClick(object sender, RoutedEventArgs e)
+        {
+            if (DateTime.Now <= _calClearArmedUntil)
+            {
+                DisarmCalendarClear();
+                try { UsageStore.ClearAll(); } catch (Exception) { }
+                RefreshCalendar();
+                return;
+            }
+            _calClearArmedUntil = DateTime.Now.AddSeconds(3.5);
+            BtnCalClear.Content = UiText.T("L.CalendarClearConfirm");
+            BtnCalClear.SetResourceReference(Control.ForegroundProperty, "Danger");
+            if (_calClearTimer == null)
+            {
+                _calClearTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                _calClearTimer.Tick += (s2, e2) => { if (DateTime.Now > _calClearArmedUntil) DisarmCalendarClear(); };
+            }
+            _calClearTimer.Start();
+        }
+
+        private void DisarmCalendarClear()
+        {
+            _calClearArmedUntil = DateTime.MinValue;
+            if (_calClearTimer != null) _calClearTimer.Stop();
+            if (BtnCalClear != null)
+            {
+                BtnCalClear.ClearValue(Control.ForegroundProperty);
+                BtnCalClear.Content = UiText.T("L.CalendarClear");
+            }
+        }
+
         /// <summary>诊断用：切到游戏日历页（等同点标题栏的「游戏日历」）。</summary>
         public void ShowCalendarForAudit()
         {
@@ -3302,6 +3527,36 @@ namespace HUDNote.Views
             TabCalendarBtn.IsChecked = true;
             if (!_calendarShown) OnTabChecked(TabCalendarBtn, null);
             UpdateLayout();
+        }
+
+        /// <summary>诊断用：打开某一天的明细（等同点热力图格子）；date 不在当前显示月份时先切过去。</summary>
+        public void ShowCalendarDayForAudit(DateTime date)
+        {
+            if (!_calendarShown) ShowCalendarForAudit();
+            if (date.Year != _calYear || date.Month != _calMonth)
+            {
+                _calYear = date.Year;
+                _calMonth = date.Month;
+                RefreshCalendar();
+            }
+            OnCalendarDayClick(date.Date);
+            UpdateLayout();
+        }
+
+        /// <summary>诊断用：当日明细可见性、条目数与边界检查。</summary>
+        public string CalendarDayAuditReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(string.Format("dayPane={0}  monthPane={1}  dayRows={2}  title={3}  sub={4}",
+                CalendarDayPane.Visibility, CalendarMonthPane.Visibility, CalDayHost.Children.Count,
+                TxtCalDayTitle.Text, TxtCalDaySub.Text));
+            double hostBottom = CalDayHost.TranslatePoint(new Point(0, CalDayHost.ActualHeight), this).Y;
+            double paneBottom = CalendarDayPane.TranslatePoint(new Point(0, CalendarDayPane.ActualHeight), this).Y;
+            bool ok = hostBottom <= paneBottom + 1.0 && paneBottom <= ActualHeight + 1.0
+                      && CalendarDayPane.Visibility == Visibility.Visible;
+            sb.AppendLine(string.Format("dayBounds: hostBottom={0:0.0} paneBottom={1:0.0} windowH={2:0.0} => {3}",
+                hostBottom, paneBottom, ActualHeight, ok ? "OK" : "FAIL"));
+            return sb.ToString();
         }
 
         /// <summary>诊断用：当前 Tab、日历数据与边界检查。</summary>
