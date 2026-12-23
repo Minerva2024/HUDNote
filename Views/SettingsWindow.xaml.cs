@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using HUDNote.Services;
 
@@ -3131,6 +3132,7 @@ namespace HUDNote.Views
             TxtCalTotalDur.Text = sum.TotalDurationSec > 0 ? UsageCalendar.FormatDuration(sum.TotalDurationSec) : "—";
             TxtCalRuns.Text = sum.TotalRuns.ToString();
             TxtCalDays.Text = sum.ActiveDays.ToString();
+            TxtCalEnergy.Text = sum.TotalEnergyWh.HasValue ? UsageCalendar.FormatEnergyWh(sum.TotalEnergyWh.Value) : "—";
             BuildCalCells(sum);
             BuildCalStats(sum);
         }
@@ -3276,10 +3278,12 @@ namespace HUDNote.Views
                     ToolTip = gm.Name
                 };
                 name.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                string durText = UsageCalendar.FormatDuration(gm.DurationSec) + " · "
+                                 + string.Format(UiText.T("L.CalendarRunsUnit"), gm.Runs);
+                if (gm.EnergyWh.HasValue) durText += " · " + EnergyPart(gm.EnergyWh);
                 var dur = new TextBlock
                 {
-                    Text = UsageCalendar.FormatDuration(gm.DurationSec) + " · "
-                           + string.Format(UiText.T("L.CalendarRunsUnit"), gm.Runs),
+                    Text = durText,
                     FontSize = 11.5,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -3291,17 +3295,20 @@ namespace HUDNote.Views
                 block.Children.Add(head);
 
                 var fpsParts = new List<string>();
-                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), gm.AvgFps, "0.0", "");
-                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), gm.Low1Pct, "0.0", "");
-                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), gm.AvgFrameTimeMs, "0.0", " ms");
+                AddMetricPart(fpsParts, AvgMetricLabel("fps"), gm.AvgFps, "0.0", "");
+                AddMetricPart(fpsParts, AvgMetricLabel("low"), gm.Low1Pct, "0.0", "");
+                AddMetricPart(fpsParts, AvgMetricLabel("ft"), gm.AvgFrameTimeMs, "0.0", " ms");
                 if (fpsParts.Count > 0) block.Children.Add(DayDetailLine(string.Join(" · ", fpsParts.ToArray())));
 
-                var resParts = new List<string>();
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), gm.AvgCpuPct, "0", "%");
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), gm.AvgGpuPct, "0", "%");
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), gm.AvgCpuPowerW, "0.0", " W");
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), gm.AvgGpuPowerW, "0.0", " W");
-                if (resParts.Count > 0) block.Children.Add(DayDetailLine(string.Join(" · ", resParts.ToArray())));
+                var useParts = new List<string>();
+                AddMetricPart(useParts, AvgMetricLabel("cpu"), gm.AvgCpuPct, "0", "%");
+                AddMetricPart(useParts, AvgMetricLabel("gpu"), gm.AvgGpuPct, "0", "%");
+                if (useParts.Count > 0) block.Children.Add(DayDetailLine(string.Join(" · ", useParts.ToArray())));
+
+                var powParts = new List<string>();
+                AddMetricPart(powParts, AvgMetricLabel("cpup"), gm.AvgCpuPowerW, "0.0", " W");
+                AddMetricPart(powParts, AvgMetricLabel("gpup"), gm.AvgGpuPowerW, "0.0", " W");
+                if (powParts.Count > 0) block.Children.Add(DayDetailLine(string.Join(" · ", powParts.ToArray())));
                 CalStatsHost.Children.Add(block);
             }
             if (games.Count > n)
@@ -3359,9 +3366,9 @@ namespace HUDNote.Views
             var tb = new TextBlock
             {
                 Text = text,
-                FontSize = 11,
-                Margin = new Thickness(0, 4, 0, 0),
-                TextWrapping = TextWrapping.Wrap
+                FontSize = 10.5,
+                Margin = new Thickness(0, 2, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
             tb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
             return tb;
@@ -3380,6 +3387,8 @@ namespace HUDNote.Views
             try { all = UsageStore.ReadSessions(); }
             catch (Exception) { all = new List<UsageSession>(); }
             double dayDur = 0;
+            double dayEnergy = 0;
+            bool dayEnergyAny = false;
             var list = new List<CalDayEntry>();
             for (int i = 0; i < all.Count; i++)
             {
@@ -3395,16 +3404,26 @@ namespace HUDNote.Views
                 catch (Exception) { continue; }
                 if (dur <= 0) continue;
                 dayDur += dur;
+                double? en = UsageCalendar.EstimateEnergyWh(s.AvgCpuPowerW, s.AvgGpuPowerW, dur);
+                if (en.HasValue) { dayEnergy += en.Value; dayEnergyAny = true; }
                 DateTime st;
                 if (!UsageTime.TryParseLocal(s.StartLocal, out st)) st = DateTime.MinValue;
                 list.Add(new CalDayEntry { Start = st, Session = s, DayDuration = dur });
             }
             list.Sort((a, b) => b.Start.CompareTo(a.Start));        // 最近的排前面
             TxtCalDayTitle.Text = string.Format(UiText.T("L.CalendarDayTitle"), date.Month, date.Day);
-            TxtCalDaySub.Text = list.Count == 0 ? UiText.T("L.CalendarDayNoData")
-                : string.Format(UiText.T("L.CalendarDaySub"), list.Count, UsageCalendar.FormatDuration(dayDur));
+            if (list.Count == 0)
+            {
+                TxtCalDaySub.Text = UiText.T("L.CalendarDayNoData");
+            }
+            else
+            {
+                string sub = string.Format(UiText.T("L.CalendarDaySub"), list.Count, UsageCalendar.FormatDuration(dayDur));
+                if (dayEnergyAny) sub += " · " + EnergyPart(dayEnergy);
+                TxtCalDaySub.Text = sub;
+            }
             CalDayHost.Children.Clear();
-            int show = Math.Min(8, list.Count);
+            int show = Math.Min(6, list.Count);
             for (int i = 0; i < show; i++) CalDayHost.Children.Add(BuildSessionCard(list[i].Session, list[i].DayDuration));
             if (list.Count > show)
             {
@@ -3447,6 +3466,8 @@ namespace HUDNote.Views
             string from = ClockOf(s.StartLocal), to = ClockOf(s.EndLocal);
             string rightText = (from.Length > 0 ? from + (to.Length > 0 ? "–" + to : "") + " · " : "")
                                + UsageCalendar.FormatDuration(dayDuration);
+            double? fee = UsageCalendar.EstimateEnergyWh(s.AvgCpuPowerW, s.AvgGpuPowerW, dayDuration);
+            if (fee.HasValue) rightText += " · " + EnergyPart(fee);
             var right = new TextBlock { Text = rightText, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             right.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
             Grid.SetColumn(title, 0);
@@ -3456,17 +3477,20 @@ namespace HUDNote.Views
             sp.Children.Add(head);
 
             var fpsParts = new List<string>();
-            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), s.AvgFps, "0.0", "");
-            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), s.Low1Pct, "0.0", "");
-            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), s.AvgFrameTimeMs, "0.0", " ms");
+            AddMetricPart(fpsParts, AvgMetricLabel("fps"), s.AvgFps, "0.0", "");
+            AddMetricPart(fpsParts, AvgMetricLabel("low"), s.Low1Pct, "0.0", "");
+            AddMetricPart(fpsParts, AvgMetricLabel("ft"), s.AvgFrameTimeMs, "0.0", " ms");
             if (fpsParts.Count > 0) sp.Children.Add(DayDetailLine(string.Join(" · ", fpsParts.ToArray())));
 
-            var resParts = new List<string>();
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), s.AvgCpuPct, "0", "%");
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), s.AvgGpuPct, "0", "%");
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), s.AvgCpuPowerW, "0.0", " W");
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), s.AvgGpuPowerW, "0.0", " W");
-            if (resParts.Count > 0) sp.Children.Add(DayDetailLine(string.Join(" · ", resParts.ToArray())));
+            var useParts = new List<string>();
+            AddMetricPart(useParts, AvgMetricLabel("cpu"), s.AvgCpuPct, "0", "%");
+            AddMetricPart(useParts, AvgMetricLabel("gpu"), s.AvgGpuPct, "0", "%");
+            if (useParts.Count > 0) sp.Children.Add(DayDetailLine(string.Join(" · ", useParts.ToArray())));
+
+            var powParts = new List<string>();
+            AddMetricPart(powParts, AvgMetricLabel("cpup"), s.AvgCpuPowerW, "0.0", " W");
+            AddMetricPart(powParts, AvgMetricLabel("gpup"), s.AvgGpuPowerW, "0.0", " W");
+            if (powParts.Count > 0) sp.Children.Add(DayDetailLine(string.Join(" · ", powParts.ToArray())));
 
             card.Child = sp;
             return card;
@@ -3658,6 +3682,54 @@ namespace HUDNote.Views
             BuildArchiveDetail();
         }
 
+        /// <summary>聚合/场次均值指标的显示标签：平均 + 默认项名（1% Low 前留一个空格）。</summary>
+        private static string AvgMetricLabel(string key)
+        {
+            return UiText.T("L.MetricAvgPrefix") + (key == "low" ? " " : "") + AppSettings.DefaultMetricName(key);
+        }
+
+        private static string EnergyPart(double? wh)
+        {
+            return wh.HasValue
+                ? string.Format(UiText.T("L.CalendarEnergyPrefix"), UsageCalendar.FormatEnergyWh(wh.Value))
+                : "";
+        }
+
+        private readonly Dictionary<string, ImageSource> _exeIconCache = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _exeIconMiss = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>读 exe 的程序图标（28px 左右够用）；文件不在或提取失败返回 null，由调用方回退首字徽章。</summary>
+        private ImageSource ExeIconFor(string exePath)
+        {
+            string p = (exePath ?? "").Trim().Trim('"');
+            if (p.Length == 0) return null;
+            ImageSource cached;
+            if (_exeIconCache.TryGetValue(p, out cached)) return cached;
+            if (_exeIconMiss.Contains(p)) return null;
+            try
+            {
+                if (!File.Exists(p)) { _exeIconMiss.Add(p); return null; }
+                using (var ico = System.Drawing.Icon.ExtractAssociatedIcon(p))
+                {
+                    if (ico == null) { _exeIconMiss.Add(p); return null; }
+                    using (var bmp = ico.ToBitmap())
+                    using (var ms = new MemoryStream())
+                    {
+                        bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                        var bi = new BitmapImage();
+                        bi.BeginInit();
+                        bi.CacheOption = BitmapCacheOption.OnLoad;
+                        bi.StreamSource = new MemoryStream(ms.ToArray());
+                        bi.EndInit();
+                        bi.Freeze();
+                        _exeIconCache[p] = bi;
+                        return bi;
+                    }
+                }
+            }
+            catch (Exception) { _exeIconMiss.Add(p); return null; }
+        }
+
         private static string ArchiveBadge(string name)
         {
             string s = (name ?? "").Trim();
@@ -3693,10 +3765,10 @@ namespace HUDNote.Views
                 bool sel = SameArchiveGame(g.ExePath, g.Name, _archSelExe, _archSelName);
                 var row = new Border
                 {
-                    Height = 44,
+                    Height = 46,
                     CornerRadius = new CornerRadius(8),
                     Margin = new Thickness(0, 0, 0, 4),
-                    Padding = new Thickness(8, 0, 8, 0),
+                    Padding = new Thickness(10, 0, 8, 0),
                     BorderThickness = new Thickness(1),
                     Cursor = Cursors.Hand,
                     Background = Brushes.Transparent,
@@ -3711,27 +3783,48 @@ namespace HUDNote.Views
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-                var badge = new Border
+                // 真实程序图标：成功就显示 exe 图标；取不到才回退首字徽章
+                FrameworkElement iconEl;
+                ImageSource icon = ExeIconFor(g.ExePath);
+                if (icon != null)
                 {
-                    Width = 26,
-                    Height = 26,
-                    CornerRadius = new CornerRadius(7),
-                    BorderThickness = new Thickness(1),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                badge.SetResourceReference(Border.BackgroundProperty, sel ? "CardBg" : "SegBg");
-                badge.SetResourceReference(Border.BorderBrushProperty, "SegBorder");
-                var bt = new TextBlock
+                    var img = new Image
+                    {
+                        Source = icon,
+                        Width = 28,
+                        Height = 28,
+                        Stretch = Stretch.Uniform,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                    iconEl = img;
+                }
+                else
                 {
-                    Text = ArchiveBadge(g.Name),
-                    FontSize = 11,
-                    FontWeight = FontWeights.SemiBold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                bt.SetResourceReference(TextBlock.ForegroundProperty, "AccentText");
-                badge.Child = bt;
+                    var badge = new Border
+                    {
+                        Width = 26,
+                        Height = 26,
+                        CornerRadius = new CornerRadius(7),
+                        BorderThickness = new Thickness(1),
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    badge.SetResourceReference(Border.BackgroundProperty, sel ? "CardBg" : "SegBg");
+                    badge.SetResourceReference(Border.BorderBrushProperty, "SegBorder");
+                    var bt = new TextBlock
+                    {
+                        Text = ArchiveBadge(g.Name),
+                        FontSize = 11,
+                        FontWeight = FontWeights.SemiBold,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    bt.SetResourceReference(TextBlock.ForegroundProperty, "AccentText");
+                    badge.Child = bt;
+                    iconEl = badge;
+                }
 
                 var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 var name = new TextBlock
@@ -3748,16 +3841,16 @@ namespace HUDNote.Views
                     Text = UsageCalendar.FormatDuration(g.DurationSec) + " · "
                            + string.Format(UiText.T("L.CalendarRunsUnit"), g.Runs),
                     FontSize = 10.5,
-                    Margin = new Thickness(0, 1, 0, 0),
+                    Margin = new Thickness(0, 2, 0, 0),
                     TextTrimming = TextTrimming.CharacterEllipsis
                 };
                 meta.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
                 info.Children.Add(name);
                 info.Children.Add(meta);
 
-                Grid.SetColumn(badge, 0);
+                Grid.SetColumn(iconEl, 0);
                 Grid.SetColumn(info, 1);
-                grid.Children.Add(badge);
+                grid.Children.Add(iconEl);
                 grid.Children.Add(info);
                 row.Child = grid;
                 string exe = g.ExePath ?? "", nm = g.Name ?? "";
@@ -3788,6 +3881,7 @@ namespace HUDNote.Views
                 TxtArchTotal.Text = "—";
                 TxtArchRuns.Text = "—";
                 TxtArchDays.Text = "—";
+                TxtArchEnergy.Text = "—";
                 TxtArchMetricFps.Text = "";
                 TxtArchMetricRes.Text = "";
                 TxtArchMetricFps.Visibility = Visibility.Collapsed;
@@ -3812,6 +3906,7 @@ namespace HUDNote.Views
             TxtArchPath.Text = g.ExePath ?? "";
             TxtArchTotal.Text = UsageCalendar.FormatDuration(g.DurationSec);
             TxtArchRuns.Text = g.Runs.ToString();
+            TxtArchEnergy.Text = g.EnergyWh.HasValue ? UsageCalendar.FormatEnergyWh(g.EnergyWh.Value) : "—";
 
             List<UsageSession> selSessions;
             try { selSessions = UsageCalendar.GameSessionList(_archiveAll, _archSelExe, _archSelName); }
@@ -3820,17 +3915,17 @@ namespace HUDNote.Views
             TxtArchDays.Text = CountActiveDays(selSessions).ToString();
 
             var fpsParts = new List<string>();
-            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), g.AvgFps, "0.0", "");
-            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), g.Low1Pct, "0.0", "");
-            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), g.AvgFrameTimeMs, "0.0", " ms");
+            AddMetricPart(fpsParts, AvgMetricLabel("fps"), g.AvgFps, "0.0", "");
+            AddMetricPart(fpsParts, AvgMetricLabel("low"), g.Low1Pct, "0.0", "");
+            AddMetricPart(fpsParts, AvgMetricLabel("ft"), g.AvgFrameTimeMs, "0.0", " ms");
             TxtArchMetricFps.Text = string.Join(" · ", fpsParts.ToArray());
             TxtArchMetricFps.Visibility = fpsParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             var resParts = new List<string>();
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), g.AvgCpuPct, "0", "%");
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), g.AvgGpuPct, "0", "%");
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), g.AvgCpuPowerW, "0.0", " W");
-            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), g.AvgGpuPowerW, "0.0", " W");
+            AddMetricPart(resParts, AvgMetricLabel("cpu"), g.AvgCpuPct, "0", "%");
+            AddMetricPart(resParts, AvgMetricLabel("gpu"), g.AvgGpuPct, "0", "%");
+            AddMetricPart(resParts, AvgMetricLabel("cpup"), g.AvgCpuPowerW, "0.0", " W");
+            AddMetricPart(resParts, AvgMetricLabel("gpup"), g.AvgGpuPowerW, "0.0", " W");
             TxtArchMetricRes.Text = string.Join(" · ", resParts.ToArray());
             TxtArchMetricRes.Visibility = resParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -4077,9 +4172,9 @@ namespace HUDNote.Views
                 };
                 left.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
                 var fpsParts = new List<string>();
-                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), s.AvgFps, "0.0", "");
-                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), s.Low1Pct, "0.0", "");
-                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), s.AvgFrameTimeMs, "0.0", " ms");
+                AddMetricPart(fpsParts, AvgMetricLabel("fps"), s.AvgFps, "0.0", "");
+                AddMetricPart(fpsParts, AvgMetricLabel("low"), s.Low1Pct, "0.0", "");
+                AddMetricPart(fpsParts, AvgMetricLabel("ft"), s.AvgFrameTimeMs, "0.0", " ms");
                 var right = new TextBlock
                 {
                     Text = string.Join(" · ", fpsParts.ToArray()),
@@ -4094,10 +4189,12 @@ namespace HUDNote.Views
                 block.Children.Add(top);
 
                 var resParts = new List<string>();
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), s.AvgCpuPct, "0", "%");
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), s.AvgGpuPct, "0", "%");
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), s.AvgCpuPowerW, "0.0", " W");
-                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), s.AvgGpuPowerW, "0.0", " W");
+                AddMetricPart(resParts, AvgMetricLabel("cpu"), s.AvgCpuPct, "0", "%");
+                AddMetricPart(resParts, AvgMetricLabel("gpu"), s.AvgGpuPct, "0", "%");
+                AddMetricPart(resParts, AvgMetricLabel("cpup"), s.AvgCpuPowerW, "0.0", " W");
+                AddMetricPart(resParts, AvgMetricLabel("gpup"), s.AvgGpuPowerW, "0.0", " W");
+                double? sessEnergy = UsageCalendar.EstimateEnergyWh(s.AvgCpuPowerW, s.AvgGpuPowerW, s.DurationSec);
+                if (sessEnergy.HasValue) resParts.Add(EnergyPart(sessEnergy));
                 if (resParts.Count > 0)
                 {
                     var res = new TextBlock

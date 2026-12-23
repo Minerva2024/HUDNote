@@ -128,6 +128,12 @@ namespace HUDNote.Services
             DateTime prev = new DateTime(now.Year, now.Month, 1).AddMonths(-1);
             var ps = new DateTime(prev.Year, prev.Month, Math.Min(12, DateTime.DaysInMonth(prev.Year, prev.Month)), 21, 0, 0);
             AppendSession(games[1].Exe, games[1].Name, ps, 5400, 95.5, 70.0, 10.5, 33.0, 70.0, 66.0, 182.0);
+
+            // 真实存在的 exe（记事本）：让游戏列表的「读 exe 程序图标」在审计里也有真实样本
+            string notepad = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+            if (File.Exists(notepad) && day > 3)
+                AppendSession(notepad, "notepad", new DateTime(now.Year, now.Month, day - 3, 10, 0, 0),
+                    1200, 60.0, 60.0, 16.7, 4.0, 3.0, 12.0, 8.0);
         }
 
         private static void AppendSession(string exe, string name, DateTime start, double dur,

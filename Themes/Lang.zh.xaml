@@ -282,6 +282,9 @@
     <sys:String x:Key="L.CalendarStatsMore">另有 {0} 个游戏未显示</sys:String>
     <sys:String x:Key="L.CalendarNoData">这段时间还没有游戏记录</sys:String>
     <sys:String x:Key="L.CalendarMonthFormat">{0} 年 {1} 月</sys:String>
+    <sys:String x:Key="L.MetricAvgPrefix">平均</sys:String>
+    <sys:String x:Key="L.CalendarEnergy">预估耗能</sys:String>
+    <sys:String x:Key="L.CalendarEnergyPrefix">预估耗能 {0}</sys:String>
     <sys:String x:Key="L.CalendarDayTip">{0}月{1}日 · {2} · {3} 次</sys:String>
     <sys:String x:Key="L.CalendarDayEmpty">{0}月{1}日 · 无记录</sys:String>
     <sys:String x:Key="L.CalendarRunsUnit">{0} 次</sys:String>
@@ -290,7 +293,7 @@
     <sys:String x:Key="L.CalendarDayNoData">当日没有已收尾的游戏记录</sys:String>
     <sys:String x:Key="L.CalendarDayBack">返回月度</sys:String>
     <sys:String x:Key="L.CalendarDayBackTip">回到月度汇总与排行</sys:String>
-    <sys:String x:Key="L.CalendarDayMore">另有 {0} 场未显示（只列最近的 8 场）</sys:String>
+    <sys:String x:Key="L.CalendarDayMore">另有 {0} 场未显示（只列最近的 6 场）</sys:String>
     <sys:String x:Key="L.CalendarRetention">记录保留</sys:String>
     <sys:String x:Key="L.CalendarRet6">6 个月</sys:String>
     <sys:String x:Key="L.CalendarRet12">12 个月</sys:String>

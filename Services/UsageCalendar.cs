@@ -64,6 +64,8 @@ namespace HUDNote.Services
         public double? AvgGpuPct;
         public double? AvgCpuPowerW;
         public double? AvgGpuPowerW;
+        /// <summary>窗口内预估耗能（Wh）：按每场会话窗口内时长 ×(CPU功耗+GPU功耗) 估算后累加；无可用功耗保持 null，四舍五入 3 位。</summary>
+        public double? EnergyWh;
     }
 
     /// <summary>某一款游戏在指定自然月的逐日概览（热力月历用）。</summary>
@@ -101,6 +103,8 @@ namespace HUDNote.Services
         public double TotalDurationSec;
         public int TotalRuns;
         public int ActiveDays;
+        /// <summary>当月全部会话的预估耗能合计（Wh，跨月/跨天只计当月拆分部分）；无任何可用功耗保持 null，四舍五入 3 位。</summary>
+        public double? TotalEnergyWh;
         /// <summary>当月游戏汇总：时长降序（再按 Runs 降序、Name 升序）。</summary>
         public List<GameMonthStat> Games = new List<GameMonthStat>();
         /// <summary>当月 1 日到月末每一天（无记录也有格子，DurationSec=0/Runs=0/HeatLevel=0）。</summary>
@@ -144,6 +148,8 @@ namespace HUDNote.Services
             public int Sessions;
             public readonly double[] Sums = new double[MetricCount];
             public readonly double[] Weights = new double[MetricCount];
+            public double EnergySum;
+            public bool HasEnergy;
         }
 
         private sealed class DayAgg
@@ -159,6 +165,9 @@ namespace HUDNote.Services
         {
             public readonly List<GameMonthStat> Sorted = new List<GameMonthStat>();
             public readonly Dictionary<string, GameMonthStat> ByKey = new Dictionary<string, GameMonthStat>(StringComparer.Ordinal);
+            /// <summary>窗口内全部会话的预估耗能累加值（Wh，未四舍五入）与是否有可用功耗。</summary>
+            public double EnergySum;
+            public bool HasEnergy;
         }
 
         private sealed class MonthCore
@@ -166,6 +175,7 @@ namespace HUDNote.Services
             public double TotalDurationSec;
             public int TotalRuns;
             public int ActiveDays;
+            public double? TotalEnergyWh;
             public List<CalendarDay> Days = new List<CalendarDay>();
             public List<GameMonthStat> Games = new List<GameMonthStat>();
         }
@@ -186,6 +196,7 @@ namespace HUDNote.Services
                 TotalDurationSec = cur.TotalDurationSec,
                 TotalRuns = cur.TotalRuns,
                 ActiveDays = cur.ActiveDays,
+                TotalEnergyWh = cur.TotalEnergyWh,
                 Days = cur.Days,
                 Games = cur.Games
             };
@@ -513,6 +524,7 @@ namespace HUDNote.Services
             GameAggResult agg = AggregateGames(sessions, first, MonthStart(first, 1), mode, dayAggs);
 
             var core = new MonthCore { Games = agg.Sorted };
+            core.TotalEnergyWh = agg.HasEnergy ? (double?)Math.Round(agg.EnergySum, 3) : null;
             double maxDay = 0;
             for (int i = 0; i < dayCount; i++)
             {
@@ -576,6 +588,8 @@ namespace HUDNote.Services
             RunCountMode mode, DayAgg[] dayAggs)
         {
             var gameMap = new Dictionary<string, GameAgg>(StringComparer.Ordinal);
+            double totalEnergySum = 0;
+            bool anyEnergy = false;
 
             if (sessions != null)
             {
@@ -636,6 +650,16 @@ namespace HUDNote.Services
                     AddMetric(g, 5, s.AvgCpuPowerW, share);
                     AddMetric(g, 6, s.AvgGpuPowerW, share);
 
+                    // 预估耗能：按该会话拆分到窗口内的秒数 ×(CPU功耗+GPU功耗) 估算；两种功耗都缺/无效则跳过
+                    double? wh = EstimateEnergyWh(s.AvgCpuPowerW, s.AvgGpuPowerW, share);
+                    if (wh.HasValue)
+                    {
+                        g.EnergySum += wh.Value;
+                        g.HasEnergy = true;
+                        totalEnergySum += wh.Value;
+                        anyEnergy = true;
+                    }
+
                     // 次数：ByStart 只算起始日（起始日落在窗口内即计 1 次）
                     if (mode == RunCountMode.ByStart)
                     {
@@ -666,7 +690,7 @@ namespace HUDNote.Services
                 }
             }
 
-            var result = new GameAggResult();
+            var result = new GameAggResult { EnergySum = totalEnergySum, HasEnergy = anyEnergy };
             foreach (GameAgg g in gameMap.Values)
             {
                 GameMonthStat stat = ToStat(g);
@@ -703,8 +727,42 @@ namespace HUDNote.Services
                 AvgCpuPct = Metric(g, 3),
                 AvgGpuPct = Metric(g, 4),
                 AvgCpuPowerW = Metric(g, 5),
-                AvgGpuPowerW = Metric(g, 6)
+                AvgGpuPowerW = Metric(g, 6),
+                EnergyWh = g.HasEnergy ? (double?)Math.Round(g.EnergySum, 3) : null
             };
+        }
+
+        /// <summary>按 (CPU功耗+GPU功耗)×时长 估算耗能（Wh）。durationSec 无效或两种功耗都缺/无效时返回 null；
+        /// 只有一种可用就只算那一种；结果保留 3 位小数。</summary>
+        public static double? EstimateEnergyWh(double? cpuPowerW, double? gpuPowerW, double durationSec)
+        {
+            if (double.IsNaN(durationSec) || double.IsInfinity(durationSec) || durationSec <= 0) return null;
+
+            bool cpuOk = IsValidPower(cpuPowerW);
+            bool gpuOk = IsValidPower(gpuPowerW);
+            if (!cpuOk && !gpuOk) return null;
+
+            double watts = (cpuOk ? cpuPowerW.Value : 0) + (gpuOk ? gpuPowerW.Value : 0);
+            double wh = watts * durationSec / 3600.0;
+            if (double.IsNaN(wh) || double.IsInfinity(wh)) return null;
+            return Math.Round(wh, 3);
+        }
+
+        /// <summary>耗能显示：不足 999.5 Wh 按整数 "X Wh"（四舍五入）；≥999.5 Wh 用 kWh 两位小数 "X.XX kWh"。
+        /// 无效（NaN/负数）按 0 处理返回 "0 Wh"。</summary>
+        public static string FormatEnergyWh(double wh)
+        {
+            if (double.IsNaN(wh) || double.IsInfinity(wh) || wh < 0) return "0 Wh";
+            if (wh >= 999.5) return (wh / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " kWh";
+            return Math.Round(wh, 0, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture) + " Wh";
+        }
+
+        /// <summary>有效功耗：有限非负数（null / NaN / Infinity / 负数均视为缺失）。</summary>
+        private static bool IsValidPower(double? powerW)
+        {
+            if (!powerW.HasValue) return false;
+            double v = powerW.Value;
+            return !double.IsNaN(v) && !double.IsInfinity(v) && v >= 0;
         }
 
         private static string DisplayOf(Dictionary<string, GameMonthStat> stats, string key)

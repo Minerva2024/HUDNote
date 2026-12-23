@@ -1022,24 +1022,31 @@
                                        Foreground="{DynamicResource TextPrimary}" />
                             <Grid Grid.Row="1" Margin="0,10,0,0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="TxtCalTotalDur" Text="—" FontSize="18" FontWeight="SemiBold"
+                                    <TextBlock x:Name="TxtCalTotalDur" Text="—" FontSize="16" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{DynamicResource L.CalendarTotalDuration}" FontSize="11"
                                                Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock x:Name="TxtCalRuns" Text="—" FontSize="18" FontWeight="SemiBold"
+                                    <TextBlock x:Name="TxtCalRuns" Text="—" FontSize="16" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" />
                                     <TextBlock Text="{DynamicResource L.CalendarRuns}" FontSize="11"
                                                Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="TxtCalDays" Text="—" FontSize="18" FontWeight="SemiBold"
+                                    <TextBlock x:Name="TxtCalDays" Text="—" FontSize="16" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" />
                                     <TextBlock Text="{DynamicResource L.CalendarActiveDays}" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3">
+                                    <TextBlock x:Name="TxtCalEnergy" Text="—" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{DynamicResource L.CalendarEnergy}" FontSize="11"
                                                Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Grid>
@@ -1174,24 +1181,31 @@
                             </Grid>
                             <Grid Grid.Row="1" Margin="0,6,0,0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="TxtArchTotal" Text="—" FontSize="17" FontWeight="SemiBold"
+                                    <TextBlock x:Name="TxtArchTotal" Text="—" FontSize="16" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{DynamicResource L.CalendarTotalDuration}" FontSize="10.5"
                                                Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock x:Name="TxtArchRuns" Text="—" FontSize="17" FontWeight="SemiBold"
+                                    <TextBlock x:Name="TxtArchRuns" Text="—" FontSize="16" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" />
                                     <TextBlock Text="{DynamicResource L.CalendarRuns}" FontSize="10.5"
                                                Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="TxtArchDays" Text="—" FontSize="17" FontWeight="SemiBold"
+                                    <TextBlock x:Name="TxtArchDays" Text="—" FontSize="16" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" />
                                     <TextBlock Text="{DynamicResource L.CalendarActiveDays}" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3">
+                                    <TextBlock x:Name="TxtArchEnergy" Text="—" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{DynamicResource L.CalendarEnergy}" FontSize="10.5"
                                                Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" />
                                 </StackPanel>
                             </Grid>

@@ -2187,6 +2187,140 @@ namespace HUDNote.Services
                     && slNullItems != null && slNullItems.Count == 0,
                     string.Format("{0}/{1}/{2}", slNull == null ? -1 : slNull.Count, slNoHit == null ? -1 : slNoHit.Count,
                         slNullItems == null ? -1 : slNullItems.Count));
+
+                // ===== v3.4.0：预估耗能（EstimateEnergyWh / FormatEnergyWh / EnergyWh / TotalEnergyWh）=====
+
+                // 24) EstimateEnergyWh：双功耗 / 单功耗 / 都缺 / 都为 0
+                double? eBoth = UsageCalendar.EstimateEnergyWh(60, 150, 3600);
+                double? eCpuOnly = UsageCalendar.EstimateEnergyWh(60, null, 1800);
+                double? eGpuOnly = UsageCalendar.EstimateEnergyWh(null, 150, 3600);
+                double? eNone = UsageCalendar.EstimateEnergyWh(null, null, 3600);
+                double? eZero = UsageCalendar.EstimateEnergyWh(0, 0, 3600);
+                check("EstimateEnergyWh：60+150W×3600s=210；仅 cpu 60W×1800s=30；仅 gpu 150W×3600s=150；都缺=null；都为 0=0",
+                    CalNear(eBoth, 210) && CalNear(eCpuOnly, 30) && CalNear(eGpuOnly, 150)
+                    && !eNone.HasValue && eZero.HasValue && eZero.Value == 0,
+                    string.Format("{0}/{1}/{2}/{3}/{4}", eBoth, eCpuOnly, eGpuOnly, eNone, eZero));
+
+                // 25) EstimateEnergyWh：无效时长与脏功耗
+                double? eDur0 = UsageCalendar.EstimateEnergyWh(60, 150, 0);
+                double? eDurNeg = UsageCalendar.EstimateEnergyWh(60, 150, -5);
+                double? eDurNaN = UsageCalendar.EstimateEnergyWh(60, 150, double.NaN);
+                double? eDurInf = UsageCalendar.EstimateEnergyWh(60, 150, double.PositiveInfinity);
+                double? eBadAll = UsageCalendar.EstimateEnergyWh(double.NaN, -5, 3600);
+                double? eBadOne = UsageCalendar.EstimateEnergyWh(60, double.NaN, 3600);
+                check("EstimateEnergyWh：时长 0/-5/NaN/Infinity → null；功耗 NaN/负数视为缺失（全脏→null，cpu 60 + gpu NaN → 60）",
+                    !eDur0.HasValue && !eDurNeg.HasValue && !eDurNaN.HasValue && !eDurInf.HasValue
+                    && !eBadAll.HasValue && CalNear(eBadOne, 60),
+                    string.Format("dur={0}/{1}/{2}/{3} allBad={4} oneBad={5}", eDur0, eDurNeg, eDurNaN, eDurInf, eBadAll, eBadOne));
+
+                // 26) FormatEnergyWh：Wh 整数档
+                string fe0 = UsageCalendar.FormatEnergyWh(0);
+                string fe53 = UsageCalendar.FormatEnergyWh(53);
+                string fe9994 = UsageCalendar.FormatEnergyWh(999.4);
+                string feNeg = UsageCalendar.FormatEnergyWh(-3);
+                string feNaN = UsageCalendar.FormatEnergyWh(double.NaN);
+                check("FormatEnergyWh：0→0 Wh，53→53 Wh，999.4→999 Wh，负/NaN→0 Wh",
+                    fe0 == "0 Wh" && fe53 == "53 Wh" && fe9994 == "999 Wh" && feNeg == "0 Wh" && feNaN == "0 Wh",
+                    fe0 + " | " + fe53 + " | " + fe9994 + " | " + feNeg + " | " + feNaN);
+
+                // 27) FormatEnergyWh：kWh 档
+                string fe9996 = UsageCalendar.FormatEnergyWh(999.6);
+                string fe1000 = UsageCalendar.FormatEnergyWh(1000);
+                string fe2430 = UsageCalendar.FormatEnergyWh(2430);
+                check("FormatEnergyWh：999.6→1.00 kWh，1000→1.00 kWh，2430→2.43 kWh",
+                    fe9996 == "1.00 kWh" && fe1000 == "1.00 kWh" && fe2430 == "2.43 kWh",
+                    fe9996 + " | " + fe1000 + " | " + fe2430);
+
+                // 28) GameStats.EnergyWh：跨窗口会话按窗口内秒数比例（180W×1200s=60Wh；1 月 2400s=120Wh）
+                var winEnergy = new List<UsageSession>
+                {
+                    new UsageSession { ExePath = "D:/Games/Wen.exe", Name = "Wen",
+                        StartLocal = "2027-01-31 23:20:00", EndLocal = "2027-02-01 00:20:00", DurationSec = 3600,
+                        AvgCpuPowerW = 60, AvgGpuPowerW = 120 }
+                };
+                var gsWenFeb = UsageCalendar.GameStats(winEnergy, 2027, 2, StatsRange.Month, RunCountMode.ByStart);
+                var gsWenJan = UsageCalendar.GameStats(winEnergy, 2027, 1, StatsRange.Month, RunCountMode.ByStart);
+                var weFeb = gsWenFeb.Count == 1 ? gsWenFeb[0] : null;
+                var weJan = gsWenJan.Count == 1 ? gsWenJan[0] : null;
+                check("GameStats.EnergyWh 跨窗口：180W 会话 1/31 23:20→2/1 00:20，2 月 20 分钟=60 Wh，1 月 40 分钟=120 Wh",
+                    weFeb != null && CalNear(weFeb.EnergyWh, 60) && Math.Abs(weFeb.DurationSec - 1200) < 0.01
+                    && weJan != null && CalNear(weJan.EnergyWh, 120) && Math.Abs(weJan.DurationSec - 2400) < 0.01,
+                    string.Format("2月={0}Wh/{1:0.#}s 1月={2}Wh/{3:0.#}s",
+                        weFeb == null ? "-" : weFeb.EnergyWh.ToString(), weFeb == null ? 0 : weFeb.DurationSec,
+                        weJan == null ? "-" : weJan.EnergyWh.ToString(), weJan == null ? 0 : weJan.DurationSec));
+
+                // 29) EnergyWh 累加规则：仅 GPU 也累加、同游戏多场相加、跨零点/跨月按窗口内秒数、无功耗 null
+                var energyList = new List<UsageSession>
+                {
+                    // EnA 第 1 场：跨零点整场 3600s，60+120=180W → 180 Wh
+                    new UsageSession { ExePath = "D:/Games/EnA.exe", Name = "EnA",
+                        StartLocal = "2026-12-10 23:30:00", EndLocal = "2026-12-11 00:30:00", DurationSec = 3600,
+                        AvgCpuPowerW = 60, AvgGpuPowerW = 120 },
+                    // EnA 第 2 场：仅 GPU 180W，1800s → 90 Wh
+                    new UsageSession { ExePath = "D:/Games/EnA.exe", Name = "EnA",
+                        StartLocal = "2026-12-12 10:00:00", EndLocal = "2026-12-12 10:30:00", DurationSec = 1800,
+                        AvgGpuPowerW = 180 },
+                    // EnB：仅 CPU 100W，3600s → 100 Wh
+                    new UsageSession { ExePath = "D:/Games/EnB.exe", Name = "EnB",
+                        StartLocal = "2026-12-15 10:00:00", EndLocal = "2026-12-15 11:00:00", DurationSec = 3600,
+                        AvgCpuPowerW = 100 },
+                    // EnC：无功耗 → null
+                    new UsageSession { ExePath = "D:/Games/EnC.exe", Name = "EnC",
+                        StartLocal = "2026-12-16 10:00:00", EndLocal = "2026-12-16 11:00:00", DurationSec = 3600, AvgFps = 60 },
+                    // EnD：跨月 12/31 23:40→2027-01-01 00:20（2400s），60+90=150W → 12 月 1200s=50 Wh、1 月 1200s=50 Wh
+                    new UsageSession { ExePath = "D:/Games/EnD.exe", Name = "EnD",
+                        StartLocal = "2026-12-31 23:40:00", EndLocal = "2027-01-01 00:20:00", DurationSec = 2400,
+                        AvgCpuPowerW = 60, AvgGpuPowerW = 90 }
+                };
+                var mEnergy = UsageCalendar.Build(energyList, 2026, 12, RunCountMode.ByStart);
+                var stEnA = CalFind(mEnergy.Games, "EnA");
+                var stEnB = CalFind(mEnergy.Games, "EnB");
+                var stEnC = CalFind(mEnergy.Games, "EnC");
+                var stEnD = CalFind(mEnergy.Games, "EnD");
+                check("EnergyWh：仅 GPU 180W×1800s 也累加；同游戏多场相加 EnA=180+90=270；EnB=100；无功耗 EnC=null；跨月 EnD 12 月只计 50",
+                    stEnA != null && CalNear(stEnA.EnergyWh, 270)
+                    && stEnB != null && CalNear(stEnB.EnergyWh, 100)
+                    && stEnC != null && !stEnC.EnergyWh.HasValue
+                    && stEnD != null && CalNear(stEnD.EnergyWh, 50),
+                    string.Format("EnA={0} EnB={1} EnC={2} EnD={3}",
+                        stEnA == null ? "-" : stEnA.EnergyWh.ToString(), stEnB == null ? "-" : stEnB.EnergyWh.ToString(),
+                        stEnC == null ? "-" : (stEnC.EnergyWh.HasValue ? stEnC.EnergyWh.ToString() : "null"),
+                        stEnD == null ? "-" : stEnD.EnergyWh.ToString()));
+
+                // 30) Build.TotalEnergyWh：当月多游戏多会话求和，与各游戏 EnergyWh 之和一致；跨月只计当月部分
+                double enSum = 0;
+                for (int i = 0; i < mEnergy.Games.Count; i++)
+                    if (mEnergy.Games[i].EnergyWh.HasValue) enSum += mEnergy.Games[i].EnergyWh.Value;
+                var mEnergyJan = UsageCalendar.Build(energyList, 2027, 1, RunCountMode.ByStart);
+                check("Build.TotalEnergyWh：12 月多游戏求和=270+100+50=420，与各游戏 EnergyWh 之和一致；1 月跨月只计当月部分=50",
+                    CalNear(mEnergy.TotalEnergyWh, 420) && Math.Abs(enSum - 420) < 0.001
+                    && CalNear(mEnergyJan.TotalEnergyWh, 50) && mEnergyJan.Games.Count == 1
+                    && CalNear(mEnergyJan.Games[0].EnergyWh, 50),
+                    string.Format("12月={0} 各游戏和={1:0.###} 1月={2}",
+                        mEnergy.TotalEnergyWh, enSum, mEnergyJan.TotalEnergyWh));
+
+                // 31) TotalEnergyWh 空/无功耗 → null；原有口径数据（listA）Alpha=210、Beta=null、合计=210
+                var noPowerList = new List<UsageSession>
+                {
+                    new UsageSession { ExePath = "D:/Games/NoP.exe", Name = "NoP",
+                        StartLocal = "2026-12-01 10:00:00", EndLocal = "2026-12-01 11:00:00", DurationSec = 3600, AvgFps = 60 }
+                };
+                var mNoPower = UsageCalendar.Build(noPowerList, 2026, 12, RunCountMode.ByStart);
+                var stAlphaA = CalFind(mA.Games, "Alpha");
+                var stBetaA = CalFind(mA.Games, "Beta");
+                double listASum = 0;
+                for (int i = 0; i < mA.Games.Count; i++)
+                    if (mA.Games[i].EnergyWh.HasValue) listASum += mA.Games[i].EnergyWh.Value;
+                check("TotalEnergyWh：空输入=null、全无功耗=null；listA Alpha=(90+120)W×3600s=210 Wh、Beta=null、当月合计=210",
+                    !mEmpty.TotalEnergyWh.HasValue && !mNoPower.TotalEnergyWh.HasValue
+                    && stAlphaA != null && CalNear(stAlphaA.EnergyWh, 210)
+                    && stBetaA != null && !stBetaA.EnergyWh.HasValue
+                    && CalNear(mA.TotalEnergyWh, 210) && Math.Abs(listASum - 210) < 0.001,
+                    string.Format("empty={0} noPower={1} Alpha={2} Beta={3} total={4}",
+                        mEmpty.TotalEnergyWh, mNoPower.TotalEnergyWh,
+                        stAlphaA == null ? "-" : stAlphaA.EnergyWh.ToString(),
+                        stBetaA == null ? "-" : (stBetaA.EnergyWh.HasValue ? stBetaA.EnergyWh.ToString() : "null"),
+                        mA.TotalEnergyWh));
             }
             catch (Exception ex)
             {
