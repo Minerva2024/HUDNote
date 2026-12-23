@@ -20,13 +20,9 @@
 
 > **Modified version notice**: HUDNote started from [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay) (original author BillChen, MIT) v1.2.3.1. It was maintained independently as PerfOverlay 2.x by Minerva, and was renamed HUDNote in 3.0 with a rebuilt settings window and new recording features. This is **not a release by the original author**, and has no affiliation with or endorsement from them. The original copyright and license notice is kept in [LICENSE](LICENSE).
 
-![HUDNote monitoring settings](docs/console.png)
+![HUDNote monitoring settings and overlay](docs/screenshot.png)
 
-> Monitoring settings (v3.4.0): four cards for display items, appearance, behaviour and frame capture. Items are arranged in two columns across four groups, with switches, renaming, ordering and label visibility all on this page.
-
-![HUDNote overlay](docs/overlay.png)
-
-> Overlay rendered on a dark background (v3.4.0, sample data; vertical layout). Horizontal is the default; switch to vertical under Appearance.
+> Monitoring settings and overlay (v3.4.0, sample data): the settings page on the left, and the overlay on dark and light backgrounds on the right.
 
 ## What it does
 

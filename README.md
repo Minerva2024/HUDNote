@@ -20,13 +20,9 @@
 
 > **来源说明**：HUDNote 源于 [cjx2022/PerfOverlay](https://github.com/cjx2022/PerfOverlay)（原作者 BillChen，MIT）的 v1.2.3.1。2.x 时期由 Minerva 独立维护，3.0 起改名 HUDNote 并重做了界面和记录功能。这里不是原作者发布的版本，与原作者没有隶属或背书关系；原版权与许可声明保留在 [LICENSE](LICENSE)。
 
-![HUDNote 监控设置](docs/console.png)
+![HUDNote 监控设置与悬浮窗](docs/screenshot.png)
 
-> 监控设置页（v3.4.0）：显示项目、外观、行为和帧数采集四张卡片，显示项按四组排成两列，开关、改名、排序和名称显隐都在这一页。
-
-![HUDNote 悬浮窗](docs/overlay.png)
-
-> 悬浮窗渲染（v3.4.0，示例数据；深色背景，竖排）。横排是默认形态，竖排可在「外观」里切换。
+> 监控设置与悬浮窗（v3.4.0，示例数据）：左边是「监控设置」页，右边是深色与浅色背景上的浮窗。
 
 ## 它做什么
 
