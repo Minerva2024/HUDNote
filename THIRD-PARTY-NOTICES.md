@@ -1,6 +1,6 @@
 # 第三方组件声明 / Third-Party Notices
 
-PerfOverlay 自身以 MIT 许可发布（见 `LICENSE`）。发布用的单个 exe 里嵌入了下列第三方组件，
+HUDNote 自身以 MIT 许可发布（见 `LICENSE`）。发布用的单个 exe 里嵌入了下列第三方组件，
 按各自许可要求在此保留版权与许可声明。
 
 ---
@@ -12,8 +12,8 @@ PerfOverlay 自身以 MIT 许可发布（见 `LICENSE`）。发布用的单个 e
 - 来源：<https://github.com/GameTechDev/PresentMon>
 - 二进制：`PresentMon.exe`，980,320 字节，SHA-256
   `B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF`
-- 分发方式：以**嵌入资源**的形式打进 `PerfOverlay.exe`；首次运行时释放到
-  `%LOCALAPPDATA%\PerfOverlay\bin\<版本>\PresentMon.exe`，由 PerfOverlay 作为子进程调用。
+- 分发方式：以**嵌入资源**的形式打进 `HUDNote.exe`；首次运行时释放到
+  `%LOCALAPPDATA%\HUDNote\bin\<版本>\PresentMon.exe`，由 HUDNote 作为子进程调用。
   这属于再分发，因此下方许可全文随本仓库一并提供。
 - 许可：MIT
 
@@ -49,7 +49,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
   上游项目 <https://github.com/namazso/PawnIO>）
 - 二进制：`AMDFamily17.bin`，10,652 字节，SHA-256
   `DAE74615761B78BDF064DFB3E136252DDCC6FC727D88F14738D0E5800D427A91`
-- 分发方式：以**嵌入资源**打进 `PerfOverlay.exe`，运行时整块喂给 PawnIO 设备。
+- 分发方式：以**嵌入资源**打进 `HUDNote.exe`，运行时整块喂给 PawnIO 设备。
   程序目录下的 `tools\AMDFamily17.bin`（或根目录同名文件）**优先于内嵌版本**，
   因此用户可以替换成自己编译的模块，不需要重新编译本程序。
 - 许可：**LGPL-2.1**，全文见 `LICENSES/LGPL-2.1-PawnIO-Modules.txt`。
