@@ -227,8 +227,7 @@ namespace HUDNote.Services
             {
                 ShowCpu = true, ShowMemory = true, ShowFps = true, ShowLowFps = true, ShowVram = true,
                 ShowClock = true, ShowGpu = true, ShowCpuTemp = true, ShowGpuTemp = true, ShowUptime = true,
-                // 白名单示例：配图上展示管理胶囊（按首字母正序）与快捷添加按钮
-                WhitelistEnabled = true,
+                // 白名单示例：配图上展示管理胶囊（按首字母正序）与快捷添加按钮；白名单恒开，无需开关字段
                 WhitelistProcesses = "game.exe, msedge.exe",
                 Hotkey = "",
                 StartWithWindows = false,

@@ -75,8 +75,7 @@
     <sys:String x:Key="L.TrayIconTip">关掉浮窗后还能从托盘找回；与浮窗不能同时关闭</sys:String>
     <sys:String x:Key="L.FollowTarget">跟随采集目标</sys:String>
     <sys:String x:Key="L.FollowTargetTip">浮窗贴到帧数采集目标（前台程序）的窗口客户区内，位置由左上/中上/右上三档固定档位决定；目标被遮挡、最小化、过小或采集失效时隐藏，没有采集目标时回落到屏幕位置</sys:String>
-    <sys:String x:Key="L.WhitelistEnabled">启用白名单</sys:String>
-    <sys:String x:Key="L.WhitelistEnabledTip">开启后只有白名单内的程序会被采集并显示浮窗；多个白名单程序同时运行时会同时采集，窗口切到后台仍继续采集与计时；空白名单 = 不采集、不显示</sys:String>
+    <sys:String x:Key="L.DesktopMonitor">监控桌面程序</sys:String>
     <sys:String x:Key="L.WhitelistLabel">白名单程序</sys:String>
     <sys:String x:Key="L.WhitelistHint">仅名单内程序会被采集并显示浮窗；用上方按钮添加或管理，也可按下方快捷键把当前前台程序加入或移出；多个白名单程序同时运行时同时采集，切到后台仍继续采集与计时</sys:String>
     <sys:String x:Key="L.WhitelistPickBtn">添加白名单程序</sys:String>
@@ -136,7 +135,6 @@
     <sys:String x:Key="L.HotkeySet">已设为 {0}。</sys:String>
     <sys:String x:Key="L.HotkeyWhitelistAdded">已加入白名单：{0}</sys:String>
     <sys:String x:Key="L.HotkeyWhitelistRemoved">已移出白名单：{0}</sys:String>
-    <sys:String x:Key="L.HotkeyWhitelistAddedEnabled">已启用白名单并加入：{0}</sys:String>
     <sys:String x:Key="L.HotkeyWhitelistSelf">当前前台是本程序，请先切到要操作的程序再按快捷键</sys:String>
     <sys:String x:Key="L.HotkeyWhitelistNoTarget">无法识别当前前台程序</sys:String>
     <sys:String x:Key="L.ElevateRestart">已以管理员身份重启，正在接管…</sys:String>
@@ -252,7 +250,8 @@
     <sys:String x:Key="L.GenFpsP2">倍率可以是小数：XeSS / FSR 用驱动标记精确识别，DLSS 用 Reflex 帧标记估算；识别不到时整项隐藏。</sys:String>
     <sys:String x:Key="L.GenFpsP3">没开帧生成时，数值与「真实帧」相同。</sys:String>
     <sys:String x:Key="L.TabMonitor">监控设置</sys:String>
-    <sys:String x:Key="L.TabCalendar">游戏日历</sys:String>
+    <sys:String x:Key="L.TabCalendar">日历总览</sys:String>
+    <sys:String x:Key="L.TabArchive">游戏档案</sys:String>
     <sys:String x:Key="L.CalendarHeatTitle">月度热力图</sys:String>
     <sys:String x:Key="L.CalendarPrevMonth">上一月</sys:String>
     <sys:String x:Key="L.CalendarNextMonth">下一月</sys:String>
@@ -301,5 +300,18 @@
     <sys:String x:Key="L.CalendarClearConfirm">确认清空？</sys:String>
     <sys:String x:Key="L.CalendarClearTip">清空全部已保存的游戏日历记录（正在游戏中的会话不受影响）；再点一次确认</sys:String>
     <sys:String x:Key="L.CalendarPruned">已按保留策略清理 {0} 条过期记录</sys:String>
+    <sys:String x:Key="L.ArchiveListTitle">游戏列表</sys:String>
+    <sys:String x:Key="L.ArchiveSortTip">按累计时长排序</sys:String>
+    <sys:String x:Key="L.ArchiveCountSummary">共 {0} 款 · 累计 {1}</sys:String>
+    <sys:String x:Key="L.ArchiveEmpty">还没有游戏档案</sys:String>
+    <sys:String x:Key="L.ArchivePickHint">选择左侧的游戏查看档案</sys:String>
+    <sys:String x:Key="L.ArchiveMonthTitle">{0} 的月历</sys:String>
+    <sys:String x:Key="L.ArchiveLegend">深浅 = 当天该游戏的时长</sys:String>
+    <sys:String x:Key="L.ArchiveTrendTitle">逐月走势</sys:String>
+    <sys:String x:Key="L.ArchiveTrendMonths">最近 {0} 个月</sys:String>
+    <sys:String x:Key="L.ArchiveNoRecord">没有记录</sys:String>
+    <sys:String x:Key="L.ArchiveSessionsTitle">最近会话</sys:String>
+    <sys:String x:Key="L.ArchiveSessionsPage">共 {0} 场  {1} / {2}</sys:String>
+    <sys:String x:Key="L.ArchiveSessionsEmpty">这款游戏还没有已收尾的会话</sys:String>
 
 </ResourceDictionary>

@@ -4472,16 +4472,14 @@ namespace HUDNote
             }
             else
             {
-                bool wasEnabled = _settings.WhitelistEnabled;
                 _settings.WhitelistProcesses = updated;
-                _settings.WhitelistEnabled = true;
-                message = UiText.F(wasEnabled ? "L.HotkeyWhitelistAdded" : "L.HotkeyWhitelistAddedEnabled", shown);
+                message = UiText.F("L.HotkeyWhitelistAdded", shown);
             }
 
             SettingsStore.Save(_settings);
             if (_host != null) _host.ApplySettings(_settings);
             if (_settingsWin != null)
-                _settingsWin.SyncWhitelist(_settings.WhitelistEnabled, _settings.WhitelistProcesses);
+                _settingsWin.SyncWhitelist(_settings.WhitelistProcesses);
 
             NotifyWhitelistHotkey(message, true);
         }

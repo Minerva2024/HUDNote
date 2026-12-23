@@ -595,9 +595,8 @@ namespace HUDNote.Services
             check("去重", ProcessWhitelist.Parse("game.exe, GAME, game").Length == 1,
                 ProcessWhitelist.Parse("game.exe, GAME, game").Length.ToString());
 
-            // 2) 默认开启 + 显式关闭后读回保持关闭
+            // 2) 白名单恒开（没有关闭入口）+ 桌面监控默认关闭
             var fresh = new AppSettings();
-            check("新用户默认开启白名单", fresh.WhitelistEnabled, "WhitelistEnabled=" + fresh.WhitelistEnabled);
             check("新用户空白名单默认不放行任何程序", !fresh.AllowsProcess("game"),
                 "AllowsProcess(game)=" + fresh.AllowsProcess("game"));
 
@@ -607,8 +606,11 @@ namespace HUDNote.Services
                 using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
                     return (AppSettings)ser.ReadObject(ms);
             };
-            var offAgain = AppSettings.Normalize(read("{\"ShowFps\":true,\"WhitelistEnabled\":false}"));
-            check("用户关掉后保存保持关闭", !offAgain.WhitelistEnabled, "WhitelistEnabled=" + offAgain.WhitelistEnabled);
+            check("白名单恒开（旧配置 WhitelistEnabled=false 不再放行）",
+                !AppSettings.Normalize(read("{\"ShowFps\":true,\"WhitelistEnabled\":false}")).AllowsProcess("game"), "");
+            check("桌面监控默认关闭", !fresh.DesktopMonitorEnabled, "DesktopMonitorEnabled=" + fresh.DesktopMonitorEnabled);
+            var monitorOn = AppSettings.Normalize(read("{\"ShowFps\":true,\"DesktopMonitorEnabled\":true}"));
+            check("桌面监控开启后读回保持开启", monitorOn.DesktopMonitorEnabled, "DesktopMonitorEnabled=" + monitorOn.DesktopMonitorEnabled);
 
             // 3) 名单写回/判定：加入名单后放行，其它程序仍拒
             var s = new AppSettings();
@@ -1930,6 +1932,261 @@ namespace HUDNote.Services
                 check("FormatDuration：3600/3720/86400 → 1 小时/1 小时 2 分/24 小时",
                     f3600 == "1 小时" && f3720 == "1 小时 2 分" && f86400 == "24 小时",
                     f3600 + " | " + f3720 + " | " + f86400);
+
+                // ===== v3.2.0：单游戏档案（GameCalendar / GameMonthlyTrend / GameSessionList）=====
+
+                // 10) GameCalendar：形状 / 逐日拆分 / 总时长 / HeatLevel 相对该游戏自己的最大日（不是全局最大）
+                var gcA = UsageCalendar.GameCalendar(listA, 2026, 12, "D:/Games/Alpha.exe", "Alpha", RunCountMode.ByStart);
+                bool gcShape = gcA.Days.Count == 31
+                    && gcA.Days[0].Date == new DateTime(2026, 12, 1) && gcA.Days[30].Date == new DateTime(2026, 12, 31)
+                    && gcA.Year == 2026 && gcA.Month == 12;
+                bool gcAllGamesEmpty = true;
+                for (int i = 0; i < gcA.Days.Count; i++) if (gcA.Days[i].Games != "") gcAllGamesEmpty = false;
+                check("GameCalendar：Days=31 首尾正确，12/1=7200/2次/Heat4、12/2=900/1次/Heat1、12/3 全 0；总 8100 / ActiveDays=2 / Runs=3；Games 全空（Heat 按该游戏自身最大日 7200，非全局 12/2 的 2700）",
+                    gcShape && gcAllGamesEmpty
+                    && Math.Abs(gcA.Days[0].DurationSec - 7200) < 0.01 && gcA.Days[0].Runs == 2 && gcA.Days[0].HeatLevel == 4
+                    && Math.Abs(gcA.Days[1].DurationSec - 900) < 0.01 && gcA.Days[1].Runs == 1 && gcA.Days[1].HeatLevel == 1
+                    && gcA.Days[2].DurationSec == 0 && gcA.Days[2].Runs == 0 && gcA.Days[2].HeatLevel == 0
+                    && Math.Abs(gcA.TotalDurationSec - 8100) < 0.01 && gcA.ActiveDays == 2 && gcA.Runs == 3,
+                    string.Format("d1={0:0.#}/{1}/h{2} d2={3:0.#}/{4}/h{5} total={6:0.#} active={7} runs={8}",
+                        gcA.Days[0].DurationSec, gcA.Days[0].Runs, gcA.Days[0].HeatLevel,
+                        gcA.Days[1].DurationSec, gcA.Days[1].Runs, gcA.Days[1].HeatLevel,
+                        gcA.TotalDurationSec, gcA.ActiveDays, gcA.Runs));
+
+                // 11) GameCalendar 跨零点：两天各 1800；ByStart 只算开始日，ByActiveDay 两日各 1 次
+                var gcCrossS = UsageCalendar.GameCalendar(crossSame, 2026, 12, "D:/Games/Alpha.exe", "Alpha", RunCountMode.ByStart);
+                var gcCrossA = UsageCalendar.GameCalendar(crossSame, 2026, 12, "D:/Games/Alpha.exe", "Alpha", RunCountMode.ByActiveDay);
+                check("GameCalendar 跨零点：12/10、12/11 各 1800（总 3600 / ActiveDays=2）；ByStart 次数 1/0 共 1；ByActiveDay 两日各 1 共 2；两日均 Heat4",
+                    Math.Abs(gcCrossS.Days[9].DurationSec - 1800) < 0.01 && Math.Abs(gcCrossS.Days[10].DurationSec - 1800) < 0.01
+                    && Math.Abs(gcCrossS.TotalDurationSec - 3600) < 0.01 && gcCrossS.ActiveDays == 2
+                    && gcCrossS.Days[9].Runs == 1 && gcCrossS.Days[10].Runs == 0 && gcCrossS.Runs == 1
+                    && gcCrossA.Days[9].Runs == 1 && gcCrossA.Days[10].Runs == 1 && gcCrossA.Runs == 2
+                    && Math.Abs(gcCrossA.TotalDurationSec - 3600) < 0.01
+                    && gcCrossS.Days[9].HeatLevel == 4 && gcCrossS.Days[10].HeatLevel == 4,
+                    string.Format("ByStart {0}/{1} 共{2}；ByActiveDay {3}/{4} 共{5}",
+                        gcCrossS.Days[9].Runs, gcCrossS.Days[10].Runs, gcCrossS.Runs,
+                        gcCrossA.Days[9].Runs, gcCrossA.Days[10].Runs, gcCrossA.Runs));
+
+                // 12) GameCalendar 不存在的游戏全 0；null 会话安全（平年 2 月 28 天 / 闰年 29 天）
+                var gcNone = UsageCalendar.GameCalendar(listA, 2026, 12, "D:/Games/Nope.exe", "Nope", RunCountMode.ByStart);
+                bool gcNoneZero = gcNone != null && gcNone.Days.Count == 31
+                    && gcNone.TotalDurationSec == 0 && gcNone.Runs == 0 && gcNone.ActiveDays == 0;
+                for (int i = 0; gcNoneZero && i < gcNone.Days.Count; i++)
+                {
+                    var d = gcNone.Days[i];
+                    if (d.Date != new DateTime(2026, 12, i + 1) || d.DurationSec != 0 || d.Runs != 0
+                        || d.HeatLevel != 0 || d.Games != "") gcNoneZero = false;
+                }
+                var gcNullFeb = UsageCalendar.GameCalendar(null, 2026, 2, "", "X", RunCountMode.ByActiveDay);
+                var gcNullLeap = UsageCalendar.GameCalendar(null, 2028, 2, "", "X", RunCountMode.ByActiveDay);
+                check("GameCalendar：不存在的游戏 → 整月全 0（Days 仍 31）；null 会话安全，2026-02=28 格 / 2028-02=29 格",
+                    gcNoneZero && gcNullFeb != null && gcNullFeb.Days.Count == 28 && gcNullFeb.TotalDurationSec == 0
+                    && gcNullFeb.Runs == 0 && gcNullFeb.ActiveDays == 0
+                    && gcNullLeap != null && gcNullLeap.Days.Count == 29 && gcNullLeap.TotalDurationSec == 0
+                    && gcNullLeap.Days[28].Date == new DateTime(2028, 2, 29),
+                    string.Format("none={0} 2026-02={1} 2028-02={2}", gcNone == null ? -1 : gcNone.Days.Count,
+                        gcNullFeb == null ? -1 : gcNullFeb.Days.Count, gcNullLeap == null ? -1 : gcNullLeap.Days.Count));
+
+                // 13) GameCalendar 身份匹配：带路径只按路径（忽略名字与大小写/空白）；空路径按规范化名合并
+                var gcPath = UsageCalendar.GameCalendar(idList, 2027, 5, "  d:/A/GAME.EXE  ", "随便写的名字", RunCountMode.ByStart);
+                var gcByName = UsageCalendar.GameCalendar(idList, 2027, 5, "   ", "GameY", RunCountMode.ByStart);
+                var gcByNameAlt = UsageCalendar.GameCalendar(idList, 2027, 5, "", "gamey.exe", RunCountMode.ByStart);
+                var gcNameNoPath = UsageCalendar.GameCalendar(idList, 2027, 5, "", "GameX", RunCountMode.ByStart);
+                check("GameCalendar 身份：传 (ExePath, Name) 仅按路径命中（大小写/空白无关，只中 A 的 3600 不混 B）；空路径按名合并 GameY+gamey.exe=3000/2次；空路径查带路径同名 GameX → 0",
+                    gcPath.Days.Count == 31 && Math.Abs(gcPath.TotalDurationSec - 3600) < 0.01 && gcPath.Runs == 1
+                    && Math.Abs(gcPath.Days[0].DurationSec - 3600) < 0.01 && gcPath.Days[0].Runs == 1 && gcPath.Days[0].HeatLevel == 4
+                    && gcPath.Days[1].DurationSec == 0
+                    && Math.Abs(gcByName.TotalDurationSec - 3000) < 0.01 && gcByName.Runs == 2 && gcByName.ActiveDays == 1
+                    && Math.Abs(gcByName.Days[1].DurationSec - 3000) < 0.01 && gcByName.Days[1].Runs == 2 && gcByName.Days[1].HeatLevel == 4
+                    && Math.Abs(gcByNameAlt.TotalDurationSec - 3000) < 0.01 && gcByNameAlt.Runs == 2
+                    && gcNameNoPath.TotalDurationSec == 0 && gcNameNoPath.Runs == 0,
+                    string.Format("path={0:0.#}/{1} byName={2:0.#}/{3} byNameAlt={4:0.#}/{5} nameNoPath={6:0.#}",
+                        gcPath.TotalDurationSec, gcPath.Runs, gcByName.TotalDurationSec, gcByName.Runs,
+                        gcByNameAlt.TotalDurationSec, gcByNameAlt.Runs, gcNameNoPath.TotalDurationSec));
+
+                // 14) GameCalendar 非法年月抛（同 Build）；9999-12 不溢出
+                bool threwGcMonth = false, threwGcYear = false, threwGcZero = false;
+                try { UsageCalendar.GameCalendar(null, 2026, 13, "a", "b", RunCountMode.ByStart); }
+                catch (ArgumentOutOfRangeException) { threwGcMonth = true; }
+                try { UsageCalendar.GameCalendar(null, 0, 1, "a", "b", RunCountMode.ByStart); }
+                catch (ArgumentOutOfRangeException) { threwGcYear = true; }
+                try { UsageCalendar.GameCalendar(null, 2026, 0, "a", "b", RunCountMode.ByActiveDay); }
+                catch (ArgumentOutOfRangeException) { threwGcZero = true; }
+                var gcMaxY = UsageCalendar.GameCalendar(listA, 9999, 12, "D:/Games/Alpha.exe", "Alpha", RunCountMode.ByStart);
+                check("GameCalendar：非法 2026-13 / 0000-01 / 2026-00 抛 ArgumentOutOfRangeException；9999-12 正常返回 31 格不溢出",
+                    threwGcMonth && threwGcYear && threwGcZero
+                    && gcMaxY != null && gcMaxY.Days.Count == 31 && gcMaxY.TotalDurationSec == 0 && gcMaxY.Runs == 0
+                    && gcMaxY.Days[30].Date == new DateTime(9999, 12, 31),
+                    "13抛=" + threwGcMonth + " 年0抛=" + threwGcYear + " 月0抛=" + threwGcZero);
+
+                // 15) GameMonthlyTrend：长度 / 新→旧顺序 / 无记录月零填充
+                var trA = UsageCalendar.GameMonthlyTrend(listA, 2026, 12, 3, "D:/Games/Alpha.exe", "Alpha", RunCountMode.ByStart);
+                check("GameMonthlyTrend：长度=3，新→旧 [2026-12=8100/3次, 2026-11=0, 2026-10=0]，无记录月零填充",
+                    trA != null && trA.Count == 3
+                    && trA[0].Year == 2026 && trA[0].Month == 12 && Math.Abs(trA[0].DurationSec - 8100) < 0.01 && trA[0].Runs == 3
+                    && trA[1].Year == 2026 && trA[1].Month == 11 && trA[1].DurationSec == 0 && trA[1].Runs == 0
+                    && trA[2].Year == 2026 && trA[2].Month == 10 && trA[2].DurationSec == 0 && trA[2].Runs == 0,
+                    trA == null || trA.Count != 3 ? "count=" + (trA == null ? -1 : trA.Count)
+                        : string.Format("[{0:0000}-{1:00} {2:0.#}/{3}, {4:0000}-{5:00} {6:0.#}/{7}, {8:0000}-{9:00} {10:0.#}/{11}]",
+                            trA[0].Year, trA[0].Month, trA[0].DurationSec, trA[0].Runs,
+                            trA[1].Year, trA[1].Month, trA[1].DurationSec, trA[1].Runs,
+                            trA[2].Year, trA[2].Month, trA[2].DurationSec, trA[2].Runs));
+
+                // 16) GameMonthlyTrend：跨月会话分月计入 + 终点跨年（month=1）+ 两种 mode 的 Runs
+                var trWinS = UsageCalendar.GameMonthlyTrend(winList, 2026, 1, 3, "D:/Games/Win.exe", "WinGame", RunCountMode.ByStart);
+                var trWinA = UsageCalendar.GameMonthlyTrend(winList, 2026, 1, 3, "D:/Games/Win.exe", "WinGame", RunCountMode.ByActiveDay);
+                bool trWinSOk = trWinS != null && trWinS.Count == 3
+                    && trWinS[0].Year == 2026 && trWinS[0].Month == 1 && Math.Abs(trWinS[0].DurationSec - 3600) < 0.01 && trWinS[0].Runs == 1
+                    && trWinS[1].Year == 2025 && trWinS[1].Month == 12 && Math.Abs(trWinS[1].DurationSec - 1200) < 0.01 && trWinS[1].Runs == 1
+                    && trWinS[2].Year == 2025 && trWinS[2].Month == 11 && trWinS[2].DurationSec == 0 && trWinS[2].Runs == 0;
+                bool trWinAOk = trWinA != null && trWinA.Count == 3
+                    && trWinA[0].Year == 2026 && trWinA[0].Month == 1 && Math.Abs(trWinA[0].DurationSec - 3600) < 0.01 && trWinA[0].Runs == 2
+                    && trWinA[1].Year == 2025 && trWinA[1].Month == 12 && Math.Abs(trWinA[1].DurationSec - 1200) < 0.01 && trWinA[1].Runs == 1
+                    && trWinA[2].Year == 2025 && trWinA[2].Month == 11 && trWinA[2].DurationSec == 0 && trWinA[2].Runs == 0;
+                check("GameMonthlyTrend 跨年：终点 2026-01 往前 3 月 → [2026-01 3600, 2025-12 1200, 2025-11 0]；跨月会话分月计入；ByStart 1/1，ByActiveDay 2/1",
+                    trWinSOk && trWinAOk,
+                    "ByStart=" + (trWinS == null || trWinS.Count != 3 ? "?" : string.Format("{0:0.#}/{1},{2:0.#}/{3}", trWinS[0].DurationSec, trWinS[0].Runs, trWinS[1].DurationSec, trWinS[1].Runs))
+                    + " ByActiveDay=" + (trWinA == null || trWinA.Count != 3 ? "?" : string.Format("{0:0.#}/{1},{2:0.#}/{3}", trWinA[0].DurationSec, trWinA[0].Runs, trWinA[1].DurationSec, trWinA[1].Runs)));
+
+                // 17) GameMonthlyTrend：months<=0 空 / 非法年月抛 / null 会话零填充
+                var trZeroM = UsageCalendar.GameMonthlyTrend(listA, 2026, 12, 0, "D:/Games/Alpha.exe", "Alpha", RunCountMode.ByStart);
+                var trNegM = UsageCalendar.GameMonthlyTrend(listA, 2026, 12, -5, "D:/Games/Alpha.exe", "Alpha", RunCountMode.ByActiveDay);
+                var trNull = UsageCalendar.GameMonthlyTrend(null, 2026, 1, 2, "a.exe", "a", RunCountMode.ByActiveDay);
+                bool threwTrMonth = false, threwTrYear = false;
+                try { UsageCalendar.GameMonthlyTrend(null, 2026, 13, 3, "a", "b", RunCountMode.ByStart); }
+                catch (ArgumentOutOfRangeException) { threwTrMonth = true; }
+                try { UsageCalendar.GameMonthlyTrend(null, 0, 1, 3, "a", "b", RunCountMode.ByStart); }
+                catch (ArgumentOutOfRangeException) { threwTrYear = true; }
+                check("GameMonthlyTrend：months=0 / -5 返回空列表；非法 2026-13 / 0000-01 抛；null 会话 → 长度 2 的零值 [2026-01, 2025-12]",
+                    trZeroM != null && trZeroM.Count == 0 && trNegM != null && trNegM.Count == 0
+                    && threwTrMonth && threwTrYear
+                    && trNull != null && trNull.Count == 2
+                    && trNull[0].Year == 2026 && trNull[0].Month == 1 && trNull[0].DurationSec == 0 && trNull[0].Runs == 0
+                    && trNull[1].Year == 2025 && trNull[1].Month == 12 && trNull[1].DurationSec == 0 && trNull[1].Runs == 0,
+                    string.Format("zero={0} neg={1} nullCount={2} 抛={3}/{4}",
+                        trZeroM == null ? -1 : trZeroM.Count, trNegM == null ? -1 : trNegM.Count,
+                        trNull == null ? -1 : trNull.Count, threwTrMonth, threwTrYear));
+
+                // 18) 与 GameStats 月度汇总对齐：对每个游戏 detail/trend[0] 的 Duration/Runs 都等于 GameStats（两种 mode）
+                bool calAlign = true;
+                string calAlignWhy = "";
+                Action<IList<UsageSession>, int, int> alignMonth = (src, ay, am) =>
+                {
+                    for (int mi = 0; mi < 2; mi++)
+                    {
+                        RunCountMode md = mi == 0 ? RunCountMode.ByStart : RunCountMode.ByActiveDay;
+                        var stats = UsageCalendar.GameStats(src, ay, am, StatsRange.Month, md);
+                        for (int gi = 0; gi < stats.Count; gi++)
+                        {
+                            var g = stats[gi];
+                            var det = UsageCalendar.GameCalendar(src, ay, am, g.ExePath, g.Name, md);
+                            var tr = UsageCalendar.GameMonthlyTrend(src, ay, am, 1, g.ExePath, g.Name, md);
+                            double daySum = 0;
+                            for (int di = 0; di < det.Days.Count; di++) daySum += det.Days[di].DurationSec;
+                            bool ok = Math.Abs(det.TotalDurationSec - g.DurationSec) < 0.01
+                                && Math.Abs(daySum - g.DurationSec) < 0.01
+                                && det.Runs == g.Runs
+                                && tr != null && tr.Count == 1 && tr[0].Year == ay && tr[0].Month == am
+                                && Math.Abs(tr[0].DurationSec - g.DurationSec) < 0.01 && tr[0].Runs == g.Runs
+                                && Math.Abs(det.TotalDurationSec - tr[0].DurationSec) < 0.01 && det.Runs == tr[0].Runs;
+                            if (!ok)
+                            {
+                                calAlign = false;
+                                if (calAlignWhy.Length == 0)
+                                    calAlignWhy = string.Format("{0:0000}-{1:00} {2} {3} stats={4:0.#}/{5} detail={6:0.#}/{7} trend={8:0.#}/{9}",
+                                        ay, am, g.Name, md, g.DurationSec, g.Runs, det.TotalDurationSec, det.Runs,
+                                        tr != null && tr.Count > 0 ? tr[0].DurationSec : -1, tr != null && tr.Count > 0 ? tr[0].Runs : -1);
+                            }
+                        }
+                    }
+                };
+                alignMonth(listA, 2026, 12);
+                alignMonth(chList, 2027, 8);
+                alignMonth(winList, 2026, 1);
+                alignMonth(idList, 2027, 5);
+                check("对齐 GameStats：listA/chList/winList/idList 两种 mode 下，每个游戏的 GameCalendar 逐日之和/合计时长/Runs 与 GameMonthlyTrend[0] 均等于 GameStats 月度汇总",
+                    calAlign, calAlignWhy.Length == 0 ? "全部一致" : calAlignWhy);
+
+                // 19) 年份边界防溢出：0001-01 往前下溢按 0001-01 零值占位；9999-12 往前 120 个月精确
+                var trMin = UsageCalendar.GameMonthlyTrend(null, 1, 1, 3, "X.exe", "X", RunCountMode.ByStart);
+                bool trMinOk = trMin != null && trMin.Count == 3;
+                for (int i = 0; trMinOk && i < trMin.Count; i++)
+                {
+                    if (trMin[i].Year != 1 || trMin[i].Month != 1 || trMin[i].DurationSec != 0 || trMin[i].Runs != 0)
+                        trMinOk = false;
+                }
+                var trMax = UsageCalendar.GameMonthlyTrend(null, 9999, 12, 120, "X.exe", "X", RunCountMode.ByActiveDay);
+                bool trMaxOk = trMax != null && trMax.Count == 120
+                    && trMax[0].Year == 9999 && trMax[0].Month == 12
+                    && trMax[1].Year == 9999 && trMax[1].Month == 11
+                    && trMax[119].Year == 9990 && trMax[119].Month == 1
+                    && trMax[0].DurationSec == 0 && trMax[119].Runs == 0;
+                check("GameMonthlyTrend 边界：0001-01 往前 3 个月不抛、长度 3 且全为 0001-01 零值；9999-12 往前 120 个月长度 120，[0]=9999-12、[1]=9999-11、[119]=9990-01",
+                    trMinOk && trMaxOk,
+                    string.Format("minCount={0} minOk={1} maxCount={2} maxFirst={3} maxLast={4}",
+                        trMin == null ? -1 : trMin.Count, trMinOk, trMax == null ? -1 : trMax.Count,
+                        trMax == null || trMax.Count == 0 ? "-" : trMax[0].Year + "-" + trMax[0].Month,
+                        trMax == null || trMax.Count < 120 ? "-" : trMax[trMax.Count - 1].Year + "-" + trMax[trMax.Count - 1].Month));
+
+                // 20) GameSessionList：只返回该游戏 + 按开始时间倒序（最新在前）+ 返回原对象引用
+                var slA = UsageCalendar.GameSessionList(listA, "D:/Games/Alpha.exe", "Alpha");
+                bool slOrderOk = slA != null && slA.Count == 3
+                    && ReferenceEquals(slA[0], listA[3]) && ReferenceEquals(slA[1], listA[1]) && ReferenceEquals(slA[2], listA[0]);
+                check("GameSessionList：只返回 Alpha 的 3 场（不含 Beta），按开始时间降序 12/2 21:00 → 12/1 12:00 → 12/1 10:00，且为原对象引用",
+                    slOrderOk,
+                    slA == null ? "null" : string.Format("count={0} 首={1} 尾={2}", slA.Count,
+                        slA.Count > 0 ? slA[0].StartLocal : "-", slA.Count > 0 ? slA[slA.Count - 1].StartLocal : "-"));
+
+                // 21) GameSessionList：解析失败排最后且保持相对顺序；脏时长（0/NaN/Infinity）/null 项/别的游戏跳过；不改原列表
+                var sessOrder = new List<UsageSession>
+                {
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "not-a-date", EndLocal = "", DurationSec = 100 },
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "2026-12-03 10:00:00", EndLocal = "2026-12-03 10:10:00", DurationSec = 100 },
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "", EndLocal = "", DurationSec = 100 },
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "2026-12-05 10:00:00", EndLocal = "2026-12-05 10:10:00", DurationSec = 100 },
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "2026-12-01 10:00:00", EndLocal = "2026-12-01 10:10:00", DurationSec = 100 },
+                    new UsageSession { ExePath = "D:/Games/Other.exe", Name = "Other", StartLocal = "2026-12-09 10:00:00", EndLocal = "2026-12-09 10:10:00", DurationSec = 100 },
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "2026-12-02 10:00:00", EndLocal = "2026-12-02 10:10:00", DurationSec = 0 },
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "2026-12-02 10:00:00", EndLocal = "2026-12-02 10:10:00", DurationSec = double.NaN },
+                    new UsageSession { ExePath = "D:/Games/Order.exe", Name = "Order", StartLocal = "2026-12-02 10:00:00", EndLocal = "2026-12-02 10:10:00", DurationSec = double.PositiveInfinity },
+                    null
+                };
+                var slOrd = UsageCalendar.GameSessionList(sessOrder, "D:/Games/Order.exe", "Order");
+                bool slOrdOk = slOrd != null && slOrd.Count == 5
+                    && ReferenceEquals(slOrd[0], sessOrder[3]) && slOrd[0].StartLocal == "2026-12-05 10:00:00"
+                    && ReferenceEquals(slOrd[1], sessOrder[1]) && slOrd[1].StartLocal == "2026-12-03 10:00:00"
+                    && ReferenceEquals(slOrd[2], sessOrder[4]) && slOrd[2].StartLocal == "2026-12-01 10:00:00"
+                    && ReferenceEquals(slOrd[3], sessOrder[0]) && slOrd[3].StartLocal == "not-a-date"
+                    && ReferenceEquals(slOrd[4], sessOrder[2]) && slOrd[4].StartLocal == "";
+                bool sessOrderSrcOk = sessOrder.Count == 10
+                    && sessOrder[0].StartLocal == "not-a-date" && sessOrder[1].StartLocal == "2026-12-03 10:00:00"
+                    && sessOrder[4].StartLocal == "2026-12-01 10:00:00" && sessOrder[3].StartLocal == "2026-12-05 10:00:00"
+                    && sessOrder[6].DurationSec == 0;
+                check("GameSessionList：降序 12/05→12/03→12/01，解析失败（not-a-date、空串）排最后且保持原相对顺序；0/NaN/Infinity/null/别的游戏跳过；原列表顺序与内容不变",
+                    slOrdOk && sessOrderSrcOk,
+                    slOrd == null ? "null" : string.Format("count={0} 顺序={1} 原列表未变={2}", slOrd.Count,
+                        slOrd.Count == 5 ? slOrd[0].StartLocal + " > " + slOrd[1].StartLocal + " > " + slOrd[2].StartLocal + " > " + slOrd[3].StartLocal + " > (" + slOrd[4].StartLocal + ")" : "?",
+                        sessOrderSrcOk));
+
+                // 22) GameSessionList：跨零点/跨月会话整场只出现一次（不拆分、不去重丢场），原对象字段不被改写
+                var slCross = UsageCalendar.GameSessionList(crossSame, "D:/Games/Alpha.exe", "Alpha");
+                var slSpan = UsageCalendar.GameSessionList(crossMonth, "D:/Games/Gamma.exe", "Gamma");
+                check("GameSessionList：跨零点会话整场只 1 条（3600s，起止时间不变）；跨月会话整场只 1 条（3000s，起止时间不变）",
+                    slCross != null && slCross.Count == 1 && ReferenceEquals(slCross[0], crossSame[0])
+                    && crossSame[0].DurationSec == 3600 && crossSame[0].StartLocal == "2026-12-10 23:30:00" && crossSame[0].EndLocal == "2026-12-11 00:30:00"
+                    && slSpan != null && slSpan.Count == 1 && ReferenceEquals(slSpan[0], crossMonth[0])
+                    && crossMonth[0].DurationSec == 3000 && crossMonth[0].StartLocal == "2027-01-31 23:40:00" && crossMonth[0].EndLocal == "2027-02-01 00:30:00",
+                    string.Format("crossSame={0} crossMonth={1}", slCross == null ? -1 : slCross.Count, slSpan == null ? -1 : slSpan.Count));
+
+                // 23) GameSessionList：null 输入 / 无匹配 / 全 null 项均安全返回空列表
+                var slNull = UsageCalendar.GameSessionList(null, "a.exe", "a");
+                var slNoHit = UsageCalendar.GameSessionList(listA, "D:/Games/Nope.exe", "Nope");
+                var slNullItems = UsageCalendar.GameSessionList(new List<UsageSession> { null, null }, "", "");
+                check("GameSessionList：sessions=null 返回空列表（非 null）、无匹配返回空、列表全 null 项安全",
+                    slNull != null && slNull.Count == 0 && slNoHit != null && slNoHit.Count == 0
+                    && slNullItems != null && slNullItems.Count == 0,
+                    string.Format("{0}/{1}/{2}", slNull == null ? -1 : slNull.Count, slNoHit == null ? -1 : slNoHit.Count,
+                        slNullItems == null ? -1 : slNullItems.Count));
             }
             catch (Exception ex)
             {
@@ -1969,12 +2226,12 @@ namespace HUDNote.Services
             var cfg = SettingsStore.Load();
             w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}",
                 cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp));
-            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 生成帧={11} CPU功耗={12} GPU功耗={13} 跟随采集目标={14} 白名单={15}",
+            w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 生成帧={11} CPU功耗={12} GPU功耗={13} 跟随采集目标={14} 桌面监控={15}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
                 OnOff(cfg.ShowCpuTemp), OnOff(cfg.ShowGpuTemp), OnOff(cfg.ShowClock), OnOff(cfg.ShowUptime),
                 OnOff(cfg.ShowGenFps), OnOff(cfg.ShowCpuPower), OnOff(cfg.ShowGpuPower),
-                OnOff(cfg.FollowTargetWindow), OnOff(cfg.WhitelistEnabled)));
+                OnOff(cfg.FollowTargetWindow), OnOff(cfg.DesktopMonitorEnabled)));
             w("配置来源: " + (File.Exists(SettingsStore.FilePath) ? SettingsStore.FilePath : "无配置文件（首启默认值）"));
             RunSettingsMigrationChecks(w);
             RunV12SettingsChecks(w);

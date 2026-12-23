@@ -165,6 +165,9 @@ namespace HUDNote.Services
         // 前台在白名单内时主显示目标是前台程序，否则沿用上一个主目标（后台继续采集与计时）。
         private int _primaryPid;
         private string _primaryName = "";
+        // v3.2.0 桌面监控：白名单没有运行中的游戏时临时盯住的桌面程序（仅显示/采集，不进账本）
+        private int _desktopPid;
+        private string _desktopName = "";
         private List<RunningApp> _wlTargets = new List<RunningApp>();
         // v3.0.0 会话账本：与采集目标同一份名单驱动（采样线程独占 Tick/CloseAll）
         private UsageRecorder _usage = new UsageRecorder();
@@ -381,6 +384,8 @@ namespace HUDNote.Services
             catch (Exception) { }
             _lastTargets = new List<CaptureTarget>();
             _usage = new UsageRecorder();
+            _desktopPid = 0;
+            _desktopName = "";
 
             _stop = false;
             _thread = new Thread(Loop) { IsBackground = true, Name = "HUDNote.Sampler" };
@@ -1104,43 +1109,23 @@ namespace HUDNote.Services
         ///   · 本程序窗口在前台（fgPid=0）时保持上一次的浮窗放行状态。
         /// </summary>
         /// <summary>设置采集目标并同步一份给会话账本：目标变化 = 会话起止的唯一来源。</summary>
+        private void SetCaptureTargets(List<CaptureTarget> frameTargets, List<CaptureTarget> ledgerTargets)
+        {
+            Frames.SetTargets(frameTargets);
+            _lastTargets = ledgerTargets != null ? new List<CaptureTarget>(ledgerTargets) : new List<CaptureTarget>();
+        }
+
         private void SetCaptureTargets(List<CaptureTarget> targets)
         {
-            Frames.SetTargets(targets);
-            _lastTargets = targets != null ? new List<CaptureTarget>(targets) : new List<CaptureTarget>();
+            SetCaptureTargets(targets, targets);
         }
 
         private void ApplyWhitelist(AppSettings s, int fgPid)
         {
-            bool enabled = s != null && s.WhitelistEnabled;
             string list = s != null ? (s.WhitelistProcesses ?? "") : "";
+            bool desktop = s != null && s.DesktopMonitorEnabled;
 
-            if (!enabled)
-            {
-                // 功能关闭：全部放行，只跟随前台单目标；把白名单暂停过的帧采集恢复回来
-                _whitelistAllowed = true;
-                _wlCacheAt = -999;          // 下次开启白名单时强制重扫
-                ResumeFramesIfPausedByWhitelist();
-                if (fgPid > 0)
-                {
-                    string name = ForegroundWatcher.ProcessNameOf(fgPid);
-                    _primaryPid = fgPid;
-                    _primaryName = name;
-                    SetCaptureTargets(new List<CaptureTarget> { new CaptureTarget { Pid = fgPid, Name = name } });
-                }
-                else if (_primaryPid > 0)
-                {
-                    // 自己在前台（设置面板 / 浮窗）：保持上一个采集目标
-                    SetCaptureTargets(new List<CaptureTarget> { new CaptureTarget { Pid = _primaryPid, Name = _primaryName } });
-                }
-                else
-                {
-                    SetCaptureTargets(null);
-                }
-                return;
-            }
-
-            // 白名单开启：每秒重扫一次「正在运行且有窗口的白名单程序」，名单变化立即重扫
+            // 白名单恒开（v3.2.0 起没有关闭入口）：每秒重扫一次「正在运行且有窗口的白名单程序」，名单变化立即重扫
             double now = NowSec();
             if (_wlCacheList != list || now - _wlCacheAt >= 1.0)
             {
@@ -1166,14 +1151,36 @@ namespace HUDNote.Services
 
             if (_wlTargets.Count == 0 && !(fgPid > 0 && fgAllowed))
             {
-                // 白名单内没有任何运行中的程序：暂停采集、隐藏浮窗
+                // 桌面监控：白名单内没有任何运行中的游戏时，只盯当前前台桌面程序（含资源管理器）。
+                // 采集与显示照常，但不进账本（ledgerTargets 为空）；白名单游戏一启动就走下面的白名单模式。
+                if (desktop)
+                {
+                    int dp; string dn;
+                    if (fgPid > 0) { dp = fgPid; dn = fgName; _desktopPid = dp; _desktopName = dn; }
+                    else { dp = _desktopPid; dn = _desktopName; }
+                    if (dp > 0)
+                    {
+                        _primaryPid = dp;
+                        _primaryName = dn;
+                        _whitelistAllowed = true;
+                        var deskTargets = new List<CaptureTarget> { new CaptureTarget { Pid = dp, Name = dn } };
+                        SetCaptureTargets(deskTargets, new List<CaptureTarget>());
+                        ResumeFramesIfPausedByWhitelist();
+                        return;
+                    }
+                }
+                // 白名单内没有任何运行中的程序且无桌面监控目标：暂停采集、隐藏浮窗
+                _desktopPid = 0;
+                _desktopName = "";
                 _whitelistAllowed = false;
                 _primaryPid = 0;
                 _primaryName = "";
-                SetCaptureTargets(null);
+                SetCaptureTargets(null, new List<CaptureTarget>());
                 PauseFramesForWhitelist();
                 return;
             }
+            _desktopPid = 0;
+            _desktopName = "";
 
             // 前台白名单程序可能在 1 秒扫描窗口内刚启动：直接补进目标集合
             if (fgPid > 0 && fgAllowed)

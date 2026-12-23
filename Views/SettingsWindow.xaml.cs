@@ -1954,7 +1954,7 @@ namespace HUDNote.Views
         /// </summary>
         public System.Windows.FrameworkElement[] BehaviorSwitches()
         {
-            return new System.Windows.FrameworkElement[] { ChkStartup, ChkTray, ChkFollowTarget, ChkWhitelist };
+            return new System.Windows.FrameworkElement[] { ChkStartup, ChkTray, ChkFollowTarget, ChkDesktopMonitor };
         }
 
         /// <summary>诊断用：底栏（关于 / 恢复默认 / 完成）。</summary>
@@ -2123,7 +2123,7 @@ namespace HUDNote.Views
 
             ChkTray.IsChecked = _s.ShowTrayIcon;
             ChkFollowTarget.IsChecked = _s.FollowTargetWindow;
-            ChkWhitelist.IsChecked = _s.WhitelistEnabled;
+            ChkDesktopMonitor.IsChecked = _s.DesktopMonitorEnabled;
             ShowHotkey(_s.Hotkey, false, null);
             SetPositionMode(-1);
 
@@ -2143,9 +2143,19 @@ namespace HUDNote.Views
             CalRet24.IsChecked = rm == 24;
             CalRetAll.IsChecked = !(rm == 6 || rm == 12 || rm == 24);
 
-            // v3.2.x：游戏统计区间每次 Bind 回到「本月」
+            // v3.2.x：游戏统计区间每次 Bind 回到「本月」；档案页回到默认未选、首月为本月
             _calStatsRange = StatsRange.Month;
             CalRangeMonth.IsChecked = true;
+            _archivePage = 0;
+            _archSessPage = 0;
+            _archSelExe = "";
+            _archSelName = "";
+            _archHasSel = false;
+            _archiveMonthYear = 0;
+            _archiveMonthMonth = 0;
+            _archiveAll = new List<UsageSession>();
+            _archiveGames = new List<GameMonthStat>();
+            _archSessions = new List<UsageSession>();
 
             _overlayVisible = _s.OverlayVisible;
             _loading = false;
@@ -2184,18 +2194,12 @@ namespace HUDNote.Views
 
         /// <summary>
         /// 外部（全局白名单快捷键）改了白名单后同步面板内部状态。
-        /// 不同步的话，面板里下一次任何改动都会用打开时的旧快照把名单覆盖回去；
-        /// 「启用白名单」勾选框也要跟着变，否则用户看到的还是按快捷键之前的状态。
+        /// 不同步的话，面板里下一次任何改动都会用打开时的旧快照把名单覆盖回去。
+        /// 白名单恒开（v3.2.x），只需回写名单。
         /// </summary>
-        public void SyncWhitelist(bool enabled, string processes)
+        public void SyncWhitelist(string processes)
         {
-            _s.WhitelistEnabled = enabled;
             _s.WhitelistProcesses = processes ?? "";
-            if (ChkWhitelist == null) return;
-            bool oldLoading = _loading;
-            _loading = true;
-            try { ChkWhitelist.IsChecked = enabled; }
-            finally { _loading = oldLoading; }
         }
 
         /// <summary>诊断用：托盘开关此刻是否可操作。</summary>
@@ -2428,7 +2432,7 @@ namespace HUDNote.Views
             if (picked != null) _s.TextColor = picked;
             _s.ShowTrayIcon = ChkTray.IsChecked == true;
             _s.FollowTargetWindow = ChkFollowTarget.IsChecked == true;
-            _s.WhitelistEnabled = ChkWhitelist.IsChecked == true;
+            _s.DesktopMonitorEnabled = ChkDesktopMonitor.IsChecked == true;
             // WhitelistProcesses 由两个白名单按钮直接写进 _s（不再有输入框，不能在这里覆盖）
             _s.StartWithWindows = ChkStartup.IsChecked == true;
             // ItemOrder / NameXxx 不在这里读：它们由拖动与改名事件直接写进 _s，
@@ -3045,7 +3049,7 @@ namespace HUDNote.Views
         private int _calYear = DateTime.Now.Year;
         private int _calMonth = DateTime.Now.Month;
         private RunCountMode _calMode = RunCountMode.ByStart;
-        private bool _calendarShown;
+        private int _activeTab;                // 0 监控设置 / 1 日历总览 / 2 游戏档案
         private MonthSummary _lastCalSummary;
         private List<UsageSession> _lastCalSessions = new List<UsageSession>();
         private StatsRange _calStatsRange = StatsRange.Month;
@@ -3053,25 +3057,28 @@ namespace HUDNote.Views
         private DateTime _calClearArmedUntil = DateTime.MinValue;
         private DispatcherTimer _calClearTimer;
 
-        /// <summary>标题栏主 Tab 切换：监控设置 ↔ 游戏日历（只改两块内容的可见性，不新建窗口）。</summary>
+        /// <summary>标题栏主 Tab 切换：监控设置 / 日历总览 / 游戏档案（只改三块内容的可见性，不新建窗口）。</summary>
         private void OnTabChecked(object sender, RoutedEventArgs e)
         {
-            if (TabCalendar == null || ContentRoot == null) return;
-            bool showCalendar = TabCalendarBtn != null && TabCalendarBtn.IsChecked == true;
-            if (showCalendar == _calendarShown) return;
-            _calendarShown = showCalendar;
+            if (TabArchive == null || TabCalendar == null || ContentRoot == null) return;
+            int tab = TabArchiveBtn != null && TabArchiveBtn.IsChecked == true ? 2
+                    : TabCalendarBtn != null && TabCalendarBtn.IsChecked == true ? 1 : 0;
+            if (tab == _activeTab) return;
+            _activeTab = tab;
             if (!string.IsNullOrEmpty(_activeNameKey)) CloseNamePopup(_activeNameKey);
             CancelDrag();
-            TabCalendar.Visibility = showCalendar ? Visibility.Visible : Visibility.Collapsed;
-            ContentRoot.Visibility = showCalendar ? Visibility.Collapsed : Visibility.Visible;
-            if (showCalendar) RefreshCalendar();
+            ContentRoot.Visibility = tab == 0 ? Visibility.Visible : Visibility.Collapsed;
+            TabCalendar.Visibility = tab == 1 ? Visibility.Visible : Visibility.Collapsed;
+            TabArchive.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
+            if (tab == 1) RefreshCalendar();
+            if (tab == 2) RefreshArchive();
             UpdateLayout();
             SyncMinHeightToContent();
         }
 
         private void OnCalendarModeChanged(object sender, RoutedEventArgs e)
         {
-            if (CalModeStart == null || CalModeActive == null || !_calendarShown) return;
+            if (CalModeStart == null || CalModeActive == null || _activeTab != 1) return;
             _calMode = CalModeActive.IsChecked == true ? RunCountMode.ByActiveDay : RunCountMode.ByStart;
             RefreshCalendar();
         }
@@ -3311,7 +3318,7 @@ namespace HUDNote.Views
             _calStatsRange = CalRange3M.IsChecked == true ? StatsRange.Last3Months
                           : CalRangeYear.IsChecked == true ? StatsRange.Year
                           : CalRangeAll.IsChecked == true ? StatsRange.All : StatsRange.Month;
-            if (_calendarShown && _lastCalSummary != null) BuildCalStats(_lastCalSummary);
+            if (_activeTab == 1 && _lastCalSummary != null) BuildCalStats(_lastCalSummary);
         }
 
         // ---- v3.2.0：按日期明细回看 + 记录保留 / 清空 ----
@@ -3523,7 +3530,7 @@ namespace HUDNote.Views
         {
             if (TabCalendarBtn == null) return;
             TabCalendarBtn.IsChecked = true;
-            if (!_calendarShown) OnTabChecked(TabCalendarBtn, null);
+            if (_activeTab != 1) OnTabChecked(TabCalendarBtn, null);
             UpdateLayout();
         }
 
@@ -3541,7 +3548,7 @@ namespace HUDNote.Views
         /// <summary>诊断用：打开某一天的明细（等同点热力图格子）；date 不在当前显示月份时先切过去。</summary>
         public void ShowCalendarDayForAudit(DateTime date)
         {
-            if (!_calendarShown) ShowCalendarForAudit();
+            if (_activeTab != 1) ShowCalendarForAudit();
             if (date.Year != _calYear || date.Month != _calMonth)
             {
                 _calYear = date.Year;
@@ -3573,7 +3580,8 @@ namespace HUDNote.Views
         {
             var sb = new System.Text.StringBuilder();
             sb.AppendLine(string.Format("tab={0}  window={1:0.0} x {2:0.0}  min={3:0.0} x {4:0.0}  needH={5:0.0}",
-                _calendarShown ? "calendar" : "monitor", ActualWidth, ActualHeight, MinWidth, MinHeight,
+                _activeTab == 1 ? "calendar" : _activeTab == 2 ? "archive" : "monitor",
+                ActualWidth, ActualHeight, MinWidth, MinHeight,
                 MeasureContentHeight().Height));
             sb.AppendLine(string.Format("month={0}  total={1}  runs={2}  days={3}  mode={4}",
                 TxtCalMonth.Text, TxtCalTotalDur.Text, TxtCalRuns.Text, TxtCalDays.Text,
@@ -3586,6 +3594,615 @@ namespace HUDNote.Views
             bool ok = gridBottom <= cardBottom + 1.0 && cardBottom <= ActualHeight + 1.0 && calRight <= ActualWidth + 1.0;
             sb.AppendLine(string.Format("bounds: gridBottom={0:0.0} cardBottom={1:0.0} windowH={2:0.0}  calendarRight={3:0.0} windowW={4:0.0} => {5}",
                 gridBottom, cardBottom, ActualHeight, calRight, ActualWidth, ok ? "OK" : "FAIL"));
+            return sb.ToString();
+        }
+
+        // ================= v3.2.0 第三页：游戏档案 =================
+
+        private const int ArchivePageSize = 8;
+        private const int ArchiveSessionPageSize = 4;
+        private const int ArchiveTrendMonths = 6;
+        private List<UsageSession> _archiveAll = new List<UsageSession>();
+        private List<GameMonthStat> _archiveGames = new List<GameMonthStat>();
+        private int _archivePage;
+        private string _archSelExe = "";
+        private string _archSelName = "";
+        private bool _archHasSel;
+        private int _archiveMonthYear;
+        private int _archiveMonthMonth;
+        private List<UsageSession> _archSessions = new List<UsageSession>();
+        private int _archSessPage;
+
+        private static bool SameArchiveGame(string exeA, string nameA, string exeB, string nameB)
+        {
+            string ea = (exeA ?? "").Trim(), eb = (exeB ?? "").Trim();
+            if (ea.Length > 0 || eb.Length > 0) return string.Equals(ea, eb, StringComparison.OrdinalIgnoreCase);
+            return ProcessWhitelist.Normalize(nameA) == ProcessWhitelist.Normalize(nameB);
+        }
+
+        private void RefreshArchive()
+        {
+            if (ArchiveGameHost == null) return;
+            List<UsageSession> all;
+            try { all = UsageStore.ReadSessions(); }
+            catch (Exception) { all = new List<UsageSession>(); }
+            _archiveAll = all;
+            List<GameMonthStat> games;
+            try
+            {
+                games = UsageCalendar.GameStats(all, DateTime.Today.Year, DateTime.Today.Month, StatsRange.All, _calMode);
+            }
+            catch (Exception) { games = new List<GameMonthStat>(); }
+            _archiveGames = games;
+
+            int sel = -1;
+            for (int i = 0; i < games.Count; i++)
+                if (SameArchiveGame(games[i].ExePath, games[i].Name, _archSelExe, _archSelName)) { sel = i; break; }
+            if (sel < 0)
+            {
+                sel = games.Count > 0 ? 0 : -1;
+                _archSelExe = sel >= 0 ? (games[sel].ExePath ?? "") : "";
+                _archSelName = sel >= 0 ? (games[sel].Name ?? "") : "";
+                _archSessPage = 0;
+            }
+            _archHasSel = sel >= 0;
+            int pages = Math.Max(1, (games.Count + ArchivePageSize - 1) / ArchivePageSize);
+            if (_archivePage >= pages) _archivePage = pages - 1;
+            if (_archivePage < 0) _archivePage = 0;
+            if (_archiveMonthYear == 0)
+            {
+                _archiveMonthYear = _calYear;
+                _archiveMonthMonth = _calMonth;
+            }
+            BuildArchiveGameList();
+            BuildArchiveDetail();
+        }
+
+        private static string ArchiveBadge(string name)
+        {
+            string s = (name ?? "").Trim();
+            if (s.Length == 0) return "?";
+            return char.IsLetterOrDigit(s[0]) ? char.ToUpperInvariant(s[0]).ToString() : "•";
+        }
+
+        private void BuildArchiveGameList()
+        {
+            ArchiveGameHost.Children.Clear();
+            int n = _archiveGames.Count;
+            double total = 0;
+            for (int i = 0; i < n; i++) total += _archiveGames[i].DurationSec;
+            TxtArchiveTotal.Text = n > 0
+                ? string.Format(UiText.T("L.ArchiveCountSummary"), n, UsageCalendar.FormatDuration(total))
+                : UiText.T("L.ArchiveEmpty");
+            int pages = Math.Max(1, (n + ArchivePageSize - 1) / ArchivePageSize);
+            if (_archivePage >= pages) _archivePage = pages - 1;
+            if (_archivePage < 0) _archivePage = 0;
+            BtnArchivePrevPage.IsEnabled = _archivePage > 0;
+            BtnArchiveNextPage.IsEnabled = _archivePage < pages - 1;
+            TxtArchivePage.Text = (_archivePage + 1) + " / " + pages;
+            if (n == 0)
+            {
+                ArchiveGameHost.Children.Add(CalendarHint(UiText.T("L.ArchiveEmpty")));
+                return;
+            }
+            int start = _archivePage * ArchivePageSize;
+            int end = Math.Min(n, start + ArchivePageSize);
+            for (int i = start; i < end; i++)
+            {
+                GameMonthStat g = _archiveGames[i];
+                bool sel = SameArchiveGame(g.ExePath, g.Name, _archSelExe, _archSelName);
+                var row = new Border
+                {
+                    Height = 44,
+                    CornerRadius = new CornerRadius(8),
+                    Margin = new Thickness(0, 0, 0, 4),
+                    Padding = new Thickness(8, 0, 8, 0),
+                    BorderThickness = new Thickness(1),
+                    Cursor = Cursors.Hand,
+                    Background = Brushes.Transparent,
+                    BorderBrush = Brushes.Transparent
+                };
+                if (sel)
+                {
+                    row.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                    row.SetResourceReference(Border.BorderBrushProperty, "SegBorderChecked");
+                }
+                var grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var badge = new Border
+                {
+                    Width = 26,
+                    Height = 26,
+                    CornerRadius = new CornerRadius(7),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                badge.SetResourceReference(Border.BackgroundProperty, sel ? "CardBg" : "SegBg");
+                badge.SetResourceReference(Border.BorderBrushProperty, "SegBorder");
+                var bt = new TextBlock
+                {
+                    Text = ArchiveBadge(g.Name),
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                bt.SetResourceReference(TextBlock.ForegroundProperty, "AccentText");
+                badge.Child = bt;
+
+                var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                var name = new TextBlock
+                {
+                    Text = g.Name,
+                    FontSize = 12.5,
+                    FontWeight = FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    ToolTip = g.Name
+                };
+                name.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                var meta = new TextBlock
+                {
+                    Text = UsageCalendar.FormatDuration(g.DurationSec) + " · "
+                           + string.Format(UiText.T("L.CalendarRunsUnit"), g.Runs),
+                    FontSize = 10.5,
+                    Margin = new Thickness(0, 1, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                meta.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                info.Children.Add(name);
+                info.Children.Add(meta);
+
+                Grid.SetColumn(badge, 0);
+                Grid.SetColumn(info, 1);
+                grid.Children.Add(badge);
+                grid.Children.Add(info);
+                row.Child = grid;
+                string exe = g.ExePath ?? "", nm = g.Name ?? "";
+                row.MouseLeftButtonUp += (s, ee) => OnArchivePick(exe, nm);
+                ArchiveGameHost.Children.Add(row);
+            }
+        }
+
+        private void OnArchivePick(string exe, string name)
+        {
+            if (SameArchiveGame(exe, name, _archSelExe, _archSelName)) return;
+            _archSelExe = exe ?? "";
+            _archSelName = name ?? "";
+            _archSessPage = 0;
+            BuildArchiveGameList();
+            BuildArchiveDetail();
+        }
+
+        private void BuildArchiveDetail()
+        {
+            ArchCalGrid.Children.Clear();
+            ArchTrendHost.Children.Clear();
+            ArchSessionHost.Children.Clear();
+            if (!_archHasSel)
+            {
+                TxtArchName.Text = "—";
+                TxtArchPath.Text = "";
+                TxtArchTotal.Text = "—";
+                TxtArchRuns.Text = "—";
+                TxtArchDays.Text = "—";
+                TxtArchMetricFps.Text = "";
+                TxtArchMetricRes.Text = "";
+                TxtArchMetricFps.Visibility = Visibility.Collapsed;
+                TxtArchMetricRes.Visibility = Visibility.Collapsed;
+                TxtArchCalTitle.Text = string.Format(UiText.T("L.ArchiveMonthTitle"), "—");
+                TxtArchCalMonth.Text = "";
+                TxtArchTrendSub.Text = "";
+                TxtArchSessPage.Text = "";
+                BtnArchSessPrev.IsEnabled = false;
+                BtnArchSessNext.IsEnabled = false;
+                ArchTrendHost.Children.Add(CalendarHint(UiText.T("L.ArchiveEmpty")));
+                ArchSessionHost.Children.Add(CalendarHint(UiText.T("L.ArchivePickHint")));
+                return;
+            }
+            GameMonthStat g = null;
+            for (int i = 0; i < _archiveGames.Count; i++)
+                if (SameArchiveGame(_archiveGames[i].ExePath, _archiveGames[i].Name, _archSelExe, _archSelName))
+                { g = _archiveGames[i]; break; }
+            if (g == null) return;
+
+            TxtArchName.Text = g.Name;
+            TxtArchPath.Text = g.ExePath ?? "";
+            TxtArchTotal.Text = UsageCalendar.FormatDuration(g.DurationSec);
+            TxtArchRuns.Text = g.Runs.ToString();
+
+            List<UsageSession> selSessions;
+            try { selSessions = UsageCalendar.GameSessionList(_archiveAll, _archSelExe, _archSelName); }
+            catch (Exception) { selSessions = new List<UsageSession>(); }
+            _archSessions = selSessions;
+            TxtArchDays.Text = CountActiveDays(selSessions).ToString();
+
+            var fpsParts = new List<string>();
+            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), g.AvgFps, "0.0", "");
+            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), g.Low1Pct, "0.0", "");
+            AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), g.AvgFrameTimeMs, "0.0", " ms");
+            TxtArchMetricFps.Text = string.Join(" · ", fpsParts.ToArray());
+            TxtArchMetricFps.Visibility = fpsParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            var resParts = new List<string>();
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), g.AvgCpuPct, "0", "%");
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), g.AvgGpuPct, "0", "%");
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), g.AvgCpuPowerW, "0.0", " W");
+            AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), g.AvgGpuPowerW, "0.0", " W");
+            TxtArchMetricRes.Text = string.Join(" · ", resParts.ToArray());
+            TxtArchMetricRes.Visibility = resParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            TxtArchCalTitle.Text = string.Format(UiText.T("L.ArchiveMonthTitle"), g.Name);
+            TxtArchCalTitle.ToolTip = TxtArchCalTitle.Text;
+            TxtArchCalMonth.Text = string.Format(UiText.T("L.CalendarMonthFormat"), _archiveMonthYear, _archiveMonthMonth);
+            BuildArchiveCal();
+            BuildArchiveTrend();
+            BuildArchiveSessions();
+        }
+
+        private static int CountActiveDays(List<UsageSession> sessions)
+        {
+            var days = new HashSet<DateTime>();
+            for (int i = 0; i < sessions.Count; i++)
+            {
+                UsageSession s = sessions[i];
+                if (s == null) continue;
+                try
+                {
+                    var parts = UsageTime.SplitByLocalDay(s);
+                    for (int k = 0; k < parts.Count; k++)
+                        if (parts[k].Value > 0) days.Add(parts[k].Key.Date);
+                }
+                catch (Exception) { }
+            }
+            return days.Count;
+        }
+
+        private static string ArchiveCellDuration(double sec)
+        {
+            if (sec <= 0) return "";
+            if (sec >= 3600) return string.Format("{0:0.#} 小时", sec / 3600.0);
+            if (sec >= 60) return string.Format("{0:0} 分", sec / 60.0);
+            return string.Format("{0:0} 秒", sec);
+        }
+
+        private void BuildArchiveCal()
+        {
+            ArchCalGrid.Children.Clear();
+            GameMonthDetail detail;
+            try
+            {
+                detail = UsageCalendar.GameCalendar(_archiveAll, _archiveMonthYear, _archiveMonthMonth,
+                    _archSelExe, _archSelName, _calMode);
+            }
+            catch (Exception) { return; }
+            if (detail == null || detail.Days.Count == 0) return;
+            int lead = ((int)detail.Days[0].Date.DayOfWeek + 6) % 7;
+            for (int i = 0; i < 42; i++)
+            {
+                int idx = i - lead;
+                int row = i / 7, col = i % 7;
+                if (idx < 0 || idx >= detail.Days.Count)
+                {
+                    var blank = new Border { Margin = new Thickness(1) };
+                    Grid.SetRow(blank, row);
+                    Grid.SetColumn(blank, col);
+                    ArchCalGrid.Children.Add(blank);
+                    continue;
+                }
+                CalendarDay d = detail.Days[idx];
+                bool has = d.DurationSec > 0;
+                var cell = new Border
+                {
+                    Margin = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = Brushes.Transparent
+                };
+                cell.SetResourceReference(Border.BackgroundProperty, "SegBg");
+                if (has)
+                    cell.ToolTip = string.Format(UiText.T("L.CalendarDayTip"), detail.Month, d.Date.Day,
+                        UsageCalendar.FormatDuration(d.DurationSec), d.Runs);
+                var gg = new Grid();
+                if (has)
+                {
+                    var heat = new Border { CornerRadius = new CornerRadius(5), Opacity = HeatOpacity(d.HeatLevel) };
+                    heat.SetResourceReference(Border.BackgroundProperty, "Accent");
+                    gg.Children.Add(heat);
+                }
+                var num = new TextBlock
+                {
+                    Text = d.Date.Day.ToString(),
+                    FontSize = 10,
+                    FontWeight = has ? FontWeights.SemiBold : FontWeights.Normal,
+                    Margin = new Thickness(5, 3, 0, 0),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                num.SetResourceReference(TextBlock.ForegroundProperty, has ? "TextPrimary" : "TextSecondary");
+                gg.Children.Add(num);
+                if (has)
+                {
+                    var dur = new TextBlock
+                    {
+                        Text = ArchiveCellDuration(d.DurationSec),
+                        FontSize = 8.5,
+                        Margin = new Thickness(5, 0, 0, 2),
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+                    dur.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                    gg.Children.Add(dur);
+                }
+                cell.Child = gg;
+                if (has) ToolTipService.SetInitialShowDelay(cell, 250);
+                Grid.SetRow(cell, row);
+                Grid.SetColumn(cell, col);
+                ArchCalGrid.Children.Add(cell);
+            }
+        }
+
+        private void BuildArchiveTrend()
+        {
+            ArchTrendHost.Children.Clear();
+            List<GameMonthPoint> pts;
+            try
+            {
+                pts = UsageCalendar.GameMonthlyTrend(_archiveAll, _archiveMonthYear, _archiveMonthMonth,
+                    ArchiveTrendMonths, _archSelExe, _archSelName, _calMode);
+            }
+            catch (Exception) { pts = new List<GameMonthPoint>(); }
+            TxtArchTrendSub.Text = string.Format(UiText.T("L.ArchiveTrendMonths"), pts.Count);
+            if (pts.Count == 0)
+            {
+                ArchTrendHost.Children.Add(CalendarHint(UiText.T("L.ArchiveEmpty")));
+                return;
+            }
+            double max = 0;
+            for (int i = 0; i < pts.Count; i++)
+                if (pts[i].DurationSec > max) max = pts[i].DurationSec;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                GameMonthPoint p = pts[i];
+                var block = new StackPanel { Margin = new Thickness(0, i == 0 ? 0 : 8, 0, 0) };
+                var top = new Grid();
+                top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var m = new TextBlock
+                {
+                    Text = string.Format(UiText.T("L.CalendarMonthFormat"), p.Year, p.Month),
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.SemiBold
+                };
+                m.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                string right = p.DurationSec > 0
+                    ? UsageCalendar.FormatDuration(p.DurationSec) + " · "
+                      + string.Format(UiText.T("L.CalendarRunsUnit"), p.Runs)
+                    : UiText.T("L.ArchiveNoRecord");
+                var val = new TextBlock
+                {
+                    Text = right,
+                    FontSize = 10.5,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                val.SetResourceReference(TextBlock.ForegroundProperty, p.DurationSec > 0 ? "TextPrimary" : "TextSecondary");
+                Grid.SetColumn(m, 0);
+                Grid.SetColumn(val, 1);
+                top.Children.Add(m);
+                top.Children.Add(val);
+                block.Children.Add(top);
+
+                var bar = new Grid { Height = 7, Margin = new Thickness(0, 4, 0, 0) };
+                if (p.DurationSec > 0 && max > 0)
+                {
+                    double r = Math.Max(0.04, Math.Min(1.0, p.DurationSec / max));
+                    bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(r, GridUnitType.Star) });
+                    bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0 - r, GridUnitType.Star) });
+                    var track = new Border { CornerRadius = new CornerRadius(4) };
+                    track.SetResourceReference(Border.BackgroundProperty, "TrackBg");
+                    Grid.SetColumnSpan(track, 2);
+                    var fill = new Border { CornerRadius = new CornerRadius(4), Opacity = 0.78 };
+                    fill.SetResourceReference(Border.BackgroundProperty, "Accent");
+                    Grid.SetColumn(fill, 0);
+                    bar.Children.Add(track);
+                    bar.Children.Add(fill);
+                }
+                else
+                {
+                    var track = new Border { CornerRadius = new CornerRadius(4) };
+                    track.SetResourceReference(Border.BackgroundProperty, "TrackBg");
+                    bar.Children.Add(track);
+                }
+                block.Children.Add(bar);
+                ArchTrendHost.Children.Add(block);
+            }
+        }
+
+        private static string ArchiveSessionHeading(UsageSession s)
+        {
+            DateTime st, en;
+            bool hasSt = UsageTime.TryParseLocal(s.StartLocal, out st);
+            bool hasEn = UsageTime.TryParseLocal(s.EndLocal, out en);
+            string head = hasSt
+                ? string.Format("{0}月{1}日 {2}", st.Month, st.Day, st.ToString("HH:mm"))
+                  + (hasEn ? "–" + en.ToString("HH:mm") : "")
+                : (s.StartLocal ?? "");
+            string dur = UsageCalendar.FormatDuration(s.DurationSec);
+            return (head.Length > 0 ? head + " · " : "") + dur;
+        }
+
+        private void BuildArchiveSessions()
+        {
+            ArchSessionHost.Children.Clear();
+            int n = _archSessions.Count;
+            int pages = Math.Max(1, (n + ArchiveSessionPageSize - 1) / ArchiveSessionPageSize);
+            if (_archSessPage >= pages) _archSessPage = pages - 1;
+            if (_archSessPage < 0) _archSessPage = 0;
+            TxtArchSessPage.Text = n > 0
+                ? string.Format(UiText.T("L.ArchiveSessionsPage"), n, _archSessPage + 1, pages)
+                : "";
+            BtnArchSessPrev.IsEnabled = _archSessPage > 0;
+            BtnArchSessNext.IsEnabled = _archSessPage < pages - 1;
+            if (n == 0)
+            {
+                ArchSessionHost.Children.Add(CalendarHint(UiText.T("L.ArchiveSessionsEmpty")));
+                return;
+            }
+            int start = _archSessPage * ArchiveSessionPageSize;
+            int end = Math.Min(n, start + ArchiveSessionPageSize);
+            for (int i = start; i < end; i++)
+            {
+                UsageSession s = _archSessions[i];
+                var block = new StackPanel();
+                if (i > start)
+                {
+                    var sep = new Border { Height = 1, Margin = new Thickness(0, 5, 0, 5) };
+                    sep.SetResourceReference(Border.BackgroundProperty, "MenuSeparator");
+                    block.Children.Add(sep);
+                }
+                var top = new Grid();
+                top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var left = new TextBlock
+                {
+                    Text = ArchiveSessionHeading(s),
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                left.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                var fpsParts = new List<string>();
+                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), s.AvgFps, "0.0", "");
+                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), s.Low1Pct, "0.0", "");
+                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), s.AvgFrameTimeMs, "0.0", " ms");
+                var right = new TextBlock
+                {
+                    Text = string.Join(" · ", fpsParts.ToArray()),
+                    FontSize = 10.5,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                right.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                Grid.SetColumn(left, 0);
+                Grid.SetColumn(right, 1);
+                top.Children.Add(left);
+                top.Children.Add(right);
+                block.Children.Add(top);
+
+                var resParts = new List<string>();
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), s.AvgCpuPct, "0", "%");
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), s.AvgGpuPct, "0", "%");
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), s.AvgCpuPowerW, "0.0", " W");
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), s.AvgGpuPowerW, "0.0", " W");
+                if (resParts.Count > 0)
+                {
+                    var res = new TextBlock
+                    {
+                        Text = string.Join(" · ", resParts.ToArray()),
+                        FontSize = 10.5,
+                        Margin = new Thickness(0, 2, 0, 0),
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+                    res.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                    block.Children.Add(res);
+                }
+                ArchSessionHost.Children.Add(block);
+            }
+        }
+
+        private void OnArchivePrevPage(object sender, RoutedEventArgs e)
+        {
+            if (_archivePage <= 0) return;
+            _archivePage--;
+            BuildArchiveGameList();
+        }
+
+        private void OnArchiveNextPage(object sender, RoutedEventArgs e)
+        {
+            int pages = Math.Max(1, (_archiveGames.Count + ArchivePageSize - 1) / ArchivePageSize);
+            if (_archivePage >= pages - 1) return;
+            _archivePage++;
+            BuildArchiveGameList();
+        }
+
+        private void OnArchiveSessPrev(object sender, RoutedEventArgs e)
+        {
+            if (_archSessPage <= 0) return;
+            _archSessPage--;
+            BuildArchiveSessions();
+        }
+
+        private void OnArchiveSessNext(object sender, RoutedEventArgs e)
+        {
+            int pages = Math.Max(1, (_archSessions.Count + ArchiveSessionPageSize - 1) / ArchiveSessionPageSize);
+            if (_archSessPage >= pages - 1) return;
+            _archSessPage++;
+            BuildArchiveSessions();
+        }
+
+        private void OnArchivePrevMonth(object sender, RoutedEventArgs e) { ShiftArchiveMonth(-1); }
+        private void OnArchiveNextMonth(object sender, RoutedEventArgs e) { ShiftArchiveMonth(1); }
+        private void OnArchivePrevYear(object sender, RoutedEventArgs e) { ShiftArchiveYear(-1); }
+        private void OnArchiveNextYear(object sender, RoutedEventArgs e) { ShiftArchiveYear(1); }
+
+        private void ShiftArchiveMonth(int delta)
+        {
+            if (_archiveMonthYear == 0) return;
+            var d = new DateTime(_archiveMonthYear, _archiveMonthMonth, 1).AddMonths(delta);
+            _archiveMonthYear = d.Year;
+            _archiveMonthMonth = d.Month;
+            if (_archHasSel) BuildArchiveDetail();
+        }
+
+        private void ShiftArchiveYear(int delta)
+        {
+            if (_archiveMonthYear == 0) return;
+            int y = _archiveMonthYear + delta;
+            if (y < 1990) y = 1990;
+            if (y > 2100) y = 2100;
+            if (y == _archiveMonthYear) return;
+            _archiveMonthYear = y;
+            if (_archHasSel) BuildArchiveDetail();
+        }
+
+        /// <summary>诊断用：切到游戏档案页（等同点「游戏档案」）。</summary>
+        public void ShowArchiveForAudit()
+        {
+            if (TabArchiveBtn == null) return;
+            TabArchiveBtn.IsChecked = true;
+            if (_activeTab != 2) OnTabChecked(TabArchiveBtn, null);
+            UpdateLayout();
+        }
+
+        /// <summary>诊断用：游戏档案页数据与边界检查。</summary>
+        public string ArchiveAuditReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(string.Format("tab={0}  window={1:0.0} x {2:0.0}  games={3}  sel={4}  calTitle={5}  trendItems={6}  sessItems={7}  page={8}",
+                _activeTab == 2 ? "archive" : _activeTab == 1 ? "calendar" : "monitor",
+                ActualWidth, ActualHeight, _archiveGames.Count, TxtArchName.Text,
+                TxtArchCalTitle.Text, ArchTrendHost.Children.Count, ArchSessionHost.Children.Count, TxtArchSessPage.Text));
+            double lastSessBottom = 0, lastTrendBottom = 0;
+            if (ArchSessionHost.Children.Count > 0)
+            {
+                var fe = ArchSessionHost.Children[ArchSessionHost.Children.Count - 1] as FrameworkElement;
+                if (fe != null) lastSessBottom = fe.TranslatePoint(new Point(0, fe.ActualHeight), this).Y;
+            }
+            if (ArchTrendHost.Children.Count > 0)
+            {
+                var fe = ArchTrendHost.Children[ArchTrendHost.Children.Count - 1] as FrameworkElement;
+                if (fe != null) lastTrendBottom = fe.TranslatePoint(new Point(0, fe.ActualHeight), this).Y;
+            }
+            double cardSessBottom = CardArchSessions.TranslatePoint(new Point(0, CardArchSessions.ActualHeight), this).Y;
+            double cardTrendBottom = CardArchTrend.TranslatePoint(new Point(0, CardArchTrend.ActualHeight), this).Y;
+            bool ok = lastSessBottom <= cardSessBottom + 1.0 && cardSessBottom <= ActualHeight + 1.0
+                      && lastTrendBottom <= cardTrendBottom + 1.0 && _activeTab == 2;
+            sb.AppendLine(string.Format("archiveBounds: sessBottom={0:0.0} cardBottom={1:0.0} trendBottom={2:0.0} trendCard={3:0.0} windowH={4:0.0} => {5}",
+                lastSessBottom, cardSessBottom, lastTrendBottom, cardTrendBottom, ActualHeight, ok ? "OK" : "FAIL"));
             return sb.ToString();
         }
 

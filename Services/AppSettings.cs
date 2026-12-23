@@ -79,10 +79,11 @@ namespace HUDNote.Services
         [DataMember(Order = 53)] public bool FollowTargetWindow = true;
 
         /// <summary>
-        /// 进程白名单：true = 只有名单内的程序才采集帧数并显示浮窗（默认开启）；
-        /// false = 不限制（旧行为）。空白名单时没有任何程序被允许（不采集、不显示）。
+        /// 监控桌面程序（默认关闭）。白名单恒开（v3.2.0 起没有关闭入口）：只有名单内程序采集并计入游戏日历；
+        /// 开启本项后，没在运行任何白名单游戏时，前台任意程序（桌面程序/浏览器等）也采集并显示浮窗，
+        /// 但**不写入游戏日历账本**。白名单游戏一启动就回到游戏模式。
         /// </summary>
-        [DataMember(Order = 54)] public bool WhitelistEnabled = true;
+        [DataMember(Order = 54)] public bool DesktopMonitorEnabled = false;
 
         /// <summary>白名单进程名列表（逗号/分号/空白分隔，可带或不带 .exe，忽略大小写）。</summary>
         [DataMember(Order = 55)] public string WhitelistProcesses = "";
@@ -456,10 +457,10 @@ namespace HUDNote.Services
             return result;
         }
 
-        /// <summary>进程白名单判定（功能关闭时恒 true；启用时空白名单 = 全部拒绝）。</summary>
+        /// <summary>进程白名单判定：白名单恒开（v3.2.0 起不再提供关闭入口），空白名单 = 全部拒。</summary>
         public bool AllowsProcess(string processName)
         {
-            return ProcessWhitelist.IsAllowed(WhitelistEnabled, WhitelistProcesses, processName);
+            return ProcessWhitelist.IsAllowed(true, WhitelistProcesses, processName);
         }
 
         public void SetOrder(IList<string> keys)

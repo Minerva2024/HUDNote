@@ -66,6 +66,33 @@ namespace HUDNote.Services
         public double? AvgGpuPowerW;
     }
 
+    /// <summary>某一款游戏在指定自然月的逐日概览（热力月历用）。</summary>
+    public sealed class GameMonthDetail
+    {
+        public int Year, Month;
+        /// <summary>该游戏当月拆分秒数合计（= Days 各天 DurationSec 之和）。</summary>
+        public double TotalDurationSec;
+        /// <summary>该游戏当月次数合计（= Days 各天 Runs 之和，随 RunCountMode 口径）。</summary>
+        public int Runs;
+        /// <summary>该游戏当月拆分秒数 &gt; 0 的天数。</summary>
+        public int ActiveDays;
+        /// <summary>
+        /// 当月 1 日到月末每天：DurationSec = 该游戏当天拆分秒数；Runs = 该游戏当天按口径次数；
+        /// HeatLevel = 相对该游戏当月最大日时长的 1..4 档（规则同 Build）；Games 固定空串。
+        /// </summary>
+        public List<CalendarDay> Days = new List<CalendarDay>();
+    }
+
+    /// <summary>某游戏某月的汇总点（逐月走势用）。</summary>
+    public sealed class GameMonthPoint
+    {
+        public int Year, Month;
+        /// <summary>该游戏该月内的拆分秒数之和（跨月会话只计该月部分）。</summary>
+        public double DurationSec;
+        /// <summary>该游戏该月按 RunCountMode 口径的次数。</summary>
+        public int Runs;
+    }
+
     /// <summary>某年某月的日历统计结果。</summary>
     public sealed class MonthSummary
     {
@@ -174,6 +201,261 @@ namespace HUDNote.Services
             DateTime from, to;
             ResolveRange(range, first, out from, out to);
             return AggregateGames(sessions, from, to, normalized, null).Sorted;
+        }
+
+        /// <summary>
+        /// 游戏身份合并键（汇总与单游戏接口共用，避免逻辑漂移）：
+        /// exePath 去空白后非空 → "E|" + 小写 exePath；否则 → "N|" + ProcessWhitelist.Normalize(name)。
+        /// </summary>
+        private static string GameKey(string exePath, string name)
+        {
+            string exe = (exePath ?? "").Trim();
+            return exe.Length > 0 ? "E|" + exe.ToLowerInvariant() : "N|" + ProcessWhitelist.Normalize(name);
+        }
+
+        /// <summary>会话侧的身份键：非空 ExePath 走路径键，空路径走规范化名字键（与 GameKey 同一规则）。</summary>
+        private static string SessionKey(UsageSession s)
+        {
+            return GameKey(s.ExePath, s.Name);
+        }
+
+        /// <summary>有效时长：有限正数（NaN / Infinity / &lt;=0 均为脏数据）。</summary>
+        private static bool IsValidDuration(double dur)
+        {
+            return !double.IsNaN(dur) && !double.IsInfinity(dur) && dur > 0;
+        }
+
+        /// <summary>按天拆分并吞掉异常（脏数据返回 null，调用方安全跳过）。</summary>
+        private static List<KeyValuePair<DateTime, double>> SplitSafe(UsageSession s)
+        {
+            try { return UsageTime.SplitByLocalDay(s); }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>
+        /// 某一款游戏在指定自然月的逐日概览（热力月历用）：Days 覆盖当月 1 日到月末，
+        /// 每天只计该游戏的拆分秒数与按口径次数；HeatLevel 相对该游戏自己的当月最大日分档。
+        /// 身份匹配同 GameStats（exePath 去空白后非空按路径键，否则按规范化名称键）；
+        /// 非法 year/month 由 new DateTime 抛出；null/脏会话安全跳过。
+        /// </summary>
+        public static GameMonthDetail GameCalendar(IList<UsageSession> sessions, int year, int month, string exePath, string gameName, RunCountMode mode)
+        {
+            // 越界校验同 Build：非法 year/month 直接抛
+            DateTime first = new DateTime(year, month, 1);
+            DateTime to = MonthStart(first, 1);
+            RunCountMode normalized = mode == RunCountMode.ByActiveDay ? RunCountMode.ByActiveDay : RunCountMode.ByStart;
+            string targetKey = GameKey(exePath, gameName);
+
+            int dayCount = DateTime.DaysInMonth(year, month);
+            var dayDur = new double[dayCount];
+            var dayRuns = new int[dayCount];
+
+            if (sessions != null)
+            {
+                for (int si = 0; si < sessions.Count; si++)
+                {
+                    UsageSession s = sessions[si];
+                    if (s == null) continue;
+                    if (!IsValidDuration(s.DurationSec)) continue;
+                    if (!string.Equals(SessionKey(s), targetKey, StringComparison.Ordinal)) continue;
+
+                    List<KeyValuePair<DateTime, double>> parts = SplitSafe(s);
+                    if (parts == null || parts.Count == 0) continue;
+
+                    // 逐日拆分：只取落在当月的部分（跨月会话只计当月）
+                    bool anyInMonth = false;
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        KeyValuePair<DateTime, double> part = parts[i];
+                        if (part.Value <= 0 || part.Key < first || part.Key >= to) continue;
+                        anyInMonth = true;
+                        int idx = part.Key.Day - 1;
+                        dayDur[idx] += part.Value;
+                        if (normalized == RunCountMode.ByActiveDay) dayRuns[idx]++;
+                    }
+                    if (!anyInMonth) continue;
+
+                    // 次数：ByStart 只算开始日（跨零点整场只落在开始日；存在当月拆分才计）
+                    if (normalized == RunCountMode.ByStart)
+                    {
+                        DateTime cd = UsageTime.CountDate(s);
+                        if (cd >= first && cd < to) dayRuns[cd.Day - 1]++;
+                    }
+                }
+            }
+
+            var detail = new GameMonthDetail { Year = year, Month = month };
+            double maxDay = 0;
+            for (int i = 0; i < dayCount; i++)
+            {
+                detail.TotalDurationSec += dayDur[i];
+                detail.Runs += dayRuns[i];
+                if (dayDur[i] > 0)
+                {
+                    detail.ActiveDays++;
+                    if (dayDur[i] > maxDay) maxDay = dayDur[i];
+                }
+            }
+            for (int i = 0; i < dayCount; i++)
+            {
+                detail.Days.Add(new CalendarDay
+                {
+                    Date = new DateTime(year, month, i + 1),
+                    DurationSec = dayDur[i],
+                    Runs = dayRuns[i],
+                    HeatLevel = HeatLevelOf(dayDur[i], maxDay),
+                    Games = ""
+                });
+            }
+            return detail;
+        }
+
+        /// <summary>
+        /// 某游戏截至 (year, month) 的逐月汇总：往前取 months 个自然月（含终点月），新→旧返回（[0] = 终点月）。
+        /// months &lt;= 0 返回空列表；非法 year/month 由 new DateTime 抛出；无记录月份返回 0 值占位，长度恒为 months。
+        /// 跨月会话按拆分秒数分月计入；次数口径同 GameStats：ByStart 只看开始日所在月（且该月有拆分），
+        /// ByActiveDay 为该月内每个活跃日各 1 次。往前超出公元 1 年时（0001-01 及更早）按 0001-01 的 0 值占位，防溢出。
+        /// </summary>
+        public static List<GameMonthPoint> GameMonthlyTrend(IList<UsageSession> sessions, int year, int month, int months, string exePath, string gameName, RunCountMode mode)
+        {
+            // 越界校验同 Build：非法 year/month 直接抛
+            DateTime first = new DateTime(year, month, 1);
+            var result = new List<GameMonthPoint>();
+            if (months <= 0) return result;
+
+            RunCountMode normalized = mode == RunCountMode.ByActiveDay ? RunCountMode.ByActiveDay : RunCountMode.ByStart;
+            string targetKey = GameKey(exePath, gameName);
+
+            long baseIdx = (long)(first.Year - 1) * 12 + (first.Month - 1);
+            long minIdx = baseIdx - (months - 1);
+            if (minIdx < 0) minIdx = 0;
+
+            var durByMonth = new Dictionary<long, double>();
+            var runsByMonth = new Dictionary<long, int>();
+
+            if (sessions != null)
+            {
+                for (int si = 0; si < sessions.Count; si++)
+                {
+                    UsageSession s = sessions[si];
+                    if (s == null) continue;
+                    if (!IsValidDuration(s.DurationSec)) continue;
+                    if (!string.Equals(SessionKey(s), targetKey, StringComparison.Ordinal)) continue;
+
+                    List<KeyValuePair<DateTime, double>> parts = SplitSafe(s);
+                    if (parts == null || parts.Count == 0) continue;
+
+                    var monthSet = new HashSet<long>();
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        KeyValuePair<DateTime, double> part = parts[i];
+                        if (part.Value <= 0) continue;
+                        long idx = (long)(part.Key.Year - 1) * 12 + (part.Key.Month - 1);
+                        monthSet.Add(idx);
+                        if (idx < minIdx || idx > baseIdx) continue;
+
+                        double prevDur;
+                        durByMonth.TryGetValue(idx, out prevDur);
+                        durByMonth[idx] = prevDur + part.Value;
+
+                        if (normalized == RunCountMode.ByActiveDay)
+                        {
+                            int prevRuns;
+                            runsByMonth.TryGetValue(idx, out prevRuns);
+                            runsByMonth[idx] = prevRuns + 1;
+                        }
+                    }
+
+                    if (normalized == RunCountMode.ByStart)
+                    {
+                        DateTime cd = UsageTime.CountDate(s);
+                        if (cd != DateTime.MinValue)
+                        {
+                            long cdIdx = (long)(cd.Year - 1) * 12 + (cd.Month - 1);
+                            // 与 GameStats 一致：该月确有拆分时长时开始日才计 1 次
+                            if (monthSet.Contains(cdIdx) && cdIdx >= minIdx && cdIdx <= baseIdx)
+                            {
+                                int prevRuns;
+                                runsByMonth.TryGetValue(cdIdx, out prevRuns);
+                                runsByMonth[cdIdx] = prevRuns + 1;
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (int i = 0; i < months; i++)
+            {
+                long idx = baseIdx - i;
+                if (idx < 0)
+                {
+                    // 下溢到公元 1 年之前：用 0001-01 的 0 值占位，保持长度 = months 且不触发 DateTime 溢出
+                    result.Add(new GameMonthPoint { Year = 1, Month = 1, DurationSec = 0, Runs = 0 });
+                    continue;
+                }
+                int y = (int)(idx / 12) + 1;
+                int m = (int)(idx % 12) + 1;
+                double d;
+                durByMonth.TryGetValue(idx, out d);
+                int r;
+                runsByMonth.TryGetValue(idx, out r);
+                result.Add(new GameMonthPoint { Year = y, Month = m, DurationSec = d, Runs = r });
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 该游戏的所有已收尾会话（匹配身份且有效 DurationSec &gt; 0），返回原对象引用、不修改、不拆分、不去重；
+        /// 跨零点/跨月的会话整场只出现一次。按解析后的 StartLocal 开始时间降序（最新在前）；
+        /// 开始时间解析失败的排在最后并保持原有相对顺序。sessions 为 null 返回空列表。
+        /// </summary>
+        public static List<UsageSession> GameSessionList(IList<UsageSession> sessions, string exePath, string gameName)
+        {
+            var result = new List<UsageSession>();
+            if (sessions == null) return result;
+
+            string targetKey = GameKey(exePath, gameName);
+            var picked = new List<UsageSession>();
+            var pickedOrder = new List<int>();   // 在原列表中的下标，用于稳定排序
+            for (int i = 0; i < sessions.Count; i++)
+            {
+                UsageSession s = sessions[i];
+                if (s == null) continue;
+                if (!IsValidDuration(s.DurationSec)) continue;
+                if (!string.Equals(SessionKey(s), targetKey, StringComparison.Ordinal)) continue;
+                picked.Add(s);
+                pickedOrder.Add(i);
+            }
+
+            int n = picked.Count;
+            if (n == 0) return result;
+
+            var parsed = new bool[n];
+            var starts = new DateTime[n];
+            var order = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                order[i] = i;
+                DateTime t;
+                parsed[i] = UsageTime.TryParseLocal(picked[i].StartLocal, out t);
+                starts[i] = t;
+            }
+
+            Array.Sort(order, (a, b) =>
+            {
+                if (parsed[a] && parsed[b])
+                {
+                    int c = starts[b].CompareTo(starts[a]);   // 开始时间降序（最新在前）
+                    if (c != 0) return c;
+                    return pickedOrder[a].CompareTo(pickedOrder[b]);
+                }
+                if (parsed[a]) return -1;
+                if (parsed[b]) return 1;
+                return pickedOrder[a].CompareTo(pickedOrder[b]);   // 解析失败保持原相对顺序
+            });
+
+            for (int i = 0; i < n; i++) result.Add(picked[order[i]]);
+            return result;
         }
 
         /// <summary>
@@ -301,12 +583,9 @@ namespace HUDNote.Services
                 {
                     UsageSession s = sessions[si];
                     if (s == null) continue;
-                    double dur = s.DurationSec;
-                    if (double.IsNaN(dur) || double.IsInfinity(dur) || dur <= 0) continue;
+                    if (!IsValidDuration(s.DurationSec)) continue;
 
-                    List<KeyValuePair<DateTime, double>> parts;
-                    try { parts = UsageTime.SplitByLocalDay(s); }
-                    catch (Exception) { continue; }
+                    List<KeyValuePair<DateTime, double>> parts = SplitSafe(s);
                     if (parts == null || parts.Count == 0) continue;
 
                     // 拆分到窗口内的总时长；为 0 表示该会话与窗口无关
@@ -321,7 +600,7 @@ namespace HUDNote.Services
                     // 身份：ExePath 非空为主键，否则用规范化名称
                     string exe = (s.ExePath ?? "").Trim();
                     string normName = ProcessWhitelist.Normalize(s.Name);
-                    string key = exe.Length > 0 ? "E|" + exe.ToLowerInvariant() : "N|" + normName;
+                    string key = GameKey(exe, s.Name);
                     string display = (s.Name ?? "").Trim();
                     if (display.Length == 0)
                     {

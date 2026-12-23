@@ -206,7 +206,7 @@
                                Margin="8,1,0,0" VerticalAlignment="Center" />
                 </StackPanel>
 
-                <!-- v3.1.0：标题栏中部改成主 Tab（监控设置 / 游戏日历），不另占高度，窗口基准尺寸不变 -->
+                <!-- v3.1.0：标题栏中部改成主 Tab（监控设置 / 日历总览 / 游戏档案），不另占高度，窗口基准尺寸不变 -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <RadioButton x:Name="TabMonitorBtn" GroupName="MainTabs" Style="{StaticResource SegButton}"
                                  Content="{DynamicResource L.TabMonitor}" FontSize="12"
@@ -214,6 +214,10 @@
                                  Checked="OnTabChecked" />
                     <RadioButton x:Name="TabCalendarBtn" GroupName="MainTabs" Style="{StaticResource SegButton}"
                                  Content="{DynamicResource L.TabCalendar}" FontSize="12"
+                                 Padding="12,4" Margin="0,0,6,0"
+                                 Checked="OnTabChecked" />
+                    <RadioButton x:Name="TabArchiveBtn" GroupName="MainTabs" Style="{StaticResource SegButton}"
+                                 Content="{DynamicResource L.TabArchive}" FontSize="12"
                                  Padding="12,4" Margin="0"
                                  Checked="OnTabChecked" />
                 </StackPanel>
@@ -649,11 +653,10 @@
                                       Style="{StaticResource Switch}" Content="{DynamicResource L.FollowTarget}"
                                       ToolTip="{DynamicResource L.FollowTargetTip}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
-                            <!-- v1.3：进程白名单（默认开启）—— 只有名单内程序在前台时才采集帧数并显示浮窗；
-                                 空白名单 = 不采集、不显示。 -->
-                            <CheckBox x:Name="ChkWhitelist" Grid.Row="1" Grid.Column="2"
-                                      Style="{StaticResource Switch}" Content="{DynamicResource L.WhitelistEnabled}"
-                                      ToolTip="{DynamicResource L.WhitelistEnabledTip}"
+                            <!-- v3.2.0：白名单恒开（不再有关闭入口）；这里改为「监控桌面程序」——
+                                 没在运行白名单游戏时，前台任意程序也能采集并显示；不计入游戏日历账本。 -->
+                            <CheckBox x:Name="ChkDesktopMonitor" Grid.Row="1" Grid.Column="2"
+                                      Style="{StaticResource Switch}" Content="{DynamicResource L.DesktopMonitor}"
                                       Checked="OnAnyOptionChanged" Unchecked="OnAnyOptionChanged" />
                         </Grid>
 
@@ -1093,6 +1096,225 @@
                                 </StackPanel>
                             </Grid>
                             <StackPanel x:Name="CalStatsHost" Grid.Row="1" Margin="0,10,0,0" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- ===== v3.2.0 Tab 3：游戏档案（单游戏：列表 + 概览 + 该游戏月历 + 逐月走势 + 最近会话） =====
+                 只用 Border / TextBlock / StackPanel 自绘；不放 ScrollViewer（面板不滚动约束）。 -->
+            <Grid x:Name="TabArchive" Margin="20,14,20,18" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="280" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 左：游戏列表（单页 8 款，底部翻页） -->
+                <Border x:Name="CardArchiveList" Grid.Column="0" Style="{StaticResource Card}" Padding="12,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0" Margin="2,0,2,8">
+                            <TextBlock Text="{DynamicResource L.ArchiveListTitle}" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.ArchiveSortTip}" FontSize="10.5"
+                                       Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                        <StackPanel x:Name="ArchiveGameHost" Grid.Row="1" />
+                        <Border Grid.Row="2" BorderBrush="{DynamicResource MenuSeparator}" BorderThickness="0,1,0,0" Padding="2,8,2,0">
+                            <Grid>
+                                <TextBlock x:Name="TxtArchiveTotal" Text="" FontSize="10.5"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="BtnArchivePrevPage" Content="‹" Style="{StaticResource GhostButton}"
+                                            FontSize="12" Padding="7,1" Margin="0,0,4,0" Click="OnArchivePrevPage" />
+                                    <TextBlock x:Name="TxtArchivePage" Text="1 / 1" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                    <Button x:Name="BtnArchiveNextPage" Content="›" Style="{StaticResource GhostButton}"
+                                            FontSize="12" Padding="7,1" Margin="4,0,0,0" Click="OnArchiveNextPage" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- 右：选中游戏 -->
+                <Grid Grid.Column="2" Grid.Row="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="316" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 概览 -->
+                    <Border x:Name="CardArchiveOverview" Grid.Row="0" Style="{StaticResource Card}" Padding="14,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <TextBlock x:Name="TxtArchName" Text="—" FontSize="13.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="TxtArchPath" Text="" FontSize="10.5"
+                                           Foreground="{DynamicResource TextHint}" HorizontalAlignment="Right"
+                                           VerticalAlignment="Center" Margin="12,1,0,0" MaxWidth="360"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <Grid Grid.Row="1" Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="TxtArchTotal" Text="—" FontSize="17" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{DynamicResource L.CalendarTotalDuration}" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock x:Name="TxtArchRuns" Text="—" FontSize="17" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBlock Text="{DynamicResource L.CalendarRuns}" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock x:Name="TxtArchDays" Text="—" FontSize="17" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBlock Text="{DynamicResource L.CalendarActiveDays}" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" />
+                                </StackPanel>
+                            </Grid>
+                            <Border Grid.Row="2" BorderBrush="{DynamicResource MenuSeparator}" BorderThickness="0,1,0,0"
+                                    Margin="0,6,0,0" Padding="0,5,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="TxtArchMetricFps" Text="" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="TxtArchMetricRes" Text="" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- 中排：该游戏月历 + 逐月走势 -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="330" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border x:Name="CardArchCal" Grid.Column="0" Style="{StaticResource Card}" Padding="12,10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0">
+                                    <TextBlock x:Name="TxtArchCalTitle" Text="" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Button x:Name="BtnArchPrevYear" Content="«" Style="{StaticResource GhostButton}"
+                                                FontSize="11" Padding="6,2" Margin="0,0,3,0" Click="OnArchivePrevYear" />
+                                        <Button x:Name="BtnArchPrevMonth" Content="‹" Style="{StaticResource GhostButton}"
+                                                FontSize="11" Padding="6,2" Margin="0,0,3,0" Click="OnArchivePrevMonth" />
+                                        <TextBlock x:Name="TxtArchCalMonth" Text="" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                                   MinWidth="82" TextAlignment="Center" />
+                                        <Button x:Name="BtnArchNextMonth" Content="›" Style="{StaticResource GhostButton}"
+                                                FontSize="11" Padding="6,2" Margin="3,0,3,0" Click="OnArchiveNextMonth" />
+                                        <Button x:Name="BtnArchNextYear" Content="»" Style="{StaticResource GhostButton}"
+                                                FontSize="11" Padding="6,2" Margin="0" Click="OnArchiveNextYear" />
+                                    </StackPanel>
+                                </Grid>
+                                <UniformGrid Grid.Row="1" Columns="7" Margin="0,6,0,2">
+                                    <TextBlock Text="{DynamicResource L.CalendarWeek1}" FontSize="10" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.CalendarWeek2}" FontSize="10" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.CalendarWeek3}" FontSize="10" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.CalendarWeek4}" FontSize="10" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.CalendarWeek5}" FontSize="10" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.CalendarWeek6}" FontSize="10" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.CalendarWeek7}" FontSize="10" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                                </UniformGrid>
+                                <Grid x:Name="ArchCalGrid" Grid.Row="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*" /><RowDefinition Height="*" /><RowDefinition Height="*" />
+                                        <RowDefinition Height="*" /><RowDefinition Height="*" /><RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                </Grid>
+                                <Grid Grid.Row="3" Margin="0,6,0,0">
+                                    <TextBlock Text="{DynamicResource L.ArchiveLegend}" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource L.CalendarLegendLow}" FontSize="10"
+                                                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource Accent}" Opacity="0.12" Margin="5,0,3,0" />
+                                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource Accent}" Opacity="0.24" Margin="3,0" />
+                                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource Accent}" Opacity="0.38" Margin="3,0" />
+                                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource Accent}" Opacity="0.56" Margin="3,0,5,0" />
+                                        <TextBlock Text="{DynamicResource L.CalendarLegendHigh}" FontSize="10"
+                                                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="CardArchTrend" Grid.Column="2" Style="{StaticResource Card}" Padding="12,10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0">
+                                    <TextBlock Text="{DynamicResource L.ArchiveTrendTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="TxtArchTrendSub" Text="" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <StackPanel x:Name="ArchTrendHost" Grid.Row="1" Margin="0,8,0,0" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- 最近会话明细 -->
+                    <Border x:Name="CardArchSessions" Grid.Row="4" Style="{StaticResource Card}" Padding="12,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <TextBlock Text="{DynamicResource L.ArchiveSessionsTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtArchSessPage" Text="" FontSize="10.5"
+                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <Button x:Name="BtnArchSessPrev" Content="‹" Style="{StaticResource GhostButton}"
+                                            FontSize="12" Padding="7,1" Margin="0,0,4,0" Click="OnArchiveSessPrev" />
+                                    <Button x:Name="BtnArchSessNext" Content="›" Style="{StaticResource GhostButton}"
+                                            FontSize="12" Padding="7,1" Margin="0" Click="OnArchiveSessNext" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel x:Name="ArchSessionHost" Grid.Row="1" Margin="0,6,0,0" />
                         </Grid>
                     </Border>
                 </Grid>

@@ -75,7 +75,16 @@ namespace HUDNote.Services
                         w.UpdateLayout();
                         sb.AppendLine(w.CalendarDayAuditReport());
                         SavePng(w, VariantPath(shotPath, "-day"));
-                        sb.AppendLine("shot=" + shotPath + " (+ -dark, -year, -day)");
+
+                        // 第三页：游戏档案
+                        w.ShowArchiveForAudit();
+                        w.UpdateLayout();
+                        System.Threading.Thread.Sleep(80);
+                        w.UpdateLayout();
+                        sb.AppendLine("-- 游戏档案 --");
+                        sb.AppendLine(w.ArchiveAuditReport());
+                        SavePng(w, VariantPath(shotPath, "-archive"));
+                        sb.AppendLine("shot=" + shotPath + " (+ -dark, -year, -day, -archive)");
                     }
                     catch (Exception ex) { sb.AppendLine("shot FAIL: " + ex.Message); }
                 }
