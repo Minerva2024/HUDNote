@@ -1006,8 +1006,6 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="12" />
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="12" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Border x:Name="CardCalOverview" Grid.Row="0" Style="{StaticResource Card}" Padding="14,12">
@@ -1069,27 +1067,32 @@
                         </Grid>
                     </Border>
 
-                    <Border x:Name="CardCalRank" Grid.Row="2" Style="{StaticResource Card}" Padding="14,12">
+                    <Border x:Name="CardCalStats" Grid.Row="2" Style="{StaticResource Card}" Padding="14,12">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="{DynamicResource L.CalendarRanking}" FontSize="13" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimary}" />
-                            <StackPanel x:Name="CalRankHost" Grid.Row="1" Margin="0,10,0,0" />
-                        </Grid>
-                    </Border>
-
-                    <Border x:Name="CardCalChanges" Grid.Row="4" Style="{StaticResource Card}" Padding="14,12">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="{DynamicResource L.CalendarChanges}" FontSize="13" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimary}" />
-                            <StackPanel x:Name="CalChangeHost" Grid.Row="1" Margin="0,10,0,0" />
+                            <Grid Grid.Row="0">
+                                <TextBlock Text="{DynamicResource L.CalendarStatsTitle}" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <RadioButton x:Name="CalRangeMonth" GroupName="CalRange" Style="{StaticResource SegButton}"
+                                                 Content="{DynamicResource L.CalendarRangeMonth}" FontSize="11"
+                                                 Padding="8,2" Margin="0,0,3,0" IsChecked="True"
+                                                 Checked="OnCalendarRangeChanged" />
+                                    <RadioButton x:Name="CalRange3M" GroupName="CalRange" Style="{StaticResource SegButton}"
+                                                 Content="{DynamicResource L.CalendarRange3M}" FontSize="11"
+                                                 Padding="8,2" Margin="0,0,3,0" Checked="OnCalendarRangeChanged" />
+                                    <RadioButton x:Name="CalRangeYear" GroupName="CalRange" Style="{StaticResource SegButton}"
+                                                 Content="{DynamicResource L.CalendarRangeYear}" FontSize="11"
+                                                 Padding="8,2" Margin="0,0,3,0" Checked="OnCalendarRangeChanged" />
+                                    <RadioButton x:Name="CalRangeAll" GroupName="CalRange" Style="{StaticResource SegButton}"
+                                                 Content="{DynamicResource L.CalendarRangeAll}" FontSize="11"
+                                                 Padding="8,2" Margin="0" Checked="OnCalendarRangeChanged" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel x:Name="CalStatsHost" Grid.Row="1" Margin="0,10,0,0" />
                         </Grid>
                     </Border>
                 </Grid>

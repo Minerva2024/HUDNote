@@ -59,6 +59,15 @@ namespace HUDNote.Services
                         System.Threading.Thread.Sleep(60);
                         w.UpdateLayout();
 
+                        // 按游戏统计切到「今年」（经 Checked 事件），看区间切换与指标行
+                        w.ShowCalendarStatsRangeForAudit(StatsRange.Year);
+                        w.UpdateLayout();
+                        System.Threading.Thread.Sleep(80);
+                        w.UpdateLayout();
+                        sb.AppendLine("-- 游戏统计（今年）--");
+                        sb.AppendLine(w.CalendarAuditReport());
+                        SavePng(w, VariantPath(shotPath, "-year"));
+
                         // 当日明细
                         w.ShowCalendarDayForAudit(DateTime.Today);
                         w.UpdateLayout();
@@ -66,7 +75,7 @@ namespace HUDNote.Services
                         w.UpdateLayout();
                         sb.AppendLine(w.CalendarDayAuditReport());
                         SavePng(w, VariantPath(shotPath, "-day"));
-                        sb.AppendLine("shot=" + shotPath + " (+ -dark, -day)");
+                        sb.AppendLine("shot=" + shotPath + " (+ -dark, -year, -day)");
                     }
                     catch (Exception ex) { sb.AppendLine("shot FAIL: " + ex.Message); }
                 }

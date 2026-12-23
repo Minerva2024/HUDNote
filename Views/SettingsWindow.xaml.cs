@@ -2143,6 +2143,10 @@ namespace HUDNote.Views
             CalRet24.IsChecked = rm == 24;
             CalRetAll.IsChecked = !(rm == 6 || rm == 12 || rm == 24);
 
+            // v3.2.x：游戏统计区间每次 Bind 回到「本月」
+            _calStatsRange = StatsRange.Month;
+            CalRangeMonth.IsChecked = true;
+
             _overlayVisible = _s.OverlayVisible;
             _loading = false;
             RefreshPrivilegeUi();
@@ -3043,6 +3047,8 @@ namespace HUDNote.Views
         private RunCountMode _calMode = RunCountMode.ByStart;
         private bool _calendarShown;
         private MonthSummary _lastCalSummary;
+        private List<UsageSession> _lastCalSessions = new List<UsageSession>();
+        private StatsRange _calStatsRange = StatsRange.Month;
         private DateTime? _calSelected;
         private DateTime _calClearArmedUntil = DateTime.MinValue;
         private DispatcherTimer _calClearTimer;
@@ -3096,10 +3102,14 @@ namespace HUDNote.Views
         private void RefreshCalendar()
         {
             if (TxtCalMonth == null || CalGrid == null) return;
+            List<UsageSession> all;
+            try { all = UsageStore.ReadSessions(); }
+            catch (Exception) { all = new List<UsageSession>(); }
+            _lastCalSessions = all;
             MonthSummary sum;
             try
             {
-                sum = UsageCalendar.Build(UsageStore.ReadSessions(), _calYear, _calMonth, _calMode);
+                sum = UsageCalendar.Build(all, _calYear, _calMonth, _calMode);
             }
             catch (Exception)
             {
@@ -3115,8 +3125,7 @@ namespace HUDNote.Views
             TxtCalRuns.Text = sum.TotalRuns.ToString();
             TxtCalDays.Text = sum.ActiveDays.ToString();
             BuildCalCells(sum);
-            BuildCalRank(sum);
-            BuildCalChanges(sum);
+            BuildCalStats(sum);
         }
 
         private static double HeatOpacity(int level)
@@ -3227,93 +3236,82 @@ namespace HUDNote.Views
             }
         }
 
-        private void BuildCalRank(MonthSummary sum)
+        private void BuildCalStats(MonthSummary sum)
         {
-            CalRankHost.Children.Clear();
-            if (sum.Games.Count == 0)
+            CalStatsHost.Children.Clear();
+            List<GameMonthStat> games;
+            try
             {
-                CalRankHost.Children.Add(CalendarHint(UiText.T("L.CalendarNoData")));
+                games = UsageCalendar.GameStats(_lastCalSessions ?? new List<UsageSession>(),
+                    _calYear, _calMonth, _calStatsRange, _calMode);
+            }
+            catch (Exception) { games = new List<GameMonthStat>(); }
+            if (games.Count == 0)
+            {
+                CalStatsHost.Children.Add(CalendarHint(UiText.T("L.CalendarNoData")));
                 return;
             }
-            int n = Math.Min(6, sum.Games.Count);
+            int n = Math.Min(6, games.Count);
             for (int i = 0; i < n; i++)
             {
-                GameMonthStat gm = sum.Games[i];
-                var row = new Grid { Margin = new Thickness(0, i == 0 ? 0 : 7, 0, 0) };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var idx = new TextBlock { Text = (i + 1).ToString(), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-                idx.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                GameMonthStat gm = games[i];
+                var block = new StackPanel { Margin = new Thickness(0, i == 0 ? 0 : 8, 0, 0) };
+                var head = new Grid();
+                head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var name = new TextBlock
                 {
                     Text = gm.Name,
                     FontSize = 12.5,
+                    FontWeight = FontWeights.SemiBold,
                     Margin = new Thickness(0, 0, 8, 0),
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
                     ToolTip = gm.Name
                 };
                 name.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-                var val = new TextBlock
+                var dur = new TextBlock
                 {
                     Text = UsageCalendar.FormatDuration(gm.DurationSec) + " · "
                            + string.Format(UiText.T("L.CalendarRunsUnit"), gm.Runs),
                     FontSize = 11.5,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                val.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-                Grid.SetColumn(idx, 0);
-                Grid.SetColumn(name, 1);
-                Grid.SetColumn(val, 2);
-                row.Children.Add(idx);
-                row.Children.Add(name);
-                row.Children.Add(val);
-                CalRankHost.Children.Add(row);
+                dur.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                Grid.SetColumn(name, 0);
+                Grid.SetColumn(dur, 1);
+                head.Children.Add(name);
+                head.Children.Add(dur);
+                block.Children.Add(head);
+
+                var fpsParts = new List<string>();
+                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("fps"), gm.AvgFps, "0.0", "");
+                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("low"), gm.Low1Pct, "0.0", "");
+                AddMetricPart(fpsParts, AppSettings.DefaultMetricName("ft"), gm.AvgFrameTimeMs, "0.0", " ms");
+                if (fpsParts.Count > 0) block.Children.Add(DayDetailLine(string.Join(" · ", fpsParts.ToArray())));
+
+                var resParts = new List<string>();
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpu"), gm.AvgCpuPct, "0", "%");
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpu"), gm.AvgGpuPct, "0", "%");
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("cpup"), gm.AvgCpuPowerW, "0.0", " W");
+                AddMetricPart(resParts, AppSettings.DefaultMetricName("gpup"), gm.AvgGpuPowerW, "0.0", " W");
+                if (resParts.Count > 0) block.Children.Add(DayDetailLine(string.Join(" · ", resParts.ToArray())));
+                CalStatsHost.Children.Add(block);
             }
-        }
-
-        private static string Signed(double v, string fmt)
-        {
-            return (v >= 0 ? "+" : "") + v.ToString(fmt);
-        }
-
-        private void BuildCalChanges(MonthSummary sum)
-        {
-            CalChangeHost.Children.Clear();
-            int shown = 0;
-            for (int i = 0; i < sum.Changes.Count && shown < 3; i++)
+            if (games.Count > n)
             {
-                GameMonthChange c = sum.Changes[i];
-                string fps = null, pwr = null;
-                if (c.AvgFpsPrev.HasValue && c.AvgFpsNow.HasValue)
-                    fps = string.Format(UiText.T("L.CalendarFpsChange"), c.AvgFpsPrev.Value, c.AvgFpsNow.Value,
-                        Signed(c.AvgFpsNow.Value - c.AvgFpsPrev.Value, "0.0"));
-                if (c.AvgGpuPowerWPrev.HasValue && c.AvgGpuPowerWNow.HasValue)
-                    pwr = string.Format(UiText.T("L.CalendarPowerChange"), c.AvgGpuPowerWPrev.Value, c.AvgGpuPowerWNow.Value,
-                        Signed(c.AvgGpuPowerWNow.Value - c.AvgGpuPowerWPrev.Value, "0"));
-                if (fps == null && pwr == null) continue;
-
-                var sp = new StackPanel { Margin = new Thickness(0, shown == 0 ? 0 : 7, 0, 0) };
-                var name = new TextBlock { Text = c.Name, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis };
-                name.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-                sp.Children.Add(name);
-                if (fps != null)
-                {
-                    var tb = new TextBlock { Text = fps, FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
-                    tb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-                    sp.Children.Add(tb);
-                }
-                if (pwr != null)
-                {
-                    var tb = new TextBlock { Text = pwr, FontSize = 11.5, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
-                    tb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-                    sp.Children.Add(tb);
-                }
-                CalChangeHost.Children.Add(sp);
-                shown++;
+                var more = CalendarHint(string.Format(UiText.T("L.CalendarStatsMore"), games.Count - n));
+                more.Margin = new Thickness(0, 6, 0, 0);
+                CalStatsHost.Children.Add(more);
             }
-            if (shown == 0) CalChangeHost.Children.Add(CalendarHint(UiText.T("L.CalendarNoChange")));
+        }
+
+        private void OnCalendarRangeChanged(object sender, RoutedEventArgs e)
+        {
+            if (_loading || CalRangeMonth == null) return;
+            _calStatsRange = CalRange3M.IsChecked == true ? StatsRange.Last3Months
+                          : CalRangeYear.IsChecked == true ? StatsRange.Year
+                          : CalRangeAll.IsChecked == true ? StatsRange.All : StatsRange.Month;
+            if (_calendarShown && _lastCalSummary != null) BuildCalStats(_lastCalSummary);
         }
 
         // ---- v3.2.0：按日期明细回看 + 记录保留 / 清空 ----
@@ -3529,6 +3527,17 @@ namespace HUDNote.Views
             UpdateLayout();
         }
 
+        /// <summary>诊断用：切换游戏统计的时间范围（走与点 Seg 相同的 Checked 事件链）。</summary>
+        public void ShowCalendarStatsRangeForAudit(StatsRange range)
+        {
+            if (CalRangeMonth == null) return;
+            if (range == StatsRange.Last3Months) CalRange3M.IsChecked = true;
+            else if (range == StatsRange.Year) CalRangeYear.IsChecked = true;
+            else if (range == StatsRange.All) CalRangeAll.IsChecked = true;
+            else CalRangeMonth.IsChecked = true;
+            UpdateLayout();
+        }
+
         /// <summary>诊断用：打开某一天的明细（等同点热力图格子）；date 不在当前显示月份时先切过去。</summary>
         public void ShowCalendarDayForAudit(DateTime date)
         {
@@ -3569,8 +3578,8 @@ namespace HUDNote.Views
             sb.AppendLine(string.Format("month={0}  total={1}  runs={2}  days={3}  mode={4}",
                 TxtCalMonth.Text, TxtCalTotalDur.Text, TxtCalRuns.Text, TxtCalDays.Text,
                 _calMode == RunCountMode.ByActiveDay ? "active-day" : "start"));
-            sb.AppendLine(string.Format("cells={0}  rankRows={1}  changeRows={2}",
-                CalGrid.Children.Count, CalRankHost.Children.Count, CalChangeHost.Children.Count));
+            sb.AppendLine(string.Format("cells={0}  statRows={1}  range={2}",
+                CalGrid.Children.Count, CalStatsHost.Children.Count, _calStatsRange));
             double gridBottom = CalGrid.TranslatePoint(new Point(0, CalGrid.ActualHeight), this).Y;
             double cardBottom = CardCalendar.TranslatePoint(new Point(0, CardCalendar.ActualHeight), this).Y;
             double calRight = TabCalendar.TranslatePoint(new Point(TabCalendar.ActualWidth, 0), this).X;
