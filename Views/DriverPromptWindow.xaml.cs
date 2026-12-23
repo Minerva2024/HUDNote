@@ -4,9 +4,9 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using PerfOverlay.Services;
+using HUDNote.Services;
 
-namespace PerfOverlay.Views
+namespace HUDNote.Views
 {
     /// <summary>
     /// 「CPU 温度需要一次安装」的提示窗。
@@ -171,7 +171,7 @@ namespace PerfOverlay.Views
             BtnPrimary.Content = UiText.T("L.DrvInstalling");
 
             // 网络下载 + 安装器等待都是阻塞调用，扔后台线程，别冻住界面
-            var t = new Thread(InstallWorker) { IsBackground = true, Name = "PerfOverlay.PawnIoInstall" };
+            var t = new Thread(InstallWorker) { IsBackground = true, Name = "HUDNote.PawnIoInstall" };
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
         }

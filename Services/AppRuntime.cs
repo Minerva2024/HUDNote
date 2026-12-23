@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 本程序本次运行时长（从进程启动起算，退出即清零，对应浮窗显示项「运行时长」）。

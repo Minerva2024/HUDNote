@@ -8,9 +8,9 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
-using PerfOverlay.Services;
+using HUDNote.Services;
 
-namespace PerfOverlay.Views
+namespace HUDNote.Views
 {
     /// <summary>
     /// 玻璃质感试验版的纯 UI 工具层：程序化高斯模糊背景、圆角裁切、
@@ -27,7 +27,7 @@ namespace PerfOverlay.Views
     /// 启用方式（任一即可，仅 UI，不改采样/配置/服务）：
     ///   · 运行名含 "glass-ui" 的 exe（交付的测试版直接双击就生效）
     ///   · 命令行 --glass-ui
-    ///   · 环境变量 PERFOVERLAY_GLASS_UI=1
+    ///   · 环境变量 HUDNOTE_GLASS_UI=1
     /// </summary>
     internal static class GlassUi
     {
@@ -69,7 +69,7 @@ namespace PerfOverlay.Views
             catch (Exception) { }
             try
             {
-                byEnv = string.Equals(Environment.GetEnvironmentVariable("PERFOVERLAY_GLASS_UI"),
+                byEnv = string.Equals(Environment.GetEnvironmentVariable("HUDNOTE_GLASS_UI"),
                     "1", StringComparison.Ordinal);
             }
             catch (Exception) { }

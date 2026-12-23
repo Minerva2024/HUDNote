@@ -1,6 +1,6 @@
 using System;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>浮窗「跟随采集目标窗口」时的定位模式。</summary>
     public enum FollowMode

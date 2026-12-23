@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// GPU 核心温度：走 WDDM 内核接口 D3DKMTQueryAdapterInfo(KMTQAITYPE_ADAPTERPERFDATA)。

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     public sealed class MetricsSnapshot
     {
@@ -81,6 +81,11 @@ namespace PerfOverlay.Services
         public bool FrameTimeOk;
         public int FrameTimeSamples;
         public string FrameTimeDetail = "";
+
+        // ---- v3.0.0 会话账本用（与显示开关无关）----
+        /// <summary>引擎本轮的帧时中位数（帧时显示项没勾时 FrameTimeOk 为 false，这里仍有原始值）。</summary>
+        public double RawFrameTimeMs;
+        public bool RawFrameTimeOk;
 
         // ---- 帧生成（DLSS；默认关闭，新增显示项「生成帧」）----
         // 由 PresentMonEngine 按 PresentId 出屏翻转计数识别，只有识别到稳定倍率才为 true；
@@ -161,6 +166,9 @@ namespace PerfOverlay.Services
         private int _primaryPid;
         private string _primaryName = "";
         private List<RunningApp> _wlTargets = new List<RunningApp>();
+        // v3.0.0 会话账本：与采集目标同一份名单驱动（采样线程独占 Tick/CloseAll）
+        private UsageRecorder _usage = new UsageRecorder();
+        private List<CaptureTarget> _lastTargets = new List<CaptureTarget>();
         private string _wlCacheList = null;
         private double _wlCacheAt = -999;
 
@@ -240,7 +248,7 @@ namespace PerfOverlay.Services
 
         private string _frameDiagPath;
 
-        /// <summary>排障日志出口（由 App 接到 perfoverlay-error.log）。未接时静默。</summary>
+        /// <summary>排障日志出口（由 App 接到 hudnote-error.log）。未接时静默。</summary>
         public Action<string> Trace;
 
         /// <summary>在后台线程触发。</summary>
@@ -335,7 +343,7 @@ namespace PerfOverlay.Services
             // 帧诊断日志：同样交给 LogFile 轮转（按天切分、单份 4 MB、只留 3 份）。
             // 早先是「超 512 KB 就删」，跟 error.log 犯的是同一个毛病 ——
             // 帧数掉零往往要回看几小时前的采集现场，删了就只能等下次复现。
-            _frameDiagPath = Path.Combine(Path.GetTempPath(), "perfoverlay-frames.log");
+            _frameDiagPath = Path.Combine(Path.GetTempPath(), "hudnote-frames.log");
             if (Diagnostic) LogFile.PruneExisting(_frameDiagPath);
 
             // 权限够才启动 PresentMon：否则子进程会立刻报 access denied 并刷屏
@@ -356,8 +364,26 @@ namespace PerfOverlay.Services
             _pendingAt = double.NaN;
             _hadFramesThisRun = false;
 
+            // v3.0.0：启动时把上次没收尾的心跳记录结账（崩溃/断电后按最后心跳补进 usage.json）
+            try
+            {
+                int recovered = UsageStore.RecoverOpen();
+                if (recovered > 0)
+                {
+                    var t0 = Trace;
+                    if (t0 != null)
+                    {
+                        try { t0("使用记录：上次未收尾会话 " + recovered + " 条，已按最后心跳结账"); }
+                        catch (Exception) { }
+                    }
+                }
+            }
+            catch (Exception) { }
+            _lastTargets = new List<CaptureTarget>();
+            _usage = new UsageRecorder();
+
             _stop = false;
-            _thread = new Thread(Loop) { IsBackground = true, Name = "PerfOverlay.Sampler" };
+            _thread = new Thread(Loop) { IsBackground = true, Name = "HUDNote.Sampler" };
             _thread.Start();
         }
 
@@ -402,6 +428,10 @@ namespace PerfOverlay.Services
                     EnsureProbes(s);
 
                     var snap = Build(s);
+
+                    // v3.0.0 会话账本：维护每程序会话并做采样间隔加权累加（纯内存 + 会话结束写一次盘）
+                    try { _usage.Tick(_lastTargets, snap, NowSec(), DateTime.Now); }
+                    catch (Exception ex) { Diag("Usage", "会话记账异常：" + ex.Message); }
 
                     // 每 ~5 秒把帧采集现场写一行日志：目标 PID、PresentMon 存活、
                     // 队列里各 PID 的帧数、失败原因。排障全靠这一行。
@@ -599,6 +629,8 @@ namespace PerfOverlay.Services
             }
 
             var f = Frames.Snapshot();
+            snap.RawFrameTimeOk = f.Available && snap.FpsOk && f.FrameTimeMs > 0;
+            snap.RawFrameTimeMs = f.FrameTimeMs;
             snap.Fps = f.Fps;
             snap.LowFps = f.LowFps;
             snap.FrameCount = f.FrameCount;
@@ -983,7 +1015,7 @@ namespace PerfOverlay.Services
 
         /// <summary>本流写 error.log 的固定路径（与 App 侧同一份，轮转由 LogFile 统一负责）。</summary>
         private static readonly string ErrorLogPath =
-            System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perfoverlay-error.log");
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hudnote-error.log");
 
         /// <summary>
         /// 读数冻结监控（每一路一个）。
@@ -1071,6 +1103,13 @@ namespace PerfOverlay.Services
         ///   · 名单内没有任何运行中的程序 → 暂停帧采集（PresentMon 停止），恢复后重启；
         ///   · 本程序窗口在前台（fgPid=0）时保持上一次的浮窗放行状态。
         /// </summary>
+        /// <summary>设置采集目标并同步一份给会话账本：目标变化 = 会话起止的唯一来源。</summary>
+        private void SetCaptureTargets(List<CaptureTarget> targets)
+        {
+            Frames.SetTargets(targets);
+            _lastTargets = targets != null ? new List<CaptureTarget>(targets) : new List<CaptureTarget>();
+        }
+
         private void ApplyWhitelist(AppSettings s, int fgPid)
         {
             bool enabled = s != null && s.WhitelistEnabled;
@@ -1087,16 +1126,16 @@ namespace PerfOverlay.Services
                     string name = ForegroundWatcher.ProcessNameOf(fgPid);
                     _primaryPid = fgPid;
                     _primaryName = name;
-                    Frames.SetTargets(new[] { new CaptureTarget { Pid = fgPid, Name = name } });
+                    SetCaptureTargets(new List<CaptureTarget> { new CaptureTarget { Pid = fgPid, Name = name } });
                 }
                 else if (_primaryPid > 0)
                 {
                     // 自己在前台（设置面板 / 浮窗）：保持上一个采集目标
-                    Frames.SetTargets(new[] { new CaptureTarget { Pid = _primaryPid, Name = _primaryName } });
+                    SetCaptureTargets(new List<CaptureTarget> { new CaptureTarget { Pid = _primaryPid, Name = _primaryName } });
                 }
                 else
                 {
-                    Frames.SetTargets(null);
+                    SetCaptureTargets(null);
                 }
                 return;
             }
@@ -1131,7 +1170,7 @@ namespace PerfOverlay.Services
                 _whitelistAllowed = false;
                 _primaryPid = 0;
                 _primaryName = "";
-                Frames.SetTargets(null);
+                SetCaptureTargets(null);
                 PauseFramesForWhitelist();
                 return;
             }
@@ -1176,7 +1215,7 @@ namespace PerfOverlay.Services
                 if (app.Pid <= 0 || app.Pid == primaryPid) continue;
                 targets.Add(new CaptureTarget { Pid = app.Pid, Name = app.ProcessName });
             }
-            Frames.SetTargets(targets);
+            SetCaptureTargets(targets);
 
             ResumeFramesIfPausedByWhitelist();
         }
@@ -1420,7 +1459,7 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// 清掉本程序遗留的 ETW 实时会话（`PerfOverlay_*` / `PerfOverlayCols_*`）。
+        /// 清掉本程序遗留的 ETW 实时会话（`HUDNote_*` / `HUDNoteCols_*`）。
         ///
         /// 为什么每次启动采集前都要扫一遍：残留会话不会随进程消失而立刻释放，
         /// 它会继续占着 DXGI 的事件通道。新会话照样能建起来、PresentMon 进程也活着
@@ -1475,6 +1514,8 @@ namespace PerfOverlay.Services
             _stop = true;
             try { if (_thread != null) _thread.Join(1500); } catch (Exception) { }
             Frames.Stop();
+            // v3.0.0：退出前把进行中的会话收尾入账（正常退出，不是崩溃恢复）
+            try { _usage.CloseAll(DateTime.Now, UsageStore.ClosedExit); } catch (Exception) { }
         }
 
         public void Dispose()

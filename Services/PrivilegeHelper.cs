@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 权限诊断。「Performance Log Users」组（SID S-1-5-32-559）成员可以非提权采集 ETW 会话，
@@ -239,7 +239,7 @@ namespace PerfOverlay.Services
     public static class StartupHelper
     {
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        private const string ValueName = "PerfOverlay";
+        private const string ValueName = "HUDNote";
 
         public static bool IsEnabled
         {
@@ -320,7 +320,7 @@ namespace PerfOverlay.Services
             catch (Exception) { return false; }
         }
 
-        /// <summary>从 `"C:\x\PerfOverlay-1.2.0.exe" --startup` 里取出 exe 路径。</summary>
+        /// <summary>从 `"C:\x\HUDNote-1.2.0.exe" --startup` 里取出 exe 路径。</summary>
         private static string ExtractExePath(string command)
         {
             try

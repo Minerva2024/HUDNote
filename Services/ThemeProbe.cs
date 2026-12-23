@@ -5,9 +5,9 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using PerfOverlay.Views;
+using HUDNote.Views;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 主题体检：把「深色主题看着对不对」变成数值断言，而不是靠眼睛扫截图。
@@ -235,7 +235,7 @@ namespace PerfOverlay.Services
             sb.AppendLine();
             sb.AppendLine(fails == 0 ? "RESULT: OK" : "RESULT: FAIL (" + fails + ")");
 
-            string path = Path.Combine(Path.GetTempPath(), "perfoverlay-theme.txt");
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-theme.txt");
             try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); } catch (Exception) { }
             Console.WriteLine(sb.ToString());
             return fails == 0 ? 0 : 1;
@@ -444,11 +444,11 @@ namespace PerfOverlay.Services
         internal static StringBuilder DebugChain;
 
         /// <summary>
-        /// 排障开关：设了 PERFOVERLAY_THEME_DEBUG=&lt;某段文字&gt; 时，
+        /// 排障开关：设了 HUDNOTE_THEME_DEBUG=&lt;某段文字&gt; 时，
         /// 会把它向上找底色的整条祖先链打进报告（判断「底色为什么算错」时用）。
         /// </summary>
         internal static string DebugTarget =
-            Environment.GetEnvironmentVariable("PERFOVERLAY_THEME_DEBUG");
+            Environment.GetEnvironmentVariable("HUDNOTE_THEME_DEBUG");
 
         private static Color SolidColor(Brush b)
         {

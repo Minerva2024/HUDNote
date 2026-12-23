@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 进程句柄体检：USER / GDI / 内核句柄 + 本进程 HWND 数。
@@ -106,7 +106,7 @@ namespace PerfOverlay.Services
 
         /// <summary>句柄日志路径。</summary>
         public static readonly string LogPath =
-            Path.Combine(Path.GetTempPath(), "perfoverlay-handles.log");
+            Path.Combine(Path.GetTempPath(), "hudnote-handles.log");
 
         /// <summary>
         /// 常驻监控：每 intervalSec 秒采样一次。用 Thread.Sleep 而不是 DispatcherTimer ——
@@ -134,7 +134,7 @@ namespace PerfOverlay.Services
                     }
                 });
                 t.IsBackground = true;
-                t.Name = "PerfOverlay.HandleWatch";
+                t.Name = "HUDNote.HandleWatch";
                 t.Start();
             }
             catch (Exception) { }

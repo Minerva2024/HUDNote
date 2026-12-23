@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Text;
 using Forms = System.Windows.Forms;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 句柄泄漏定位探针（v1.2.2）。
@@ -19,7 +19,7 @@ namespace PerfOverlay.Services
     ///   4) 反复给 NotifyIcon.Icon 赋值（验证托盘刷新是否漏）
     ///
     /// 每组之间做 GC，避免把「还没回收的托管对象」误判成泄漏。
-    /// 数据写 %TEMP%\perfoverlay-handle-probe.txt。
+    /// 数据写 %TEMP%\hudnote-handle-probe.txt。
     /// </summary>
     internal static class HandleProbe
     {
@@ -50,7 +50,7 @@ namespace PerfOverlay.Services
                 var asm = Assembly.GetExecutingAssembly();
                 for (int i = 0; i < rounds; i++)
                 {
-                    using (var st = asm.GetManifestResourceStream("PerfOverlay.tray-light.ico"))
+                    using (var st = asm.GetManifestResourceStream("HUDNote.tray-light.ico"))
                     {
                         if (st == null) break;
                         using (var ico = new Icon(st)) { }
@@ -70,7 +70,7 @@ namespace PerfOverlay.Services
                 var asm = Assembly.GetExecutingAssembly();
                 for (int i = 0; i < rounds; i++)
                 {
-                    using (var st = asm.GetManifestResourceStream("PerfOverlay.tray-light.ico"))
+                    using (var st = asm.GetManifestResourceStream("HUDNote.tray-light.ico"))
                     {
                         if (st == null) break;
                         leaked.Add(new Icon(st));   // 故意持有，模拟不释放
@@ -94,7 +94,7 @@ namespace PerfOverlay.Services
             try
             {
                 var asm = Assembly.GetExecutingAssembly();
-                using (var st = asm.GetManifestResourceStream("PerfOverlay.tray-light.ico"))
+                using (var st = asm.GetManifestResourceStream("HUDNote.tray-light.ico"))
                 using (var src = new Icon(st))
                 {
                     for (int i = 0; i < rounds; i++)
@@ -115,7 +115,7 @@ namespace PerfOverlay.Services
             try
             {
                 var asm = Assembly.GetExecutingAssembly();
-                using (var st = asm.GetManifestResourceStream("PerfOverlay.tray-light.ico"))
+                using (var st = asm.GetManifestResourceStream("HUDNote.tray-light.ico"))
                 using (var src = new Icon(st))
                 {
                     tray = new Forms.NotifyIcon();
@@ -137,7 +137,7 @@ namespace PerfOverlay.Services
                 tray = new Forms.NotifyIcon();
                 for (int i = 0; i < rounds; i++)
                 {
-                    using (var st = asm.GetManifestResourceStream("PerfOverlay.tray-light.ico"))
+                    using (var st = asm.GetManifestResourceStream("HUDNote.tray-light.ico"))
                     using (var src = new Icon(st))
                     {
                         tray.Icon = new Icon(src, 24, 24);   // 每次新对象，旧的被 NotifyIcon 内部持有
@@ -151,7 +151,7 @@ namespace PerfOverlay.Services
             try { if (tray != null) tray.Dispose(); } catch (Exception) { }
             Snapshot();
 
-            string path = Path.Combine(Path.GetTempPath(), "perfoverlay-handle-probe.txt");
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-handle-probe.txt");
             try { File.WriteAllText(path, sb.ToString()); } catch (Exception) { }
             Console.WriteLine(sb.ToString());
             return 0;

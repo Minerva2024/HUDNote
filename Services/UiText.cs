@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using System.Windows;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 界面文案读取（仅中文）：XAML 侧用 {DynamicResource L.Xxx} 直接取 Themes/Lang.zh.xaml，

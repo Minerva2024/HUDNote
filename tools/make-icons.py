@@ -3,8 +3,8 @@
 """生成程序图标（纯程序化，不依赖任何外部图片）。
 
 产物：
-  assets/PerfOverlay-light.ico  给浅色任务栏用（蓝底，与设计稿逐像素一致）
-  assets/PerfOverlay-dark.ico   给深色任务栏用（近黑底 + 一圈细白框）
+  assets/HUDNote-light.ico  给浅色任务栏用（蓝底，与设计稿逐像素一致）
+  assets/HUDNote-dark.ico   给深色任务栏用（近黑底 + 一圈细白框）
   app.ico                       exe 主图标（= 浅色版）
 
 用法：python tools/make-icons.py
@@ -114,7 +114,7 @@ def main():
     }
     for k, bg in variants.items():
         frames = {s: render(s, bg) for s in ICO_SIZES}
-        ico = os.path.join(OUT, "PerfOverlay-%s.ico" % k)
+        ico = os.path.join(OUT, "HUDNote-%s.ico" % k)
         frames[256].save(ico, format="ICO",
                          sizes=[(s, s) for s in ICO_SIZES],
                          append_images=[frames[s] for s in ICO_SIZES if s != 256])
@@ -127,7 +127,7 @@ def main():
         os.replace(exe_ico, backup)
         print("backup ->", backup)
     with open(exe_ico, "wb") as f:
-        f.write(open(os.path.join(OUT, "PerfOverlay-light.ico"), "rb").read())
+        f.write(open(os.path.join(OUT, "HUDNote-light.ico"), "rb").read())
     print("wrote", exe_ico, os.path.getsize(exe_ico), "bytes")
     return 0
 

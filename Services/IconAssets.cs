@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 界面里要用「同一个 logo」的地方（控制面板标题栏等）统一从这里取图。
@@ -22,7 +22,7 @@ namespace PerfOverlay.Services
             try
             {
                 var asm = Assembly.GetExecutingAssembly();
-                string name = dark ? "PerfOverlay.tray-dark.ico" : "PerfOverlay.tray-light.ico";
+                string name = dark ? "HUDNote.tray-dark.ico" : "HUDNote.tray-light.ico";
                 using (var st = asm.GetManifestResourceStream(name))
                 {
                     if (st == null) return null;

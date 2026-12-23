@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 自检：不开窗，把每一项采集能力实测一遍并写报告。
@@ -210,7 +210,7 @@ namespace PerfOverlay.Services
             AppSettings oldCfg;
             using (var ms = new MemoryStream(Encoding.UTF8.GetBytes("{\"ShowFps\":true,\"SchemaVersion\":5}")))
                 oldCfg = (AppSettings)ser.ReadObject(ms);
-            oldCfg = AppSettings.Migrate(oldCfg);
+            oldCfg = AppSettings.Normalize(oldCfg);
             bool oldOff = !oldCfg.ShowGenFps;
             fresh.SetDisplayName("gen", "出屏帧");
             bool nameOk = fresh.DisplayName("gen") == "出屏帧" && fresh.DisplayName("uptime") == "运行时长";
@@ -225,7 +225,7 @@ namespace PerfOverlay.Services
         /// <summary>
         /// ETW 会话清理的真值表。
         ///
-        /// 2026-11-13 的事故：清理器按 `PerfOverlay` 前缀扫会话，把**自己正在用的那个**
+        /// 2026-11-13 的事故：清理器按 `HUDNote` 前缀扫会话，把**自己正在用的那个**
         /// 一起停掉 → PresentMon 进程还活着、会话没了、stdout 恒 0 行，浮窗永久 N/A。
         /// 这条规则用真值表钉住，不再依赖「看日志里有没有报错」。
         /// </summary>
@@ -422,7 +422,7 @@ namespace PerfOverlay.Services
 
             check("负 PID → 读取失败", !ProcessUptime.TryGetElapsed(-5, out badUp), "pid=-5");
 
-            // 4) 默认开启 + 老配置迁移 + 用户关掉后不再被迁移覆盖
+            // 4) 默认开启 + 显式关闭后读回保持关闭
             var fresh = new AppSettings();
             check("新用户默认开启", fresh.ShowUptime, "ShowUptime=" + fresh.ShowUptime);
 
@@ -432,11 +432,8 @@ namespace PerfOverlay.Services
                 using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
                     return (AppSettings)ser.ReadObject(ms);
             };
-            var migrated = AppSettings.Migrate(read("{\"ShowFps\":true}"));
-            check("老配置升级后默认开启", migrated.ShowUptime && migrated.SchemaVersion >= 2,
-                "ShowUptime=" + migrated.ShowUptime + " SchemaVersion=" + migrated.SchemaVersion);
-            var offAgain = AppSettings.Migrate(read("{\"ShowFps\":true,\"ShowUptime\":false,\"SchemaVersion\":2}"));
-            check("用户关掉后保存不再被打开", !offAgain.ShowUptime, "ShowUptime=" + offAgain.ShowUptime);
+            var offAgain = AppSettings.Normalize(read("{\"ShowFps\":true,\"ShowUptime\":false}"));
+            check("用户关掉后保存保持关闭", !offAgain.ShowUptime, "ShowUptime=" + offAgain.ShowUptime);
 
             // 4) 与其它显示项同权：可参与拖动排序白名单、可改显示名
             var s = new AppSettings();
@@ -495,7 +492,7 @@ namespace PerfOverlay.Services
             expect("目标窗口刚好放得下 → 目标窗口内",
                 FollowTarget.Decide(true, true, 200, 200, self, true, false, 800, 30, 800, 30), FollowMode.Target);
 
-            // 2) 默认开启 + 老配置迁移 + 用户关掉后不再被迁移覆盖
+            // 2) 默认开启 + 显式关闭后读回保持关闭
             var fresh = new AppSettings();
             check("新用户默认开启", fresh.FollowTargetWindow, "FollowTargetWindow=" + fresh.FollowTargetWindow);
 
@@ -505,11 +502,8 @@ namespace PerfOverlay.Services
                 using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
                     return (AppSettings)ser.ReadObject(ms);
             };
-            var migrated = AppSettings.Migrate(read("{\"ShowFps\":true}"));
-            check("老配置升级后默认开启", migrated.FollowTargetWindow && migrated.SchemaVersion >= 3,
-                "FollowTargetWindow=" + migrated.FollowTargetWindow + " SchemaVersion=" + migrated.SchemaVersion);
-            var offAgain = AppSettings.Migrate(read("{\"ShowFps\":true,\"FollowTargetWindow\":false,\"SchemaVersion\":3}"));
-            check("用户关掉后保存不再被打开", !offAgain.FollowTargetWindow, "FollowTargetWindow=" + offAgain.FollowTargetWindow);
+            var offAgain = AppSettings.Normalize(read("{\"ShowFps\":true,\"FollowTargetWindow\":false}"));
+            check("用户关掉后保存保持关闭", !offAgain.FollowTargetWindow, "FollowTargetWindow=" + offAgain.FollowTargetWindow);
 
             w(string.Format("  跟随采集目标：通过 {0} 项，失败 {1} 项", pass, fail));
             w("");
@@ -601,7 +595,7 @@ namespace PerfOverlay.Services
             check("去重", ProcessWhitelist.Parse("game.exe, GAME, game").Length == 1,
                 ProcessWhitelist.Parse("game.exe, GAME, game").Length.ToString());
 
-            // 2) 默认开启 + 迁移 + 关掉后不被覆盖
+            // 2) 默认开启 + 显式关闭后读回保持关闭
             var fresh = new AppSettings();
             check("新用户默认开启白名单", fresh.WhitelistEnabled, "WhitelistEnabled=" + fresh.WhitelistEnabled);
             check("新用户空白名单默认不放行任何程序", !fresh.AllowsProcess("game"),
@@ -613,11 +607,8 @@ namespace PerfOverlay.Services
                 using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
                     return (AppSettings)ser.ReadObject(ms);
             };
-            var migrated = AppSettings.Migrate(read("{\"ShowFps\":true}"));
-            check("老配置升级后默认开启", migrated.WhitelistEnabled && migrated.SchemaVersion >= 4,
-                "WhitelistEnabled=" + migrated.WhitelistEnabled + " SchemaVersion=" + migrated.SchemaVersion);
-            var offAgain = AppSettings.Migrate(read("{\"ShowFps\":true,\"WhitelistEnabled\":false,\"SchemaVersion\":4}"));
-            check("用户关掉后保存不再被打开", !offAgain.WhitelistEnabled, "WhitelistEnabled=" + offAgain.WhitelistEnabled);
+            var offAgain = AppSettings.Normalize(read("{\"ShowFps\":true,\"WhitelistEnabled\":false}"));
+            check("用户关掉后保存保持关闭", !offAgain.WhitelistEnabled, "WhitelistEnabled=" + offAgain.WhitelistEnabled);
 
             // 3) 名单写回/判定：加入名单后放行，其它程序仍拒
             var s = new AppSettings();
@@ -704,7 +695,7 @@ namespace PerfOverlay.Services
 
             var fresh = new AppSettings();
             check("新配置默认右上档、无旧偏移",
-                fresh.HAlign == 2 && fresh.CenterOffsetX == 0 && fresh.SchemaVersion == 7,
+                fresh.HAlign == 2 && fresh.CenterOffsetX == 0 && fresh.SchemaVersion == 1,
                 "HAlign=" + fresh.HAlign + " SchemaVersion=" + fresh.SchemaVersion);
             check("锁定位置 / 鼠标穿透字段已从配置移除",
                 typeof(AppSettings).GetField("LockPosition") == null
@@ -725,15 +716,15 @@ namespace PerfOverlay.Services
                 v202.HAlign == -1 && Math.Abs(v202.CenterOffsetX + 123.5) < 0.001,
                 "HAlign=" + v202.HAlign + " CX=" + v202.CenterOffsetX);
 
-            var migFixed = AppSettings.Migrate(read("{\"ShowFps\":true,\"SchemaVersion\":4,\"HAlign\":1,\"OffsetX\":-611,\"OffsetY\":20}"));
-            check("迁移：三档配置清偏移并升到 v5",
-                migFixed.SchemaVersion >= 5 && migFixed.HAlign == 1 && migFixed.OffsetX == 0 && migFixed.OffsetY == 0,
-                "Schema=" + migFixed.SchemaVersion + " HAlign=" + migFixed.HAlign + " OX=" + migFixed.OffsetX);
+            var normFixed = AppSettings.Normalize(read("{\"ShowFps\":true,\"HAlign\":1,\"OffsetX\":-611,\"OffsetY\":20}"));
+            check("归一化：三档配置清历史偏移、版本为 1",
+                normFixed.SchemaVersion == 1 && normFixed.HAlign == 1 && normFixed.OffsetX == 0 && normFixed.OffsetY == 0,
+                "Schema=" + normFixed.SchemaVersion + " HAlign=" + normFixed.HAlign + " OX=" + normFixed.OffsetX);
 
-            var migCustom = AppSettings.Migrate(read("{\"ShowFps\":true,\"SchemaVersion\":4,\"HAlign\":-1,\"CenterOffsetX\":-123.5}"));
-            check("迁移：自定义位置保留待归档信息",
-                migCustom.SchemaVersion >= 5 && migCustom.HAlign == -1 && Math.Abs(migCustom.CenterOffsetX + 123.5) < 0.001,
-                "Schema=" + migCustom.SchemaVersion + " HAlign=" + migCustom.HAlign + " CX=" + migCustom.CenterOffsetX);
+            var normCustom = AppSettings.Normalize(read("{\"ShowFps\":true,\"HAlign\":-1,\"CenterOffsetX\":-123.5}"));
+            check("归一化：自定义位置保留待归档信息",
+                normCustom.SchemaVersion == 1 && normCustom.HAlign == -1 && Math.Abs(normCustom.CenterOffsetX + 123.5) < 0.001,
+                "Schema=" + normCustom.SchemaVersion + " HAlign=" + normCustom.HAlign + " CX=" + normCustom.CenterOffsetX);
 
             var c1 = read(write(new AppSettings { HAlign = 1 }));
             check("中上档写入读回保留", c1.HAlign == 1, "HAlign=" + c1.HAlign);
@@ -860,26 +851,26 @@ namespace PerfOverlay.Services
                 "",
                 "数据收集器集                   类型                          状态",
                 "-------------------------------------------------------------------------------",
-                "PerfOverlay_aaaa               跟踪                          正在运行",
-                "PerfOverlay_bbbb               跟踪                          正在运行",
-                "PerfOverlayCols_cccc           跟踪                          正在运行",
+                "HUDNote_aaaa               跟踪                          正在运行",
+                "HUDNote_bbbb               跟踪                          正在运行",
+                "HUDNoteCols_cccc           跟踪                          正在运行",
                 "NT Kernel Logger               跟踪                          正在运行",
                 "EventLog-Application           跟踪                          正在运行",
                 "",
             };
 
             check("保留正在用的 aaaa → 只停 bbbb / Cols_cccc",
-                J(EtwCleaner.PickResiduals(list, "PerfOverlay_aaaa")),
-                "PerfOverlay_bbbb,PerfOverlayCols_cccc");
+                J(EtwCleaner.PickResiduals(list, "HUDNote_aaaa")),
+                "HUDNote_bbbb,HUDNoteCols_cccc");
             check("没有登记当前会话 → 三条全停",
                 J(EtwCleaner.PickResiduals(list, "")),
-                "PerfOverlay_aaaa,PerfOverlay_bbbb,PerfOverlayCols_cccc");
+                "HUDNote_aaaa,HUDNote_bbbb,HUDNoteCols_cccc");
             check("保留名大小写不敏感",
-                J(EtwCleaner.PickResiduals(list, "perfoverlay_BBBB")),
-                "PerfOverlay_aaaa,PerfOverlayCols_cccc");
+                J(EtwCleaner.PickResiduals(list, "hudnote_BBBB")),
+                "HUDNote_aaaa,HUDNoteCols_cccc");
             check("探针会话正在用时也不停",
-                J(EtwCleaner.PickResiduals(list, "PerfOverlayCols_cccc")),
-                "PerfOverlay_aaaa,PerfOverlay_bbbb");
+                J(EtwCleaner.PickResiduals(list, "HUDNoteCols_cccc")),
+                "HUDNote_aaaa,HUDNote_bbbb");
             check("非本程序会话一律不动（NT Kernel Logger / EventLog）",
                 J(EtwCleaner.PickResiduals(new List<string> { "NT Kernel Logger 跟踪 正在运行", "EventLog-Application 跟踪 正在运行" }, "")),
                 "");
@@ -1041,12 +1032,12 @@ namespace PerfOverlay.Services
             check("分组名隐藏：默认全显示 / 逐组独立 / 去重与白名单", ghDef && ghSet && ghClear,
                 "[" + gh.HideGroupLabels + "]");
 
-            // 4) JSON 往返 & 旧配置迁移（SchemaVersion 5 → 7）
+            // 4) JSON 往返 & 缺省字段读入
             var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(AppSettings));
             Func<string, AppSettings> read = text =>
             {
                 using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(text)))
-                    return AppSettings.Migrate((AppSettings)ser.ReadObject(ms));
+                    return AppSettings.Normalize((AppSettings)ser.ReadObject(ms));
             };
             Func<AppSettings, string> write = o =>
             {
@@ -1065,18 +1056,18 @@ namespace PerfOverlay.Services
                 back.ShowCpuPower && back.ShowGpuPower
                 && back.GroupDisplayName("gpu") == "显卡" && back.IsLabelHidden("gt") && !back.IsLabelHidden("fps")
                 && back.IsGroupLabelHidden("other") && !back.IsGroupLabelHidden("cpu")
-                && back.SchemaVersion >= 7, "");
+                && back.SchemaVersion == 1, "");
 
-            var old5 = read("{\"ShowFps\":true,\"SchemaVersion\":5}");
-            check("旧配置（v5）升级：功耗默认关、组名默认、标签/组名全显示、版本到 7",
+            var old5 = read("{\"ShowFps\":true}");
+            check("缺省字段读入：功耗默认关、组名默认、标签/组名全显示、SchemaVersion=1",
                 !old5.ShowCpuPower && !old5.ShowGpuPower
                 && old5.GroupDisplayName("fps") == "帧数" && old5.GroupDisplayName("cpu") == "CPU"
                 && old5.GroupDisplayName("gpu") == "GPU" && old5.GroupDisplayName("other") == "其他"
                 && !old5.IsLabelHidden("ct") && !old5.IsLabelHidden("cpu")
                 && !old5.IsGroupLabelHidden("cpu") && !old5.IsGroupLabelHidden("gpu")
-                && old5.SchemaVersion >= 7, "v=" + old5.SchemaVersion);
-            var oldOff = read("{\"ShowFps\":true,\"ShowCpuPower\":false,\"ShowGpuPower\":false,\"SchemaVersion\":6}");
-            check("用户关掉功耗后保存不被迁移重新打开",
+                && old5.SchemaVersion == 1, "v=" + old5.SchemaVersion);
+            var oldOff = read("{\"ShowFps\":true,\"ShowCpuPower\":false,\"ShowGpuPower\":false}");
+            check("用户关掉功耗后保存保持关闭",
                 !oldOff.ShowCpuPower && !oldOff.ShowGpuPower, "");
 
             // 5) 探针可用性（读不到不算失败，记录原因；读到则校验量程）
@@ -1116,11 +1107,213 @@ namespace PerfOverlay.Services
             w(string.Format("  分组/功耗：通过 {0} 项，失败 {1} 项", pass, fail));
         }
 
+        /// <summary>
+        /// v3.0.0 会话账本：按天拆分 / 采样加权均值 / 短会话过滤 / 休眠间隔 / 心跳与崩溃恢复 / JSON 往返。
+        /// 全部读写指向 %TEMP% 临时目录，绝不碰用户真实 usage.json。
+        /// </summary>
+        private static void RunUsageChecks(Action<string> w)
+        {
+            w("--- 使用记录账本（v3.0.0）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            // 1) 按本地日期拆分：同一天 / 跨零点 / 跨多天
+            var same = new UsageSession
+            {
+                StartLocal = "2026-12-23 20:00:00", EndLocal = "2026-12-23 21:00:00", DurationSec = 3600
+            };
+            var ps = UsageTime.SplitByLocalDay(same);
+            check("同一天 → 1 段 3600s",
+                ps.Count == 1 && ps[0].Key == new DateTime(2026, 12, 23) && Math.Abs(ps[0].Value - 3600) < 0.01,
+                ps.Count == 1 ? ps[0].Value.ToString("0.0") : ps.Count + " 段");
+
+            var cross = new UsageSession
+            {
+                StartLocal = "2026-12-23 23:30:00", EndLocal = "2026-12-24 00:30:00", DurationSec = 3600
+            };
+            ps = UsageTime.SplitByLocalDay(cross);
+            check("跨零点 → 23 日 1800s + 24 日 1800s",
+                ps.Count == 2 && ps[0].Key == new DateTime(2026, 12, 23) && Math.Abs(ps[0].Value - 1800) < 0.01
+                && ps[1].Key == new DateTime(2026, 12, 24) && Math.Abs(ps[1].Value - 1800) < 0.01,
+                ps.Count == 2 ? (ps[0].Value.ToString("0.0") + "+" + ps[1].Value.ToString("0.0")) : ps.Count + " 段");
+
+            var multi = new UsageSession
+            {
+                StartLocal = "2026-12-23 23:00:00", EndLocal = "2026-12-25 01:00:00", DurationSec = 26 * 3600
+            };
+            ps = UsageTime.SplitByLocalDay(multi);
+            check("跨两天 → 3 段 3600 / 86400 / 3600",
+                ps.Count == 3 && Math.Abs(ps[0].Value - 3600) < 0.01
+                && Math.Abs(ps[1].Value - 86400) < 0.01 && Math.Abs(ps[2].Value - 3600) < 0.01,
+                ps.Count == 3 ? string.Format("{0:0.0}/{1:0.0}/{2:0.0}", ps[0].Value, ps[1].Value, ps[2].Value) : ps.Count + " 段");
+
+            // 休眠时段的时长（活跃 2h，墙钟跨 26h）：按墙钟占比分配，总和严格守恒
+            var slept = new UsageSession
+            {
+                StartLocal = "2026-12-23 23:00:00", EndLocal = "2026-12-25 01:00:00", DurationSec = 7200
+            };
+            ps = UsageTime.SplitByLocalDay(slept);
+            double sumSleep = 0;
+            for (int i = 0; i < ps.Count; i++) sumSleep += ps[i].Value;
+            check("休眠跨天 → 仍 3 段且总和=活跃时长",
+                ps.Count == 3 && Math.Abs(sumSleep - 7200) < 0.01 && ps[0].Value < 300 && ps[1].Value > 6000,
+                string.Format("共 {0:0.0}s 三段 {1:0.0}/{2:0.0}/{3:0.0}", sumSleep,
+                    ps.Count > 0 ? ps[0].Value : 0, ps.Count > 1 ? ps[1].Value : 0, ps.Count > 2 ? ps[2].Value : 0));
+
+            check("次数归属取起始日", UsageTime.CountDate(cross) == new DateTime(2026, 12, 23),
+                UsageTime.CountDate(cross).ToString("yyyy-MM-dd"));
+
+            // 2) 记录器：采样间隔加权均值 / 同名不同路径 / 短会话 / 休眠间隔 / 心跳与崩溃恢复
+            string tmp = Path.Combine(Path.GetTempPath(), "hudnote-usage-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmp);
+            try
+            {
+                UsageStore.UseDirectoryForTest(tmp);
+                Func<int, string> resolver = pid =>
+                    pid == 100 ? @"D:/Games/A/game.exe" : pid == 200 ? @"D:/Games/B/game.exe" : "";
+                var t0 = new DateTime(2026, 12, 23, 20, 0, 0);
+                var s60 = new MetricsSnapshot
+                {
+                    FpsOk = true, Fps = 60, LowFps = 50,
+                    CpuOk = true, CpuPercent = 30,
+                    RawFrameTimeOk = true, RawFrameTimeMs = 16.7,
+                    CpuPowerOk = true, CpuPowerW = 90
+                };
+                var s80 = new MetricsSnapshot
+                {
+                    FpsOk = true, Fps = 80, LowFps = 70,
+                    CpuOk = true, CpuPercent = 50,
+                    RawFrameTimeOk = true, RawFrameTimeMs = 12.5,
+                    CpuPowerOk = true, CpuPowerW = 110
+                };
+                var targetsA = new List<CaptureTarget> { new CaptureTarget { Pid = 100, Name = "Game" } };
+                var none = new List<CaptureTarget>();
+                var rec = new UsageRecorder(resolver);
+
+                rec.Tick(targetsA, s60, 0, t0);                                // 开会话
+                rec.Tick(targetsA, s60, 5, t0.AddSeconds(5));                  // dt=5, 60fps
+                rec.Tick(targetsA, s60, 10, t0.AddSeconds(10));                // dt=5, 60fps → 10s
+                for (int i = 1; i <= 6; i++)                                   // 6×10s 80fps → 共 70s
+                    rec.Tick(targetsA, s80, 10 + 10 * i, t0.AddSeconds(10 + 10 * i));
+                rec.Tick(none, s80, 70, t0.AddSeconds(70));                    // 目标消失 → 收尾
+
+                var list = UsageStore.ReadSessions();
+                var a = list.Count == 1 ? list[0] : null;
+                check("会话入账 1 条（结束原因 exit）",
+                    a != null && a.ClosedReason == UsageStore.ClosedExit && a.ExePath == @"D:/Games/A/game.exe"
+                    && a.Name == "game" && Math.Abs(a.DurationSec - 70) < 0.11,
+                    a == null ? "条数=" + list.Count
+                        : string.Format("dur={0} reason={1} exe={2}", a.DurationSec, a.ClosedReason, a.ExePath));
+                check("加权均值：FPS 77.143 / Low 67.143 / 帧时 13.1 / CPU 47.143 / 功耗 107.143",
+                    a != null && a.AvgFps.HasValue && Math.Abs(a.AvgFps.Value - 77.143) < 0.002
+                    && a.Low1Pct.HasValue && Math.Abs(a.Low1Pct.Value - 67.143) < 0.002
+                    && a.AvgFrameTimeMs.HasValue && Math.Abs(a.AvgFrameTimeMs.Value - 13.1) < 0.002
+                    && a.AvgCpuPct.HasValue && Math.Abs(a.AvgCpuPct.Value - 47.143) < 0.002
+                    && a.AvgCpuPowerW.HasValue && Math.Abs(a.AvgCpuPowerW.Value - 107.143) < 0.002,
+                    a == null ? "-" : string.Format("{0}/{1}/{2}/{3}/{4}",
+                        a.AvgFps, a.Low1Pct, a.AvgFrameTimeMs, a.AvgCpuPct, a.AvgCpuPowerW));
+                check("读不到的指标保持 null（GPU / GPU 功耗不补零）",
+                    a != null && !a.AvgGpuPct.HasValue && !a.AvgGpuPowerW.HasValue,
+                    a == null ? "-" : (a.AvgGpuPct.HasValue ? a.AvgGpuPct.Value.ToString() : "null")
+                            + "/" + (a.AvgGpuPowerW.HasValue ? a.AvgGpuPowerW.Value.ToString() : "null"));
+                check("起止本地时间格式与内容", a != null
+                    && a.StartLocal == "2026-12-23 20:00:00" && a.EndLocal == "2026-12-23 20:01:10",
+                    a == null ? "-" : a.StartLocal + " → " + a.EndLocal);
+
+                // 同名不同路径：分开记成两条
+                var rec2 = new UsageRecorder(resolver);
+                var targetsB = new List<CaptureTarget> { new CaptureTarget { Pid = 200, Name = "game" } };
+                rec2.Tick(targetsB, s60, 0, t0);
+                for (int i = 1; i <= 13; i++) rec2.Tick(targetsB, s60, 5 * i, t0.AddSeconds(5 * i));
+                rec2.Tick(none, s60, 65, t0.AddSeconds(65));
+                list = UsageStore.ReadSessions();
+                check("同名不同路径（A/B 两个 game.exe）各成一条",
+                    list.Count == 2 && list[1].ExePath == @"D:/Games/B/game.exe" && list[1].Name == list[0].Name,
+                    list.Count == 2 ? list[0].ExePath + " | " + list[1].ExePath : "条数=" + list.Count);
+
+                // 短会话（<60s）：丢弃、不计次数
+                var rec3 = new UsageRecorder(resolver);
+                var targetsC = new List<CaptureTarget> { new CaptureTarget { Pid = 300, Name = "short" } };
+                rec3.Tick(targetsC, s60, 0, t0);
+                rec3.Tick(targetsC, s60, 20, t0.AddSeconds(20));
+                rec3.Tick(none, s60, 20, t0.AddSeconds(20));
+                check("短会话（20s）丢弃、不入账",
+                    UsageStore.ReadSessions().Count == 2 && rec3.DroppedShort == 1,
+                    "条数=" + UsageStore.ReadSessions().Count + " 丢弃=" + rec3.DroppedShort);
+
+                // 休眠间隔（>15s）不计入时长
+                var rec4 = new UsageRecorder(resolver);
+                rec4.Tick(targetsA, s60, 0, t0);
+                rec4.Tick(targetsA, s60, 10, t0.AddSeconds(10));          // +10
+                rec4.Tick(targetsA, s60, 100, t0.AddSeconds(100));        // 间隔 90s → 休眠跳过
+                for (int i = 1; i <= 12; i++)                              // 12×5s = +60
+                    rec4.Tick(targetsA, s60, 100 + 5 * i, t0.AddSeconds(100 + 5 * i));
+                rec4.Tick(none, s60, 160, t0.AddSeconds(160));
+                list = UsageStore.ReadSessions();
+                check("休眠间隔不计时（活跃 70s，间隔 1 次）",
+                    list.Count == 3 && Math.Abs(list[2].DurationSec - 70) < 0.11 && rec4.SuspendGaps == 1,
+                    list.Count == 3 ? string.Format("dur={0} gaps={1}", list[2].DurationSec, rec4.SuspendGaps) : "条数=" + list.Count);
+
+                // 心跳 + 崩溃恢复：不收尾直接重启程序 → 按最后心跳结账成 crash-recovery
+                var rec5 = new UsageRecorder(pid => "");
+                var t1 = new DateTime(2026, 12, 24, 22, 0, 0);
+                var targetsD = new List<CaptureTarget> { new CaptureTarget { Pid = 400, Name = "Game" } };
+                rec5.Tick(targetsD, s60, 0, t1);
+                for (int i = 1; i <= 13; i++)                                 // 每 10s 一步；心跳每 60s 一次 → 60s、120s 两次
+                    rec5.Tick(targetsD, s60, 10 * i, t1.AddSeconds(10 * i));
+                var open = UsageStore.ReadOpen();
+                check("心跳文件含 1 条未收尾记录（最后心跳 120s）",
+                    open.Count == 1 && Math.Abs(open[0].DurationSec - 120) < 0.11 && string.IsNullOrEmpty(open[0].ClosedReason),
+                    open.Count == 1 ? ("dur=" + open[0].DurationSec) : "条数=" + open.Count);
+
+                int recovered = UsageStore.RecoverOpen();
+                list = UsageStore.ReadSessions();
+                var crash = list.Count > 0 ? list[list.Count - 1] : null;
+                check("重启后按最后心跳结账为 crash-recovery",
+                    recovered == 1 && crash != null && crash.ClosedReason == UsageStore.ClosedCrashRecovery
+                    && Math.Abs(crash.DurationSec - 120) < 0.11 && crash.EndLocal == "2026-12-24 22:02:00"
+                    && crash.Name == "game" && !File.Exists(UsageStore.OpenFilePath),
+                    recovered != 1 || crash == null ? ("recovered=" + recovered)
+                        : string.Format("dur={0} end={1} reason={2}", crash.DurationSec, crash.EndLocal, crash.ClosedReason));
+
+                // 落盘文本可读（JSON 键在，无 NaN）
+                string raw = File.Exists(UsageStore.FilePath) ? File.ReadAllText(UsageStore.FilePath, Encoding.UTF8) : "";
+                check("usage.json 可读且无 NaN",
+                    raw.IndexOf("\"Sessions\"", StringComparison.Ordinal) >= 0
+                    && raw.IndexOf("\"ClosedReason\"", StringComparison.Ordinal) >= 0
+                    && raw.IndexOf("NaN", StringComparison.Ordinal) < 0,
+                    raw.Length + " B");
+
+                UsageStore.ClearAll();
+                check("清空记录后账本为空",
+                    UsageStore.ReadSessions().Count == 0 && !File.Exists(UsageStore.FilePath),
+                    "剩余=" + UsageStore.ReadSessions().Count);
+            }
+            catch (Exception ex)
+            {
+                fail++;
+                w("  [失败] 账本自检异常: " + ex.Message);
+            }
+            finally
+            {
+                UsageStore.UseDirectoryForTest(null);
+                try { Directory.Delete(tmp, true); } catch (Exception) { }
+            }
+
+            w(string.Format("  使用记录账本：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
         public static void Run()
         {            var sb = new StringBuilder();
             Action<string> w = line => sb.AppendLine(line);
 
-            w("=== PerfOverlay 自检 ===");
+            w("=== HUDNote 自检 ===");
             w("时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             w("OS:   " + Environment.OSVersion.VersionString + "  (" + (Environment.Is64BitOperatingSystem ? "x64" : "x86") + " 系统)");
             w("进程: " + (Environment.Is64BitProcess ? "x64" : "x86") + "  CLR: " + Environment.Version);
@@ -1139,13 +1332,11 @@ namespace PerfOverlay.Services
             w("存在: " + File.Exists(pm));
             w("");
 
-            // 0.9.5 把「温度 CT/GT」拆成两个开关：旧 settings.json 里只有 ShowTemp，
-            // 迁移必须在 Load 里完成，否则老用户升级后温度会凭空消失。
-            // 同时把九项默认值全打出来：首启方案（只开 FPS / 1% Low）改动容易漏，留一行证据。
-            w("--- 配置（CT / GT 拆分迁移 + 首启默认值）---");
+            // 3.0.0 起 SchemaVersion 从 1 起、不做跨版本迁移；这里把配置快照打出来，首启默认值一目了然。
+            w("--- 配置（首启默认值）---");
             var cfg = SettingsStore.Load();
-            w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}  （旧字段 ShowTemp={3}）",
-                cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp, cfg.ShowTemp));
+            w(string.Format("SchemaVersion={0}  ShowCpuTemp={1}  ShowGpuTemp={2}",
+                cfg.SchemaVersion, cfg.ShowCpuTemp, cfg.ShowGpuTemp));
             w(string.Format("显示项: CPU={0} 内存={1} FPS={2} 1%Low={3} FT帧时={4} 显存={5} GPU={6} CT={7} GT={8} 时间={9} 运行时长={10} 生成帧={11} CPU功耗={12} GPU功耗={13} 跟随采集目标={14} 白名单={15}",
                 OnOff(cfg.ShowCpu), OnOff(cfg.ShowMemory), OnOff(cfg.ShowFps), OnOff(cfg.ShowLowFps),
                 OnOff(cfg.ShowFrameTime), OnOff(cfg.ShowVram), OnOff(cfg.ShowGpu),
@@ -1170,11 +1361,9 @@ namespace PerfOverlay.Services
                   + " 项 = Dark " + ThemeManager.KeyCount(ThemeManager.Dark) + " 项）"
                 : "FAIL：" + ThemeManager.KeyDiff()));
 
-            w("迁移结论: " + (cfg.SchemaVersion >= 1
-                ? (cfg.ShowCpuTemp || cfg.ShowGpuTemp
-                    ? "OK：旧配置里开着的温度已带到 CT/GT 两项"
-                    : "OK：旧配置没开温度，两项都是关")
-                : "FAIL：SchemaVersion 仍是 0，迁移没生效"));
+            w("配置版本: " + (cfg.SchemaVersion == 1
+                ? "OK：SchemaVersion=1（3.0 起不做版本迁移）"
+                : "FAIL：SchemaVersion=" + cfg.SchemaVersion));
             w("");
 
             w("--- CPU ---");
@@ -1357,6 +1546,10 @@ namespace PerfOverlay.Services
             RunGroupPowerChecks(w);
             w("");
 
+            w("--- 使用记录账本（v3.0.0）---");
+            RunUsageChecks(w);
+            w("");
+
             w("--- ETW 会话清理（不得误杀当前采集会话）---");
             RunEtwKeepChecks(w);
             w("");
@@ -1386,8 +1579,8 @@ namespace PerfOverlay.Services
                         // 否则自检自己留下的会话会占住 DXGI provider，
                         // 之后连正片采集都会「进程活着但一帧收不到」。
                         Arguments = "--output_stdout --no_console_stats --v1_metrics "
-                                  + "--session_name PerfOverlayTrace --stop_existing_session "
-                                  + "--exclude PerfOverlay.exe --timed 2",
+                                  + "--session_name HUDNoteTrace --stop_existing_session "
+                                  + "--exclude HUDNote.exe --timed 2",
                         UseShellExecute = false,
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
@@ -1423,7 +1616,7 @@ namespace PerfOverlay.Services
             w("");
             w("=== 自检结束 ===");
 
-            string path = Path.Combine(Path.GetTempPath(), "perfoverlay-selftest.txt");
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-selftest.txt");
             try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); } catch (Exception) { }
         }
     }

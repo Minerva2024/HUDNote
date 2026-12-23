@@ -4,9 +4,9 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using PerfOverlay.Services;
+using HUDNote.Services;
 
-namespace PerfOverlay.Views
+namespace HUDNote.Views
 {
     public partial class SettingsWindow : Window
     {
@@ -2570,7 +2570,7 @@ namespace PerfOverlay.Views
         private void RefreshProductTag()
         {
             if (TxtProduct == null) return;
-            TxtProduct.Text = "PerfOverlay v" + AppInfo.CurrentVersion;
+            TxtProduct.Text = "HUDNote v" + AppInfo.CurrentVersion;
         }
 
         /// <summary>

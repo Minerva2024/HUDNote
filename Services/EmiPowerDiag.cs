@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// --cpu-power-diag 诊断：直接读 EMI 探针若干次，验证 Windows Energy Meter 是否可用、
@@ -17,7 +17,7 @@ namespace PerfOverlay.Services
             if (seconds > 20) seconds = 20;
 
             var sb = new StringBuilder();
-            sb.AppendLine("PerfOverlay CPU 功耗诊断（Windows Energy Meter Interface）");
+            sb.AppendLine("HUDNote CPU 功耗诊断（Windows Energy Meter Interface）");
             sb.AppendLine("  OS: " + Environment.OSVersion.VersionString);
             sb.AppendLine("  CPU: " + (PawnIoCpuTemp.CpuName ?? "未知"));
             sb.AppendLine("  Intel=" + PawnIoCpuTemp.IsIntel + "  AMD=" + !PawnIoCpuTemp.IsIntel);
@@ -54,7 +54,7 @@ namespace PerfOverlay.Services
             sb.AppendLine("  说明：应用内 CPU 功耗现在优先走上面这条 EMI 路径（Intel/AMD 通用，免驱动）；");
             sb.AppendLine("        EMI 不可用时才回退 PawnIO+IntelMSR（仅 Intel，需驱动+管理员）。");
 
-            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "perfoverlay-cpupower-diag.txt");
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hudnote-cpupower-diag.txt");
             try { System.IO.File.WriteAllText(path, sb.ToString(), Encoding.UTF8); } catch (Exception) { }
             return 0;
         }

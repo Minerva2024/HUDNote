@@ -5,13 +5,13 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
-using PerfOverlay.Services;
-using PerfOverlay.Views;
+using HUDNote.Services;
+using HUDNote.Views;
 using Forms = System.Windows.Forms;
 using Media = System.Windows.Media;
 using Drawing2D = System.Drawing.Drawing2D;
 
-namespace PerfOverlay
+namespace HUDNote
 {
     public partial class App : Application
     {
@@ -69,7 +69,7 @@ namespace PerfOverlay
             try
             {
                 string file = new System.Reflection.AssemblyName(e.Name).Name + ".dll";
-                string logical = "PerfOverlay.Deps." + file;
+                string logical = "HUDNote.Deps." + file;
                 var asm = System.Reflection.Assembly.GetExecutingAssembly();
                 using (var st = asm.GetManifestResourceStream(logical))
                 {
@@ -114,7 +114,7 @@ namespace PerfOverlay
                 try
                 {
                     MessageBox.Show(UiText.F("L.StartupFailed", ex.Message,
-                            Path.Combine(Path.GetTempPath(), "perfoverlay-error.log")),
+                            Path.Combine(Path.GetTempPath(), "hudnote-error.log")),
                         UiText.T("L.AppTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 catch (Exception) { }
@@ -128,7 +128,7 @@ namespace PerfOverlay
         }
 
         /// <summary>
-        /// 常规运行记录。默认**写盘**（%TEMP%\perfoverlay-error.log）：帧数 N/A、
+        /// 常规运行记录。默认**写盘**（%TEMP%\hudnote-error.log）：帧数 N/A、
         /// 接管失败这类问题事后只能靠它定案。--no-diag 可关。
         /// 轮转规则集中在 LogFile：按天切分、单份 4 MB 上限、只留最近 3 份。
         /// </summary>
@@ -147,7 +147,7 @@ namespace PerfOverlay
         private static readonly System.Diagnostics.Stopwatch _boot = System.Diagnostics.Stopwatch.StartNew();
 
         private static readonly string ErrorLogPath =
-            Path.Combine(Path.GetTempPath(), "perfoverlay-error.log");
+            Path.Combine(Path.GetTempPath(), "hudnote-error.log");
 
         private static void WriteLog(string level, string stage, string body)
         {
@@ -164,16 +164,23 @@ namespace PerfOverlay
             Services.AppRuntime.Touch();
 
             // 帧采集现场默认留痕：帧数 N/A 这类问题，事后只能靠
-            // %TEMP%\perfoverlay-frames.log 这一行行「目标 PID / PresentMon 存活 /
+            // %TEMP%\hudnote-frames.log 这一行行「目标 PID / PresentMon 存活 /
             // 各队列帧数 / 失败原因」定案。以前只在 --diag 下写，结果真出问题时
             // 一份现场都没有，只能猜。每 5 秒一行、512 KB 自动轮转，代价可忽略。
             // --no-diag 可关。
             _diagnostic = !HasArg(e.Args, "--no-diag");
 
+            // v3.0.0：使用记录账本的排障日志走同一份 error.log（会话入账 / 丢弃 / 崩溃结账）
+            UsageStore.Trace = m => WriteLog("INF", "Usage", m);
+
             // 所有 -- 开头的自检入口都只读：它们会构造真实视图、模拟点击按钮，
             // 那条链路末端是延时落盘，跑一次量测可能改写用户配置。
             // 判据用「有没有任何自检开关」而不是逐个列，免得以后新增入口忘了加。
-            if (IsDiagnosticRun(e.Args)) SettingsStore.SaveSuppressed = true;
+            if (IsDiagnosticRun(e.Args))
+            {
+                SettingsStore.SaveSuppressed = true;
+                UsageStore.SaveSuppressed = true;
+            }
 
             // --sw：强制软件渲染（必须在建任何 UI 之前设）。用来对比「WPF 走 D3D 时
             // 会把显卡驱动整包映射进来」到底吃掉多少工作集。
@@ -282,7 +289,7 @@ namespace PerfOverlay
                 catch (Exception ex) { LogError("LiveShot", ex); report = "异常: " + ex; code = 2; }
                 try
                 {
-                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-liveshot.txt"), report, Encoding.UTF8);
+                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-liveshot.txt"), report, Encoding.UTF8);
                 }
                 catch (Exception) { }
                 Shutdown(code);
@@ -297,7 +304,7 @@ namespace PerfOverlay
                 string report = CsvReplay.Run(dir);
                 try
                 {
-                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-replay.txt"), report, Encoding.UTF8);
+                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-replay.txt"), report, Encoding.UTF8);
                 }
                 catch (Exception) { }
                 Shutdown(report.IndexOf("SUMMARY: ALL PASS", StringComparison.Ordinal) >= 0 ? 0 : 2);
@@ -361,7 +368,7 @@ namespace PerfOverlay
                 {
                     var clr = EtwCleaner.Run(true);
                     string rep = EtwCleaner.Format(clr);
-                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-etw-clean.txt"), rep, Encoding.UTF8);
+                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-etw-clean.txt"), rep, Encoding.UTF8);
                     WriteLog("INF", "EtwClean", rep.Replace(Environment.NewLine, " | "));
                     cleanCode = clr.Ok ? 0 : 2;
                 }
@@ -447,7 +454,7 @@ namespace PerfOverlay
             // 表现就是点了 UAC 的「是」然后什么都没发生。
             bool takeover = HasArg(e.Args, "--takeover") || HasArg(e.Args, "--force-takeover");
             bool created;
-            _single = new Mutex(true, "Local\\PerfOverlay.Instance", out created);
+            _single = new Mutex(true, "Local\\HUDNote.Instance", out created);
 
             if (!created && takeover)
             {
@@ -612,13 +619,21 @@ namespace PerfOverlay
             }
 
             // ---- CPU 功耗诊断：直接读 Windows Energy Meter（EMI），验证 Intel/AMD RAPL 是否可用 ----
-            // EMI 免驱动免管理员，不需要提权。报告写入 %TEMP%\perfoverlay-cpupower-diag.txt。
+            // EMI 免驱动免管理员，不需要提权。报告写入 %TEMP%\hudnote-cpupower-diag.txt。
             if (HasArg(e.Args, "--cpu-power-diag"))
             {
                 int secs2 = 4;
                 string sv2 = ArgValue(e.Args, "--cpu-power-diag");
                 if (!string.IsNullOrEmpty(sv2)) { if (!int.TryParse(sv2, out secs2)) secs2 = 4; }
                 Shutdown(Services.EmiPowerDiag.Run(secs2));
+                return;
+            }
+
+            // ---- 使用记录诊断：账本路径、未收尾心跳、最近会话与按天汇总（只读，不改账本）----
+            if (HasArg(e.Args, "--usage-diag"))
+            {
+                RunUsageDiag();
+                Shutdown(0);
                 return;
             }
 
@@ -738,8 +753,97 @@ namespace PerfOverlay
 
         /// <summary>
         /// 内存体检：常驻态下在 10s / 30s / 60s 各采一次（前两次不打扰进程，
-        /// 最后一次才做强制回收与工作集修剪），结果写 %TEMP%\perfoverlay-mem.txt 后退出。
+        /// 最后一次才做强制回收与工作集修剪），结果写 %TEMP%\hudnote-mem.txt 后退出。
         /// </summary>
+        /// <summary>
+        /// 使用记录诊断（v3.0.0）：只读查看账本，不改数据、不需要管理员。
+        /// 报告写 %TEMP%\hudnote-usage-diag.txt。
+        /// </summary>
+        private void RunUsageDiag()
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                sb.AppendLine("HUDNote 使用记录诊断（v" + AppInfo.CurrentVersion + "）");
+                sb.AppendLine("时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                sb.AppendLine("记录目录: " + UsageStore.Dir);
+                sb.AppendLine("账本文件: " + UsageStore.FilePath + "  "
+                    + (File.Exists(UsageStore.FilePath) ? new FileInfo(UsageStore.FilePath).Length + " B" : "（尚不存在）"));
+                sb.AppendLine("心跳文件: " + UsageStore.OpenFilePath + "  "
+                    + (File.Exists(UsageStore.OpenFilePath) ? new FileInfo(UsageStore.OpenFilePath).Length + " B" : "（无）"));
+
+                var sessions = UsageStore.ReadSessions();
+                var open = UsageStore.ReadOpen();
+                sb.AppendLine("已收尾会话: " + sessions.Count + " 条");
+                sb.AppendLine("进行中心跳: " + open.Count + " 条（启动时按最后心跳结账）");
+
+                var daySec = new System.Collections.Generic.Dictionary<DateTime, double>();
+                var dayCnt = new System.Collections.Generic.Dictionary<DateTime, int>();
+                double total = 0, totalCounted = 0;
+                for (int i = 0; i < sessions.Count; i++)
+                {
+                    var s = sessions[i];
+                    if (s == null) continue;
+                    var parts = UsageTime.SplitByLocalDay(s);
+                    for (int j = 0; j < parts.Count; j++)
+                    {
+                        double cur;
+                        daySec.TryGetValue(parts[j].Key, out cur);
+                        daySec[parts[j].Key] = cur + parts[j].Value;
+                        total += parts[j].Value;
+                    }
+                    if (s.DurationSec >= UsageRecorder.MinSessionSeconds)
+                    {
+                        DateTime cd = UsageTime.CountDate(s);
+                        int c;
+                        dayCnt.TryGetValue(cd, out c);
+                        dayCnt[cd] = c + 1;
+                        totalCounted++;
+                    }
+                }
+                sb.AppendLine(string.Format("累计时长: {0:0.00} 小时 / {1} 次", total / 3600.0, (int)totalCounted));
+                sb.AppendLine("按天汇总（最近 10 天）:");
+                var days = new System.Collections.Generic.List<DateTime>(daySec.Keys);
+                days.Sort();
+                days.Reverse();
+                for (int i = 0; i < days.Count && i < 10; i++)
+                {
+                    int c;
+                    dayCnt.TryGetValue(days[i], out c);
+                    sb.AppendLine(string.Format("  {0:yyyy-MM-dd}  {1,7:0.00} h  {2} 次", days[i], daySec[days[i]] / 3600.0, c));
+                }
+                sb.AppendLine("最近会话（最多 8 条）:");
+                var recent = new System.Collections.Generic.List<UsageSession>(sessions);
+                recent.Sort((a, b) => string.CompareOrdinal(
+                    b == null ? "" : (b.StartLocal ?? ""), a == null ? "" : (a.StartLocal ?? "")));
+                for (int i = 0; i < recent.Count && i < 8; i++)
+                    sb.AppendLine("  " + FormatUsageSessionLine(recent[i]));
+                for (int i = 0; i < open.Count; i++)
+                    sb.AppendLine("  [未收尾] " + FormatUsageSessionLine(open[i]));
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("异常: " + ex);
+            }
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-usage-diag.txt");
+            try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); } catch (Exception) { }
+        }
+
+        private static string FormatUsageSessionLine(UsageSession s)
+        {
+            if (s == null) return "";
+            string name = string.IsNullOrEmpty(s.Name) ? "(未知)" : s.Name;
+            return string.Format("{0}  {1}  {2,7:0.0} min  fps={3}  low={4}  cpu={5}  gpu={6}  cpup={7}  gpup={8}  [{9}]",
+                s.StartLocal, name, s.DurationSec / 60.0,
+                s.AvgFps.HasValue ? s.AvgFps.Value.ToString("0.0") : "-",
+                s.Low1Pct.HasValue ? s.Low1Pct.Value.ToString("0.0") : "-",
+                s.AvgCpuPct.HasValue ? s.AvgCpuPct.Value.ToString("0.0") + "%" : "-",
+                s.AvgGpuPct.HasValue ? s.AvgGpuPct.Value.ToString("0.0") + "%" : "-",
+                s.AvgCpuPowerW.HasValue ? s.AvgCpuPowerW.Value.ToString("0.0") + "W" : "-",
+                s.AvgGpuPowerW.HasValue ? s.AvgGpuPowerW.Value.ToString("0.0") + "W" : "-",
+                s.ClosedReason ?? "");
+        }
+
         /// <summary>
         /// 位置探针：把浮窗贴到 0=左上 / 1=中上 / 2=右上，量出窗口实际落点。
         /// 只证明「算出来的位置对、没跑到屏幕外」，不证明界面按钮点得动。
@@ -748,7 +852,7 @@ namespace PerfOverlay
         {
             int mode;
             if (!int.TryParse(arg ?? "", out mode) || mode < 0 || mode > 2) mode = 2;
-            string path = Path.Combine(Path.GetTempPath(), "perfoverlay-align.txt");
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-align.txt");
             try { File.Delete(path); } catch (Exception) { }
 
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
@@ -805,7 +909,7 @@ namespace PerfOverlay
 
         private void RunMemProbe()
         {
-            string path = Path.Combine(Path.GetTempPath(), "perfoverlay-mem.txt");
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-mem.txt");
             try { File.Delete(path); } catch (Exception) { }
 
             // --mem-hide：第一次采样后把浮窗藏起来，用来验证「隐藏即回收」真的跑到
@@ -852,15 +956,15 @@ namespace PerfOverlay
         {
             int fails = 0;
             var sb = new StringBuilder();
-            sb.AppendLine("PerfOverlay tray icon probe");
+            sb.AppendLine("HUDNote tray icon probe");
             sb.AppendLine();
 
             byte[] lightBytes = null, darkBytes = null;
             try
             {
                 var asm = System.Reflection.Assembly.GetExecutingAssembly();
-                lightBytes = ReadEmbedded(asm, "PerfOverlay.tray-light.ico");
-                darkBytes = ReadEmbedded(asm, "PerfOverlay.tray-dark.ico");
+                lightBytes = ReadEmbedded(asm, "HUDNote.tray-light.ico");
+                darkBytes = ReadEmbedded(asm, "HUDNote.tray-dark.ico");
             }
             catch (Exception ex) { sb.AppendLine("读资源异常: " + ex.Message); }
 
@@ -1025,7 +1129,7 @@ namespace PerfOverlay
 
             sb.AppendLine();
             sb.AppendLine(fails == 0 ? "RESULT: OK" : "RESULT: FAIL (" + fails + ")");
-            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-tray-icon.txt"), sb.ToString(), Encoding.UTF8); }
+            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-tray-icon.txt"), sb.ToString(), Encoding.UTF8); }
             catch (Exception) { }
             Console.WriteLine(sb.ToString());
             return fails == 0 ? 0 : 1;
@@ -1280,7 +1384,7 @@ namespace PerfOverlay
             sb.AppendLine(fails == 0 ? "SUMMARY: ALL PASS" : ("SUMMARY: FAIL " + fails));
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-screen.txt"), sb.ToString());
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-screen.txt"), sb.ToString());
             }
             catch (Exception) { }
 
@@ -1299,7 +1403,7 @@ namespace PerfOverlay
         private void RunDragLiveProbe(string[] args)
         {
             string path = ArgValue(args, "--drag-log")
-                          ?? Path.Combine(Path.GetTempPath(), "perfoverlay-drag.txt");
+                          ?? Path.Combine(Path.GetTempPath(), "hudnote-drag.txt");
             try { File.Delete(path); } catch (Exception) { }
             SettingsWindow.DragTracePath = path;
             // 探针默认不写用户配置：真实拖动会走 SetOrder → Emit → 延时落盘。
@@ -1943,7 +2047,7 @@ namespace PerfOverlay
             if (!logoOk) fails++;
 
             // 标题文字与右侧版本标签不能重复产品名：中文标题是「性能浮窗」，
-            // 标签带 PerfOverlay 与版本号才说得清是什么软件。
+            // 标签带 HUDNote 与版本号才说得清是什么软件。
             var htxt = w.HeaderTexts();
             // 期望值取**文件版本**（含第四段），不能取 CurrentVersion ——
             // 1.2.3.1 被截成 "1.2.3" 那次就是拿自己当期望值自证通过的。
@@ -1956,7 +2060,7 @@ namespace PerfOverlay
             catch (Exception) { }
             bool tagHasVer = fileVer.Length > 0
                 && htxt[1].IndexOf("v" + fileVer, StringComparison.Ordinal) >= 0;
-            bool tagHasName = htxt[1].IndexOf("PerfOverlay", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool tagHasName = htxt[1].IndexOf("HUDNote", StringComparison.OrdinalIgnoreCase) >= 0;
             bool tagOk = tagHasVer && tagHasName;
             if (!tagOk) fails++;
 
@@ -2621,7 +2725,7 @@ namespace PerfOverlay
             sb.AppendLine(fails == 0 ? "SUMMARY: ALL PASS" : ("SUMMARY: FAIL " + fails));
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-settings.txt"), sb.ToString());
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-settings.txt"), sb.ToString());
             }
             catch (Exception) { }
 
@@ -2644,7 +2748,7 @@ namespace PerfOverlay
                 "--readme-shot", "--menu-shot", "--window-audit", "--theme-probe", "--align",
                 "--tray-menu", "--tray-icon-test", "--hotkey-test", "--latency-test",
                 "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--fg-probe", "--replay",
-                "--cpu-power-diag"
+                "--cpu-power-diag", "--usage-diag"
             };
             foreach (var a in args)
             {
@@ -2800,7 +2904,7 @@ namespace PerfOverlay
             sb.AppendLine("OS: " + Environment.OSVersion.Version);
             sb.AppendLine();
 
-            var at = new PerfOverlay.Services.AcpiTempProbe();
+            var at = new HUDNote.Services.AcpiTempProbe();
             try
             {
                 bool ok = at.Probe();
@@ -2831,7 +2935,7 @@ namespace PerfOverlay
 
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-temp.txt"),
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-temp.txt"),
                                   sb.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
@@ -2849,8 +2953,8 @@ namespace PerfOverlay
             sb.AppendLine("时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine(string.Format("OS: {0}", Environment.OSVersion.Version));
             sb.AppendLine(string.Format("PDH 结构体布局: FMT_COUNTERVALUE={0}B  ITEM_W={1}B（期望 16 / 24）",
-                PerfOverlay.Services.PdhGpuUsage.StructSizeValue,
-                PerfOverlay.Services.PdhGpuUsage.StructSizeItem));
+                HUDNote.Services.PdhGpuUsage.StructSizeValue,
+                HUDNote.Services.PdhGpuUsage.StructSizeItem));
             sb.AppendLine();
 
             long luid = 0;
@@ -2875,7 +2979,7 @@ namespace PerfOverlay
 
             // ---- PDH 占用率：连采三次，看数值是否随负载变化 ----
             sb.AppendLine("-- PDH GPU 引擎占用率 --");
-            var pdh = new PerfOverlay.Services.PdhGpuUsage();
+            var pdh = new HUDNote.Services.PdhGpuUsage();
             try
             {
                 pdh.SetAdapter(luid);
@@ -2904,7 +3008,7 @@ namespace PerfOverlay
 
             // ---- WDDM 温度 ----
             sb.AppendLine("-- WDDM 适配器温度（KMTQAITYPE_ADAPTERPERFDATA=62）--");
-            var wddm = new PerfOverlay.Services.WddmGpuTemp();
+            var wddm = new HUDNote.Services.WddmGpuTemp();
             try
             {
                 if (wddm.Attach(luid))
@@ -2952,7 +3056,7 @@ namespace PerfOverlay
 
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-gpu.txt"),
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-gpu.txt"),
                                   sb.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
@@ -2974,7 +3078,7 @@ namespace PerfOverlay
 
             sb.AppendLine("-- 1. 获取安装包 --");
             string path = null;
-            try { path = PerfOverlay.Services.PawnIoInstaller.EnsureSetup(out why); }
+            try { path = HUDNote.Services.PawnIoInstaller.EnsureSetup(out why); }
             catch (Exception ex) { why = ex.Message; }
 
             if (path == null)
@@ -2989,14 +3093,14 @@ namespace PerfOverlay
             sb.AppendLine();
             sb.AppendLine("-- 2. 校验签名与体积 --");
             string vwhy;
-            bool ok = PerfOverlay.Services.PawnIoInstaller.Validate(path, out vwhy);
+            bool ok = HUDNote.Services.PawnIoInstaller.Validate(path, out vwhy);
             sb.AppendLine("  " + (ok ? "通过" : "失败: " + vwhy));
             if (!ok) { WritePawnIoInstallLog(sb); return; }
 
             sb.AppendLine();
             sb.AppendLine("-- 3. 静默安装（-install -silent，UAC 由安装器自己请求）--");
             var trace = new System.Text.StringBuilder();
-            string err = PerfOverlay.Services.PawnIoInstaller.Install(path, trace);
+            string err = HUDNote.Services.PawnIoInstaller.Install(path, trace);
             if (trace.Length > 0)
             {
                 foreach (var line in trace.ToString().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
@@ -3006,9 +3110,9 @@ namespace PerfOverlay
 
             sb.AppendLine();
             sb.AppendLine("-- 4. 安装后验证 --");
-            sb.AppendLine("  服务已注册: " + (PerfOverlay.Services.PawnIoBridge.IsServiceRegistered() ? "是" : "否"));
+            sb.AppendLine("  服务已注册: " + (HUDNote.Services.PawnIoBridge.IsServiceRegistered() ? "是" : "否"));
 
-            var pawn = new PerfOverlay.Services.PawnIoCpuTemp();
+            var pawn = new HUDNote.Services.PawnIoCpuTemp();
             try
             {
                 bool usable = pawn.Probe();
@@ -3043,7 +3147,7 @@ namespace PerfOverlay
         {
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-pawnio-install.txt"),
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-pawnio-install.txt"),
                                   sb.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
@@ -3063,14 +3167,14 @@ namespace PerfOverlay
                                         Environment.Is64BitProcess ? "x64 进程" : "x86 进程"));
             sb.AppendLine();
             sb.AppendLine("-- 处理器 --");
-            sb.AppendLine("  " + PerfOverlay.Services.PawnIoCpuTemp.CpuSummary);
+            sb.AppendLine("  " + HUDNote.Services.PawnIoCpuTemp.CpuSummary);
             sb.AppendLine("  模块白名单 family 17h~1Ah: "
-                          + (PerfOverlay.Services.PawnIoCpuTemp.IsSupportedCpu ? "命中" : "不命中"));
+                          + (HUDNote.Services.PawnIoCpuTemp.IsSupportedCpu ? "命中" : "不命中"));
             sb.AppendLine();
 
             sb.AppendLine("-- ACPI 热区（零依赖，仅作兜底）--");
             bool acpiOk = false;
-            var acpi = new PerfOverlay.Services.AcpiTempProbe();
+            var acpi = new HUDNote.Services.AcpiTempProbe();
             try
             {
                 bool ok = acpi.Probe();
@@ -3107,17 +3211,17 @@ namespace PerfOverlay
             sb.AppendLine();
 
             sb.AppendLine("-- PawnIO + 架构模块（需安装，实际优先）--");
-            sb.AppendLine("  服务已注册: " + (PerfOverlay.Services.PawnIoInstaller.IsServiceRegistered() ? "是" : "否"));
+            sb.AppendLine("  服务已注册: " + (HUDNote.Services.PawnIoInstaller.IsServiceRegistered() ? "是" : "否"));
             // 只查有没有，不触发下载：探针必须保持「只读、不联网」的承诺
-            string cache = PerfOverlay.Services.PawnIoInstaller.CachePath;
+            string cache = HUDNote.Services.PawnIoInstaller.CachePath;
             string sidecar = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
-                                          PerfOverlay.Services.PawnIoInstaller.SetupFileName);
+                                          HUDNote.Services.PawnIoInstaller.SetupFileName);
             sb.AppendLine("  安装包缓存: " + cache + (File.Exists(cache) ? "（已有）" : "（无）"));
             sb.AppendLine("  程序旁安装包: " + sidecar + (File.Exists(sidecar) ? "（已有）" : "（无）"));
             sb.AppendLine();
 
             bool pawnOk = false;
-            var pawn = new PerfOverlay.Services.PawnIoCpuTemp();
+            var pawn = new HUDNote.Services.PawnIoCpuTemp();
             try
             {
                 bool ok = pawn.Probe();
@@ -3164,7 +3268,7 @@ namespace PerfOverlay
                         : "无，CT 会显示 --")));
             sb.AppendLine("  切源规则: 一路连续 4 分钟一字不差、另一路确实会变 → 自动改用会变的那一路");
             sb.AppendLine("           （切换后保持 60 秒再评估；两路都不变时留在驱动）");
-            string state = PerfOverlay.Services.PawnIoInstaller.DescribeState();
+            string state = HUDNote.Services.PawnIoInstaller.DescribeState();
             sb.AppendLine("  UI 状态: " + state);
             switch (state)
             {
@@ -3184,7 +3288,7 @@ namespace PerfOverlay
 
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-pawnio.txt"),
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-pawnio.txt"),
                                   sb.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
@@ -3279,7 +3383,7 @@ namespace PerfOverlay
             sb.AppendLine(fails == 0 ? "SUMMARY: ALL PASS" : "SUMMARY: FAIL " + fails);
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-hotkey.txt"), sb.ToString(), Encoding.UTF8);
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-hotkey.txt"), sb.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
             Shutdown(fails == 0 ? 0 : 2);
@@ -3308,7 +3412,7 @@ namespace PerfOverlay
 
                 try
                 {
-                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-about.txt"), report, Encoding.UTF8);
+                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-about.txt"), report, Encoding.UTF8);
                 }
                 catch (Exception) { }
 
@@ -3780,7 +3884,7 @@ namespace PerfOverlay
             sb.AppendLine(fails == 0 ? "SUMMARY: ALL PASS" : ("SUMMARY: FAIL " + fails));
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-measure.txt"), sb.ToString());
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-measure.txt"), sb.ToString());
             }
             catch (Exception) { }
 
@@ -3835,7 +3939,7 @@ namespace PerfOverlay
 
             int ex = OverlayNative.GetWindowLong(ovHwnd, GWL_EXSTYLE);
             // 浮窗是工具窗口：不进任务栏、不进 Alt+Tab。
-            // 1.0.1 为了「任务栏可见」把这个位去掉了，结果任务栏多出一个 PerfOverlay 图标，
+            // 1.0.1 为了「任务栏可见」把这个位去掉了，结果任务栏多出一个 HUDNote 图标，
             // 属于把用户的诉求理解错了（人家要的是浮窗能落在任务栏那块区域上，不是要一个程序按钮）。
             check("扩展样式含 WS_EX_TOOLWINDOW（不进任务栏 / Alt+Tab）",
                 (ex & WS_EX_TOOLWINDOW) != 0, "exstyle=0x" + ex.ToString("X8"));
@@ -3992,7 +4096,7 @@ namespace PerfOverlay
             sb.AppendLine(fails == 0 ? "SUMMARY: ALL PASS" : ("SUMMARY: FAIL " + fails));
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-windowaudit.txt"),
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-windowaudit.txt"),
                     sb.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
@@ -4008,7 +4112,7 @@ namespace PerfOverlay
         {
             try
             {
-                using (var probe = Mutex.OpenExisting("Local\\PerfOverlay.Instance"))
+                using (var probe = Mutex.OpenExisting("Local\\HUDNote.Instance"))
                 {
                     return probe != null;
                 }
@@ -4035,6 +4139,7 @@ namespace PerfOverlay
             return HasArg(args, "--pm-cols")
                 || HasArg(args, "--fg-probe")
                 || HasArg(args, "--cpu-power-diag")
+                || HasArg(args, "--usage-diag")
                 || HasArg(args, "--handle-cycle")
                 || HasArg(args, "--handle-probe")
                 || HasArg(args, "--latency-test")
@@ -4060,7 +4165,7 @@ namespace PerfOverlay
         }
 
         /// <summary>
-        /// 结束其它 PerfOverlay 实例，以及它们留下的 PresentMon 子进程（父进程被强杀后
+        /// 结束其它 HUDNote 实例，以及它们留下的 PresentMon 子进程（父进程被强杀后
         /// 子进程会变孤儿，继续占着 ETW 实时会话）。返回结束的进程数。
         /// 只按进程名前缀匹配，绝不碰无关程序；自己永远跳过。
         /// </summary>
@@ -4074,7 +4179,7 @@ namespace PerfOverlay
                 {
                     if (p.Id == self) continue;
                     string name = p.ProcessName;
-                    bool hit = name.StartsWith("PerfOverlay", StringComparison.OrdinalIgnoreCase)
+                    bool hit = name.StartsWith("HUDNote", StringComparison.OrdinalIgnoreCase)
                                || name.StartsWith("PresentMon", StringComparison.OrdinalIgnoreCase);
                     if (!hit) continue;
 
@@ -4310,7 +4415,7 @@ namespace PerfOverlay
                 NotifyWhitelistHotkey(UiText.T("L.HotkeyWhitelistNoTarget"), false);
                 return;
             }
-            if (name == "perfoverlay")
+            if (name == "hudnote")
             {
                 NotifyWhitelistHotkey(UiText.T("L.HotkeyWhitelistSelf"), false);
                 return;
@@ -4489,7 +4594,7 @@ namespace PerfOverlay
             _tray = new Forms.NotifyIcon
             {
                 // 托盘提示里也带版本号：装了两份 exe 时靠这个分清在跑哪一个
-                Text = "PerfOverlay v" + AppInfo.CurrentVersion,
+                Text = "HUDNote v" + AppInfo.CurrentVersion,
                 Visible = false
             };
             // 先按当前 DPI 选好帧再挂上去（见 ApplyTrayIcon 里的说明），
@@ -4706,7 +4811,7 @@ namespace PerfOverlay
             try
             {
                 var asm = System.Reflection.Assembly.GetExecutingAssembly();
-                string name = dark ? "PerfOverlay.tray-dark.ico" : "PerfOverlay.tray-light.ico";
+                string name = dark ? "HUDNote.tray-dark.ico" : "HUDNote.tray-light.ico";
                 using (var st = asm.GetManifestResourceStream(name))
                 {
                     if (st == null) return null;
@@ -5075,7 +5180,7 @@ namespace PerfOverlay
             sb.AppendLine("组8 真实组合   USER " + b8.User + " → " + a8.User + " (Δ" + (a8.User - b8.User) + ")  共 " + ticks8 + " tick（含 250ms 置顶守护）");
 
             sb.AppendLine("SUMMARY: 见各组 Δ，只有「线性涨 ≈ rounds」的那组是泄漏源");
-            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-leak-paths.txt"), sb.ToString()); } catch (Exception) { }
+            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-leak-paths.txt"), sb.ToString()); } catch (Exception) { }
             try { Console.WriteLine(sb.ToString()); } catch (Exception) { }
             return 0;
         }
@@ -5154,7 +5259,7 @@ namespace PerfOverlay
             catch (Exception ex) { sb.AppendLine("探针异常 " + ex.GetType().Name + ": " + ex.Message); sb.AppendLine("RESULT: FAIL"); }
             finally { try { ov.Close(); } catch (Exception) { } }
 
-            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-band-leak.txt"), sb.ToString()); } catch (Exception) { }
+            try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-band-leak.txt"), sb.ToString()); } catch (Exception) { }
             try { Console.WriteLine(sb.ToString()); } catch (Exception) { }
             return 0;
         }
@@ -5206,7 +5311,7 @@ namespace PerfOverlay
                 sb.AppendLine("USER 增量 = " + delta + " → " + (delta <= 2 ? "PASS 无泄漏" : "FAIL 仍泄漏"));
                 sb.AppendLine("SUMMARY: " + (delta <= 2 ? "OK" : "FAIL"));
                 try { Console.WriteLine(sb.ToString()); } catch (Exception) { }
-                try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "perfoverlay-handle-cycle.txt"), sb.ToString()); } catch (Exception) { }
+                try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-handle-cycle.txt"), sb.ToString()); } catch (Exception) { }
                 return delta <= 2 ? 0 : 2;
             }
             catch (Exception ex)

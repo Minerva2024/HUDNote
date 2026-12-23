@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// --pm-cols 探针：直接看 PresentMon 的原始 CSV，回答「延迟列到底有没有值」。
@@ -20,7 +20,7 @@ namespace PerfOverlay.Services
         public static int Run(int seconds)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("PerfOverlay PresentMon 列探针");
+            sb.AppendLine("HUDNote PresentMon 列探针");
             sb.AppendLine();
 
             string pm = MonitorHost.PresentMonPath();
@@ -31,7 +31,7 @@ namespace PerfOverlay.Services
                 return Write(sb, 2);
             }
 
-            string session = "PerfOverlayCols_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string session = "HUDNoteCols_" + Guid.NewGuid().ToString("N").Substring(0, 8);
             var psi = new ProcessStartInfo
             {
                 FileName = pm,
@@ -90,7 +90,7 @@ namespace PerfOverlay.Services
             finally
             {
                 try { if (p != null && !p.HasExited) { p.Kill(); p.WaitForExit(1500); } } catch (Exception) { }
-                // 强杀不会让内核立刻回收会话。探针用的是 PerfOverlayCols_* 名字，
+                // 强杀不会让内核立刻回收会话。探针用的是 HUDNoteCols_* 名字，
                 // 留着它就会一直占着 DXGI 的事件通道：之后主程序不管重建多少次会话，
                 // 都只能读到 0 行（帧数永久 N/A）。所以退出前显式把这条会话停掉。
                 TerminateSession(pm, session);
@@ -259,7 +259,7 @@ namespace PerfOverlay.Services
         {
             try
             {
-                string path = Path.Combine(Path.GetTempPath(), "perfoverlay-pm-cols.txt");
+                string path = Path.Combine(Path.GetTempPath(), "hudnote-pm-cols.txt");
                 File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }

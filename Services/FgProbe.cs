@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// --fg-probe 探针：抓一段 PresentMon 2.x 原始 CSV（--v2_metrics --track_frame_type
@@ -14,7 +14,7 @@ namespace PerfOverlay.Services
     ///   1) FrameType 列对 DLSS 有没有值（Generated / Application / 空）；
     ///   2) 帧间隔的真实节奏（是否均匀、是否交替、各相位中位数）；
     ///   3) 每帧 GPU/CPU 列（MsGPUBusy / MsGPUTime / MsCPUBusy）在真实帧与生成帧之间是否有差异；
-    ///   4) 供离线分析的原始行另存为 %TEMP%\perfoverlay-fgprobe.csv。
+    ///   4) 供离线分析的原始行另存为 %TEMP%\hudnote-fgprobe.csv。
     /// 只读不改：不碰正在运行的浮窗采集会话（自己的会话名 + 退出前显式终止）。
     /// </summary>
     internal static class FgProbe
@@ -25,7 +25,7 @@ namespace PerfOverlay.Services
             if (seconds > 30) seconds = 30;
 
             var sb = new StringBuilder();
-            sb.AppendLine("PerfOverlay 帧生成探针（PresentMon v2 + track_frame_type）");
+            sb.AppendLine("HUDNote 帧生成探针（PresentMon v2 + track_frame_type）");
             sb.AppendLine();
 
             string pm = MonitorHost.PresentMonPath();
@@ -36,12 +36,12 @@ namespace PerfOverlay.Services
                 return Write(sb, 2);
             }
 
-            string session = "PerfOverlayFg_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string session = "HUDNoteFg_" + Guid.NewGuid().ToString("N").Substring(0, 8);
             var psi = new ProcessStartInfo
             {
                 FileName = pm,
                 Arguments = "--output_stdout --no_console_stats --v2_metrics --track_frame_type "
-                          + "--write_display_metadata --exclude PerfOverlay.exe "
+                          + "--write_display_metadata --exclude HUDNote.exe "
                           + "--session_name " + session,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -164,7 +164,7 @@ namespace PerfOverlay.Services
             if (apps.Count == 0) { sb.AppendLine("✗ 无有效数据行"); return Write(sb, 2); }
 
             // 目标进程：行数最多且不是 dwm / 桌面的那个；若 --fg-proc 指定则优先
-            string wantProc = Environment.GetEnvironmentVariable("PERFOVERLAY_FG_PROC");
+            string wantProc = Environment.GetEnvironmentVariable("HUDNOTE_FG_PROC");
             string target = apps[0].Key;
             if (!string.IsNullOrEmpty(wantProc))
             {
@@ -294,7 +294,7 @@ namespace PerfOverlay.Services
             sb.AppendLine("    PresentMode(最近5帧): " + Recent(main, iMode, 5));
 
             // 4) 存原始 CSV（目标进程主链 + 表头）
-            string csvPath = Path.Combine(Path.GetTempPath(), "perfoverlay-fgprobe.csv");
+            string csvPath = Path.Combine(Path.GetTempPath(), "hudnote-fgprobe.csv");
             try
             {
                 using (var w = new StreamWriter(csvPath, false, new UTF8Encoding(false)))
@@ -415,7 +415,7 @@ namespace PerfOverlay.Services
 
         private static int Write(StringBuilder sb, int code)
         {
-            string path = Path.Combine(Path.GetTempPath(), "perfoverlay-fgprobe.txt");
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-fgprobe.txt");
             try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); } catch (Exception) { }
             return code;
         }

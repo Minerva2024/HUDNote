@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// CPU 封装功耗（W）：两条路径按优先级取第一个可用的 ——
@@ -21,7 +21,7 @@ namespace PerfOverlay.Services
     {
         private const uint MsrRaplPowerUnit = 0x00000606;
         private const uint MsrPkgEnergyStatus = 0x00000611;
-        private const string IntelModuleResource = "PerfOverlay.IntelMSR.bin";
+        private const string IntelModuleResource = "HUDNote.IntelMSR.bin";
         private const string IntelModuleName = "IntelMSR.bin";
 
         /// <summary>两次采样间隔下限：太短的差分被计时抖动放大。</summary>

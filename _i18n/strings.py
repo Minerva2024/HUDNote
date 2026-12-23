@@ -1,6 +1,6 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
-PerfOverlay 界面文案单一数据源（仅中文）。
+HUDNote 界面文案单一数据源（仅中文）。
 
 改文案只改这里，然后跑 gen.py：
     python _i18n/gen.py
@@ -14,8 +14,8 @@ C# 里写 UiText.T("L.Xxx") / UiText.F("L.Xxx", args)。
 
 # (key, 中文)
 STRINGS = [
-    ("AppTitle", "性能浮窗"),
-    ("SettingsTitle", "性能浮窗设置"),
+    ("AppTitle", "浮 窗 手 记"),
+    ("SettingsTitle", "HUDNote 设置"),
     ("ShowingConsole", "显示控制面板"),
     ("Cancel", "取消"),
     ("Close", "关闭"),
@@ -192,7 +192,7 @@ STRINGS = [
     ("TipGpuNA", "GPU 利用率不可用"),
     ("TipCpuTempNA", "CPU 温度不可用"),
     ("TipGpuTempNA", "GPU 温度不可用"),
-    ("StartupFailed", "性能浮窗启动失败：\n\n{0}\n\n详细日志：{1}"),
+    ("StartupFailed", "HUDNote 启动失败：\n\n{0}\n\n详细日志：{1}"),
     ("PrivAdmin", "管理员权限：可采集帧数"),
     ("PrivPerfLog", "性能日志用户组：可采集帧数"),
     ("PrivNone", "缺少 ETW 权限：帧数不可用"),

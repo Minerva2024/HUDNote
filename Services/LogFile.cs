@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 日志落盘与轮转（error / handles / frames 三个流共用）。
@@ -19,7 +19,7 @@ namespace PerfOverlay.Services
     ///   1. 按天切分：跨天后的第一次写入，把昨天那份整体改名成
     ///      &lt;base&gt;-yyyy-MM-dd.log，当前文件继续用原名。
     ///      原名不变是有意的 —— 启动失败弹窗里的提示、几个探针的报告都直接指着
-    ///      %TEMP%\perfoverlay-error.log，改路径等于把它们全打断。
+    ///      %TEMP%\hudnote-error.log，改路径等于把它们全打断。
     ///   2. 单日超 4 MB 再切一份（同名已存在就加 -2、-3），防止一句错误每秒刷一次
     ///      把单个文件撑到几十 MB。
     ///   3. 只留 3 份：今天 + 前两天。更早的按文件名/时间删掉，三天之外不占地方。

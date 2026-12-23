@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 采集目标窗口的 Win32 查询：前台窗口 + PID、按 PID 找主窗口、客户区物理矩形。

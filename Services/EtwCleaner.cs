@@ -7,7 +7,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// ETW 残留清理。
@@ -36,18 +36,18 @@ namespace PerfOverlay.Services
         /// <summary>
         /// 本程序的 ETW 会话前缀。
         ///
-        /// 注意这里**没有**尾部下划线：主程序的会话叫 `PerfOverlay_xxxxxxxxxx`，
-        /// 而 `--pm-cols` 探针起的叫 `PerfOverlayCols_xxxxxxxx`。早先写成
-        /// `"PerfOverlay_"` 时前缀匹配不上探针那条，探针强杀 PresentMon 留下的会话
+        /// 注意这里**没有**尾部下划线：主程序的会话叫 `HUDNote_xxxxxxxxxx`，
+        /// 而 `--pm-cols` 探针起的叫 `HUDNoteCols_xxxxxxxx`。早先写成
+        /// `"HUDNote_"` 时前缀匹配不上探针那条，探针强杀 PresentMon 留下的会话
         /// 就永远清不掉 —— 它一直占着 DXGI 的事件通道，主程序之后无论重建多少次
         /// 会话都只能读到 0 行，表现为「帧数永久 N/A、延迟一直 --」。
         /// </summary>
-        public const string SessionPrefix = "PerfOverlay";
+        public const string SessionPrefix = "HUDNote";
 
         /// <summary>自动兜底的触发线，低于这个体量不值得动系统目录。</summary>
         public const long AutoThresholdBytes = 256L * 1024 * 1024;
 
-        public const string TaskName = "PerfOverlayEtwClean";
+        public const string TaskName = "HUDNoteEtwClean";
         public const string SystemFlag = "--clean-etw-system";
         public const string ReportFlag = "--etw-report";
 
@@ -219,8 +219,8 @@ namespace PerfOverlay.Services
             var r = new Result { UsedSystemTask = true, SessionsStopped = new List<string>(), Locked = new List<string>() };
 
             string winTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
-            string report = Path.Combine(winTemp, "perfoverlay-etw-report.txt");
-            string wrapper = Path.Combine(winTemp, "perfoverlay-etw-run.cmd");
+            string report = Path.Combine(winTemp, "hudnote-etw-report.txt");
+            string wrapper = Path.Combine(winTemp, "hudnote-etw-run.cmd");
 
             try
             {
@@ -279,9 +279,9 @@ namespace PerfOverlay.Services
         /// <summary>
         /// **正在使用中的采集会话名**，清理时必须放过。
         ///
-        /// 名字带 `PerfOverlay` 前缀，与「残留」长得一模一样，光靠前缀分不开。
+        /// 名字带 `HUDNote` 前缀，与「残留」长得一模一样，光靠前缀分不开。
         /// 2026-11-13 实测事故：自启动的提权实例建好会话，25 秒后启动兜底把
-        /// `PerfOverlay_b91ce89a15` 当成残留 stop 掉 —— 那正是自己正在用的那个。
+        /// `HUDNote_b91ce89a15` 当成残留 stop 掉 —— 那正是自己正在用的那个。
         /// PresentMon 进程还活着、`logman` 里会话没了，stdout 恒 0 行，
         /// 浮窗永久 N/A（日志：`pmRun=True lines=0 q=(空)`）。
         /// 由 PresentMonEngine 在 Start/Stop 时维护。
@@ -292,7 +292,7 @@ namespace PerfOverlay.Services
         /// 纯函数：从 `logman query -ets` 的输出里挑出**该停**的会话名。
         ///
         /// 三条规则：
-        ///   1. 必须带本程序前缀（`PerfOverlay` / `PerfOverlayCols_` 都算）；
+        ///   1. 必须带本程序前缀（`HUDNote` / `HUDNoteCols_` 都算）；
         ///   2. 正在用的那个（keep）绝不在列 —— 停了它就是把自己掐死；
         ///   3. 去重、保序。
         /// 抽成纯函数是为了让 `--selftest` 跑真值表：这种东西靠人眼看着「日志里写了停 1 个」是查不出来的。

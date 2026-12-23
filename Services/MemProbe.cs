@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 内存体检（--mem）：把常驻占用拆成「托管堆 / 模块映射 / GDI 与 USER 对象」三块，
@@ -38,7 +38,7 @@ namespace PerfOverlay.Services
             p.Refresh();
 
             var sb = new StringBuilder();
-            sb.AppendLine("== PerfOverlay 内存体检 ==");
+            sb.AppendLine("== HUDNote 内存体检 ==");
             sb.AppendLine("时间 " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine(string.Format(
                 "WorkingSet {0:N1} MB / Private {1:N1} MB / Paged {2:N1} MB / PeakWS {3:N1} MB",

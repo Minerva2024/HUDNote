@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// NVIDIA 显卡的温度与利用率，走驱动自带的 nvml.dll（与 nvidia-smi 同源，实测：

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>用户配置。用 DataContractJsonSerializer 序列化，避免第三方依赖。</summary>
     [DataContract]
@@ -28,13 +28,6 @@ namespace PerfOverlay.Services
         [DataMember(Order = 22)] public bool ShowClock = false;   // 时间（时:分）
         [DataMember(Order = 23)] public bool ShowGpu = false;     // GPU 利用率
 
-        /// <summary>
-        /// 旧版的合并开关「温度 CT/GT」。0.9.5 起拆成 CT / GT 两个独立开关，
-        /// 这个字段只为迁移旧配置而保留：Load 时若 SchemaVersion 还是 0，
-        /// 会把它的值分给下面两项，用户升级后不会莫名其妙丢掉温度显示。
-        /// </summary>
-        [DataMember(Order = 24)] public bool ShowTemp = false;
-
         [DataMember(Order = 25)] public bool ShowCpuTemp = false;  // CT：CPU 温度
         [DataMember(Order = 26)] public bool ShowGpuTemp = false;  // GT：GPU 温度
 
@@ -49,10 +42,7 @@ namespace PerfOverlay.Services
         [DataMember(Name = "ShowDisplayLatency", Order = 29)] public bool ShowFrameTime = false;
 
         /// <summary>
-        /// 运行时长：本程序本次启动至今的时长，时:分:秒。
-        /// 默认开启（与 FPS / 1% Low 一样属于首启就要看到的一项），且默认排在「时间」之后。
-        /// 注意：老配置里没有这个字段，反序列化不走初始化器只会得到 false ——
-        /// 升级用户的「默认开启」靠 SchemaVersion 迁移补回，见 Migrate。
+        /// 运行时长：本程序本次启动至今的时长，时:分:秒。默认开启，排在「时间」之后。
         /// </summary>
         [DataMember(Order = 51)] public bool ShowUptime = true;
 
@@ -81,16 +71,13 @@ namespace PerfOverlay.Services
         [DataMember(Order = 71)] public string HideGroupLabels = "";
 
         /// <summary>
-        /// 浮窗定位基准：true = 跟随帧数采集目标窗口（贴在目标窗口客户区内），false = 屏幕工作区定位。
-        /// 默认开启。老配置里没有这个字段，反序列化只会得到 false —— 升级用户的「默认开启」
-        /// 靠 SchemaVersion 迁移补回，见 Migrate。
+        /// 浮窗定位基准：true = 跟随帧数采集目标窗口（贴在目标窗口客户区内），false = 屏幕工作区定位。默认开启。
         /// </summary>
         [DataMember(Order = 53)] public bool FollowTargetWindow = true;
 
         /// <summary>
         /// 进程白名单：true = 只有名单内的程序才采集帧数并显示浮窗（默认开启）；
         /// false = 不限制（旧行为）。空白名单时没有任何程序被允许（不采集、不显示）。
-        /// 老配置缺这个字段读成 false，经 SchemaVersion 4 迁移补回 true。
         /// </summary>
         [DataMember(Order = 54)] public bool WhitelistEnabled = true;
 
@@ -132,12 +119,10 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// 配置结构版本。1 = CT/GT 已拆分；2 = 新增运行时长（默认开启）；3 = 新增跟随采集目标窗口（默认开启）；
-        /// 4 = 新增进程白名单（默认开启）；5 = 取消浮窗拖动/锁定/穿透，位置收敛为三档固定档位（旧自定义位置待归档）；
-        /// 6 = 四分组与逐项隐藏名称；7 = 分组名可隐藏（逐组）。
-        /// 新对象直接是 7，旧文件读出来是 0~6。
+        /// 配置结构版本。HUDNote 3.0.0 起从 1 重新计数，不做旧版迁移（3.0 之前的配置不再兼容，
+        /// 旧字段反序列化时忽略）；后续结构变更时递增。
         /// </summary>
-        [DataMember(Order = 27)] public int SchemaVersion = 7;
+        [DataMember(Order = 27)] public int SchemaVersion = 1;
 
         // ---- 外观 ----
         /// <summary>
@@ -612,74 +597,26 @@ namespace PerfOverlay.Services
         }
 
         /// <summary>
-        /// 旧配置迁移。DataContractJsonSerializer 不使用构造函数，缺字段一律取类型默认值，
-        /// 所以「旧文件」和「新对象」只能靠 SchemaVersion 区分。
+        /// 配置归一化（HUDNote 3.0.0 起不做跨版本迁移，SchemaVersion 固定为 1）：
+        /// 只把 null 字符串补成空串、三档配置里的历史位置字段清零、主题/显示器名补默认值。
+        /// DataContractJsonSerializer 不走构造函数，缺字段得到的类型默认值（false/0/null）原样保留。
         /// </summary>
-        internal static AppSettings Migrate(AppSettings s)
+        internal static AppSettings Normalize(AppSettings s)
         {
-            if (s.SchemaVersion < 1)
-            {
-                // 0.9.5 之前温度是一个开关：拆开后两项都跟随旧值，
-                // 这样升级不会让用户之前开着的温度凭空消失。
-                s.ShowCpuTemp = s.ShowTemp;
-                s.ShowGpuTemp = s.ShowTemp;
-                s.SchemaVersion = 1;
-            }
+            s.SchemaVersion = 1;
 
-            // 1.3 起新增「运行时长」显示项且默认开启。老配置里没有这个字段，
-            // 反序列化得到 false；这里按版本补回 true，升级用户不用去面板里手动勾。
-            // 用户自己关掉后保存，SchemaVersion 已是 2，下次启动不会再被这里打开。
-            if (s.SchemaVersion < 2)
+            // 三档配置上残留的历史位置字段直接清零；待归档的自定义位置（HAlign=-1）原样保留，
+            // 由浮窗首次定位时按最近档位归档（见 OverlayWindow）。
+            if (s.HAlign >= 0 && s.HAlign <= 2)
             {
-                s.ShowUptime = true;
-                s.SchemaVersion = 2;
+                s.CenterOffsetX = 0;
+                s.CenterOffsetPending = false;
+                s.OffsetX = 0;
+                s.OffsetY = 0;
             }
+            if (s.HAlign < -1 || s.HAlign > 2) s.HAlign = -1;
 
-            // 1.3 起新增「跟随采集目标窗口」定位且默认开启。老配置缺字段读成 false，
-            // 这里按版本补回 true；用户关掉保存后 SchemaVersion 已是 3，不会再被打开。
-            if (s.SchemaVersion < 3)
-            {
-                s.FollowTargetWindow = true;
-                s.SchemaVersion = 3;
-            }
-
-            // 1.3 起新增进程白名单且默认开启（空白名单 = 不采集不显示）。老配置缺字段读成 false，
-            // 这里按版本补回 true；用户关掉保存后 SchemaVersion 已是 4，不会再被打开。
-            if (s.SchemaVersion < 4)
-            {
-                s.WhitelistEnabled = true;
-                s.SchemaVersion = 4;
-            }
             if (s.WhitelistProcesses == null) s.WhitelistProcesses = "";
-
-            // 2.1 起取消浮窗拖动与自定义位置，只保留左上/中上/右上三档固定位置。
-            // 旧自定义位置无法只凭配置猜档位（需要锚点与窗口宽度），这里保留 -1 与旧偏移，
-            // 由浮窗首次定位时按「最近档位」归档（默认右上）并落盘；三档配置的旧偏移直接清零。
-            if (s.SchemaVersion < 5)
-            {
-                if (s.HAlign < 0 || s.HAlign > 2) s.HAlign = -1;
-                if (s.HAlign >= 0 && s.HAlign <= 2)
-                {
-                    s.CenterOffsetX = 0;
-                    s.CenterOffsetPending = false;
-                    s.OffsetX = 0;
-                    s.OffsetY = 0;
-                }
-                s.SchemaVersion = 5;
-            }
-
-            // 2.4.0 新增 CPU/GPU 功耗与分组名/逐项标签隐藏：全部默认「功耗关、组名默认、标签显示」，
-            // 老配置不需要补任何值，只把版本号推到 6 作为后续迁移的分界。
-            if (s.SchemaVersion < 6)
-            {
-                s.SchemaVersion = 6;
-            }
-
-            // 2.4.5 新增逐组隐藏组名：默认全部显示，老配置不需要补值，只推版本号。
-            if (s.SchemaVersion < 7)
-            {
-                s.SchemaVersion = 7;
-            }
             if (s.NameCpuPower == null) s.NameCpuPower = "";
             if (s.NameGpuPower == null) s.NameGpuPower = "";
             if (s.NameGroupFps == null) s.NameGroupFps = "";
@@ -689,12 +626,10 @@ namespace PerfOverlay.Services
             if (s.HideLabels == null) s.HideLabels = "";
             if (s.HideGroupLabels == null) s.HideGroupLabels = "";
 
-            // 0.9.6 起有主题了。老配置里没有这个字段，反序列化得到 null，
-            // 这里补成 light 并落盘，避免「null / "light"」两种写法在不同地方各自判空。
+            // 界面主题：老配置缺失时补 light（其余配置项不补，保持反序列化后的原值）。
             if (string.IsNullOrEmpty(s.Theme)) s.Theme = ThemeManager.Light;
 
-            // 1.1.0 起记屏幕。空串的语义就是「主屏」，与老配置的行为一致，不需要额外分支；
-            // 这里只是把 null 归一成空串，省得序列化出一堆 "MonitorId":null。
+            // 空串即主屏。
             if (s.MonitorId == null) s.MonitorId = "";
 
             return s;
@@ -725,7 +660,7 @@ namespace PerfOverlay.Services
             get
             {
                 if (_dir != null) return _dir;
-                var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PerfOverlay");
+                var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HUDNote");
                 try { if (!Directory.Exists(d)) Directory.CreateDirectory(d); } catch (Exception) { }
                 _dir = d;
                 return _dir;
@@ -751,7 +686,7 @@ namespace PerfOverlay.Services
                     using (var fs = File.OpenRead(FilePath))
                     {
                         var s = (AppSettings)Ser.ReadObject(fs);
-                        if (s != null) return AppSettings.Migrate(s);
+                        if (s != null) return AppSettings.Normalize(s);
                     }
                 }
             }

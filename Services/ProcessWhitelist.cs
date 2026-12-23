@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 进程白名单：按进程名匹配（写 game 或 game.exe 等价，忽略大小写）。

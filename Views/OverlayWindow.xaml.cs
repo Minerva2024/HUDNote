@@ -6,10 +6,10 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using PerfOverlay.Controls;
-using PerfOverlay.Services;
+using HUDNote.Controls;
+using HUDNote.Services;
 
-namespace PerfOverlay.Views
+namespace HUDNote.Views
 {
     /// <summary>
     /// 裸文字叠加层：一行白字直接压在画面上（FPS 60  LOW 48  CPU 23% …），
@@ -336,7 +336,7 @@ namespace PerfOverlay.Views
         /// 浮窗是**工具窗口**（WS_EX_TOOLWINDOW）：不进任务栏、不进 Alt+Tab。
         ///
         /// 1.0.1 我误以为「无法显示在任务栏」是指任务栏里缺按钮，于是把这个样式去掉了 ——
-        /// 结果任务栏凭空多出一个 PerfOverlay 图标，点它还会把浮窗拉出来，纯属噪音。
+        /// 结果任务栏凭空多出一个 HUDNote 图标，点它还会把浮窗拉出来，纯属噪音。
         /// 用户要的是「浮窗能拖到任务栏那块区域上面」，不是「浮窗变成任务栏里的一个程序」。
         /// 这里改回工具窗口，位置由三档固定定位单独负责，两者互不相干。
         /// </summary>
@@ -637,7 +637,7 @@ namespace PerfOverlay.Views
         {
             try
             {
-                var tf = PerfOverlay.Services.UiFonts.Typeface(weight);
+                var tf = HUDNote.Services.UiFonts.Typeface(weight);
                 var ft = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture,
                                            FlowDirection.LeftToRight, tf, fontSize, Brushes.Black, 1.0);
                 return ft.WidthIncludingTrailingWhitespace;

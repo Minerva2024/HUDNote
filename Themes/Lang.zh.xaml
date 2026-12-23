@@ -3,8 +3,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <sys:String x:Key="L.AppTitle">性能浮窗</sys:String>
-    <sys:String x:Key="L.SettingsTitle">性能浮窗设置</sys:String>
+    <sys:String x:Key="L.AppTitle">浮 窗 手 记</sys:String>
+    <sys:String x:Key="L.SettingsTitle">HUDNote 设置</sys:String>
     <sys:String x:Key="L.ShowingConsole">显示控制面板</sys:String>
     <sys:String x:Key="L.Cancel">取消</sys:String>
     <sys:String x:Key="L.Close">关闭</sys:String>
@@ -181,7 +181,7 @@
     <sys:String x:Key="L.TipGpuNA">GPU 利用率不可用</sys:String>
     <sys:String x:Key="L.TipCpuTempNA">CPU 温度不可用</sys:String>
     <sys:String x:Key="L.TipGpuTempNA">GPU 温度不可用</sys:String>
-    <sys:String x:Key="L.StartupFailed">性能浮窗启动失败：&#x0a;&#x0a;{0}&#x0a;&#x0a;详细日志：{1}</sys:String>
+    <sys:String x:Key="L.StartupFailed">HUDNote 启动失败：&#x0a;&#x0a;{0}&#x0a;&#x0a;详细日志：{1}</sys:String>
     <sys:String x:Key="L.PrivAdmin">管理员权限：可采集帧数</sys:String>
     <sys:String x:Key="L.PrivPerfLog">性能日志用户组：可采集帧数</sys:String>
     <sys:String x:Key="L.PrivNone">缺少 ETW 权限：帧数不可用</sys:String>

@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Reflection;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>程序自身信息（版本号 / 当前 exe 路径）。</summary>
     public static class AppInfo

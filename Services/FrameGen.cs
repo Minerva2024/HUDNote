@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// DLSS 帧生成识别（v2.5.1 重写）。

@@ -4,9 +4,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using PerfOverlay.Services;
+using HUDNote.Services;
 
-namespace PerfOverlay.Views
+namespace HUDNote.Views
 {
     /// <summary>
     /// 「快捷添加白名单」选择窗：列出当前所有带可见窗口的程序（按首字母正序）。

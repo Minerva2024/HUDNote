@@ -7,7 +7,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using PerfOverlay.Views;
+using HUDNote.Views;
 using Drawing2D = System.Drawing.Drawing2D;
 using Color = System.Drawing.Color;
 using Font = System.Drawing.Font;
@@ -15,7 +15,7 @@ using FontStyle = System.Drawing.FontStyle;
 using Pen = System.Drawing.Pen;
 using PixelFormat = System.Drawing.Imaging.PixelFormat;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// README 配图生成：把「控制面板」「深色背景上的浮窗」「浅色背景上的浮窗」离屏渲染并合成一张。

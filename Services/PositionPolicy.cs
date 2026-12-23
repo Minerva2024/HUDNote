@@ -1,6 +1,6 @@
 using System;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 浮窗固定位置策略（v2.1）：

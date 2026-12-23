@@ -4,9 +4,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using PerfOverlay.Services;
+using HUDNote.Services;
 
-namespace PerfOverlay.Views
+namespace HUDNote.Views
 {
     /// <summary>
     /// 白名单管理窗：按首字母正序展示所有白名单程序，每项可单独移除。

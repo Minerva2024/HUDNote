@@ -1,4 +1,4 @@
-﻿<Window x:Class="PerfOverlay.Views.WhitelistPickerWindow"
+﻿<Window x:Class="HUDNote.Views.WhitelistPickerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource L.WhitelistPickTitle}"

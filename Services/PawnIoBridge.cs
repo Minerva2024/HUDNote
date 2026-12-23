@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// PawnIO 设备桥接：手写 DeviceIoControl，与 \\.\PawnIO 直接对话。

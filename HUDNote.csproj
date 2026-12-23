@@ -6,21 +6,21 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>7.3</LangVersion>
-    <AssemblyName>PerfOverlay</AssemblyName>
-    <RootNamespace>PerfOverlay</RootNamespace>
+    <AssemblyName>HUDNote</AssemblyName>
+    <RootNamespace>HUDNote</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PlatformTarget>x64</PlatformTarget>
     <Platforms>x64</Platforms>
 
     <!-- 版本与署名 -->
-    <Version>2.5.1</Version>
-    <AssemblyVersion>2.5.1</AssemblyVersion>
-    <FileVersion>2.5.1</FileVersion>
-    <InformationalVersion>2.5.1</InformationalVersion>
-    <AssemblyTitle>PerfOverlay 性能浮窗</AssemblyTitle>
-    <Product>PerfOverlay</Product>
-    <Description>轻量桌面性能浮窗：CPU / 内存 / 帧数 / 1% Low / 显存 / GPU / 温度 / 时间</Description>
+    <Version>3.0.0</Version>
+    <AssemblyVersion>3.0.0</AssemblyVersion>
+    <FileVersion>3.0.0</FileVersion>
+    <InformationalVersion>3.0.0</InformationalVersion>
+    <AssemblyTitle>HUDNote 浮窗手记</AssemblyTitle>
+    <Product>HUDNote</Product>
+    <Description>游戏内性能浮窗与游玩记录：CPU / 内存 / 帧数 / 1% Low / 显存 / GPU / 温度 / 时间 / 功耗</Description>
     <Company>Minerva</Company>
     <Authors>Minerva</Authors>
     <Copyright>Copyright (c) 2026 Minerva</Copyright>
@@ -78,11 +78,11 @@
 
   <!--
     PresentMon 以嵌入资源的形式打进 exe，发布物因此只有一个文件；
-    首次运行释放到 %LOCALAPPDATA%\PerfOverlay\bin\<版本>\（见 PresentMonProvider）。
+    首次运行释放到 %LOCALAPPDATA%\HUDNote\bin\<版本>\（见 PresentMonProvider）。
     不再复制到输出目录，发布包里也就不会多出一个 tools 文件夹。
   -->
   <ItemGroup>
-    <EmbeddedResource Include="tools\PresentMon.exe" LogicalName="PerfOverlay.PresentMon.exe" />
+    <EmbeddedResource Include="tools\PresentMon.exe" LogicalName="HUDNote.PresentMon.exe" />
     <!--
       AMDFamily17：PawnIO 的官方 AMD 模块（10,652 B，来自 PawnIO.Modules 0.2.11 release）。
       它提供 ioctl_read_smn —— 直接读 AMD 的 SMN 索引/数据寄存器（PCI 配置 0x60/0x64），
@@ -91,7 +91,7 @@
       平时不占内存、不碰硬件；打进 exe 而不是运行时下载，是为了让「装完就能用」
       不依赖第二次网络请求 —— 国内访问 GitHub 本来就时好时坏。
     -->
-    <EmbeddedResource Include="tools\AMDFamily17.bin" LogicalName="PerfOverlay.AMDFamily17.bin" />
+    <EmbeddedResource Include="tools\AMDFamily17.bin" LogicalName="HUDNote.AMDFamily17.bin" />
     <!--
       IntelMSR：PawnIO 的官方 Intel 模块（5,324 B，同一 release）。
       提供 ioctl_read_msr，白名单里包含 IA32_TEMPERATURE_TARGET(0x1A2)、
@@ -99,14 +99,14 @@
       所以 Intel Core 走的是和 AMD 完全并列的一条路：同样的桥、同样的安装引导。
       只在 CPU 是 Intel 且用户点了安装之后才加载，AMD 机器上永远不会碰到它。
     -->
-    <EmbeddedResource Include="tools\IntelMSR.bin" LogicalName="PerfOverlay.IntelMSR.bin" />
+    <EmbeddedResource Include="tools\IntelMSR.bin" LogicalName="HUDNote.IntelMSR.bin" />
     <!--
       托盘图标两套（浅色 / 深色），由 tools/make-icons.py 从 logo 生成。
       打进 exe 而不是放外部文件：托盘图标要在运行时按系统任务栏配色热切换，
       从嵌入资源读一次即可，发布物依旧只有一个 exe。
     -->
-    <EmbeddedResource Include="assets\PerfOverlay-light.ico" LogicalName="PerfOverlay.tray-light.ico" />
-    <EmbeddedResource Include="assets\PerfOverlay-dark.ico" LogicalName="PerfOverlay.tray-dark.ico" />
+    <EmbeddedResource Include="assets\HUDNote-light.ico" LogicalName="HUDNote.tray-light.ico" />
+    <EmbeddedResource Include="assets\HUDNote-dark.ico" LogicalName="HUDNote.tray-dark.ico" />
   </ItemGroup>
 
 </Project>

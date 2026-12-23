@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Management;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// CPU 温度的零安装路径：读 ACPI 热区（root\WMI 的 MSAcpi_ThermalZoneTemperature，

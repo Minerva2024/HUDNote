@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>当前正在运行（有可见顶层窗口）的一个程序。</summary>
     public sealed class RunningApp
@@ -144,7 +144,7 @@ namespace PerfOverlay.Services
                         if (procName.Length == 0) return true;
 
                         string key = ProcessWhitelist.Normalize(procName);
-                        if (key.Length == 0 || key == "perfoverlay") return true;
+                        if (key.Length == 0 || key == "hudnote") return true;
 
                         list.Add(new RunningApp { Pid = (int)pid, ProcessName = procName, Title = title });
                     }

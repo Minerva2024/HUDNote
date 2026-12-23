@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// CSV 回放校验：拿一段「已知答案」的 PresentMon CSV 喂进真正的解析管线，

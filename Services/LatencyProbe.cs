@@ -6,7 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 显示延迟自检：自己开一个持续出帧的小窗口，让 PresentMon 采它，
@@ -25,7 +25,7 @@ namespace PerfOverlay.Services
         {
             if (seconds < 6) seconds = 6;
             var sb = new StringBuilder();
-            sb.AppendLine("PerfOverlay latency probe");
+            sb.AppendLine("HUDNote latency probe");
             sb.AppendLine();
 
             int fails = 0;
@@ -85,7 +85,7 @@ namespace PerfOverlay.Services
             if (!started) fails++;
 
             int selfPid = Process.GetCurrentProcess().Id;
-            engine.SetTarget(selfPid, "PerfOverlay");
+            engine.SetTarget(selfPid, "HUDNote");
 
             // 泵消息等 seconds 秒：PushFrame 期间动画照跑，Present 事件才会持续产生
             var frame = new DispatcherFrame();
@@ -133,7 +133,7 @@ namespace PerfOverlay.Services
 
         private static void Emit(StringBuilder sb)
         {
-            string path = Path.Combine(Path.GetTempPath(), "perfoverlay-latency.txt");
+            string path = Path.Combine(Path.GetTempPath(), "hudnote-latency.txt");
             try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); } catch (Exception) { }
             Console.WriteLine(sb.ToString());
         }

@@ -4,7 +4,7 @@ using System.IO;
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// PawnIO 的安装引导：检测、下载、静默安装。
@@ -106,7 +106,7 @@ namespace PerfOverlay.Services
             // 2) 缓存
             string cache = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PerfOverlay", "bin", SetupFileName);
+                "HUDNote", "bin", SetupFileName);
 
             string cacheWhy;
             if (File.Exists(cache) && Validate(cache, out cacheWhy)) return cache;
@@ -133,7 +133,7 @@ namespace PerfOverlay.Services
 
                 using (var wc = new WebClient())
                 {
-                    wc.Headers.Add("User-Agent", "PerfOverlay");
+                    wc.Headers.Add("User-Agent", "HUDNote");
                     wc.DownloadFile(OfficialUrl, tmp);
                 }
 
@@ -519,7 +519,7 @@ namespace PerfOverlay.Services
             {
                 return Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "PerfOverlay", "bin", SetupFileName);
+                    "HUDNote", "bin", SetupFileName);
             }
         }
     }

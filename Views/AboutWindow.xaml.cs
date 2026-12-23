@@ -2,9 +2,9 @@ using System;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
-using PerfOverlay.Services;
+using HUDNote.Services;
 
-namespace PerfOverlay.Views
+namespace HUDNote.Views
 {
     /// <summary>关于：显示当前版本与基本信息（不再内置检查更新 / 自动更新）。</summary>
     public partial class AboutWindow : Window

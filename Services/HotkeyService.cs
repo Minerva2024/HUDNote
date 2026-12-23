@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Input;
 using System.Windows.Interop;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 全局热键：一个 0×0 的隐藏窗口 + RegisterHotKey。
@@ -48,7 +48,7 @@ namespace PerfOverlay.Services
         private static void EnsureWindow()
         {
             if (_src != null) return;
-            var p = new HwndSourceParameters("PerfOverlayHotkey")
+            var p = new HwndSourceParameters("HUDNoteHotkey")
             {
                 Width = 0,
                 Height = 0,

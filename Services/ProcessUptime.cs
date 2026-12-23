@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 按 PID 读取进程运行时长：进程创建时刻到现在的间隔（与任务管理器的「运行时长」同口径）。

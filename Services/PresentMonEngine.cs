@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     public struct FrameSnapshot
     {
@@ -123,10 +123,10 @@ namespace PerfOverlay.Services
         private readonly StringBuilder _errBuf = new StringBuilder();
 
         // 自己的进程文件名（带 .exe）。--exclude 按 CSV 的 Application 列精确匹配，
-        // 而那一列是带扩展名的。发布物叫 PerfOverlay-0.9.5.exe，写死 "PerfOverlay.exe"
+        // 而那一列是带扩展名的。发布物叫 HUDNote-0.9.5.exe，写死 "HUDNote.exe"
         // 匹配不上，PresentMon 会把浮窗自己的 present 也记进来，白白多一份负载。
         private static readonly string SelfExeName =
-            SafeSelfExeName() ?? "PerfOverlay.exe";
+            SafeSelfExeName() ?? "HUDNote.exe";
 
         // 本次 PresentMon 子进程使用的 ETW 会话名。必须每次启动都不同：
         // 进程被强杀（RecycleIfStarved / 应用退出）时内核会话不会被回收，
@@ -418,9 +418,9 @@ namespace PerfOverlay.Services
         {
             try
             {
-                _sessionName = "PerfOverlay_" + Guid.NewGuid().ToString("N").Substring(0, 10);
+                _sessionName = "HUDNote_" + Guid.NewGuid().ToString("N").Substring(0, 10);
                 // 立刻登记「这个会话是活的」：启动兜底/手动清理都在 25 秒后跑，
-                // 它们按 PerfOverlay 前缀扫会话，不登记就会把这一条当残留停掉。
+                // 它们按 HUDNote 前缀扫会话，不登记就会把这一条当残留停掉。
                 EtwCleaner.ProtectSession = _sessionName;
                 var psi = new ProcessStartInfo
                 {

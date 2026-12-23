@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using Microsoft.Win32;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// CPU 温度的第二级路径：PawnIO 驱动 + 架构对应模块（AMD 读 SMN、Intel 读 MSR）。
@@ -29,9 +29,9 @@ namespace PerfOverlay.Services
     public sealed class PawnIoCpuTemp : IDisposable
     {
         // ---- 模块：AMD 与 Intel 各一个，都来自 PawnIO.Modules 官方发布 ----
-        private const string AmdModuleResource = "PerfOverlay.AMDFamily17.bin";
+        private const string AmdModuleResource = "HUDNote.AMDFamily17.bin";
         private const string AmdModuleName = "AMDFamily17.bin";
-        private const string IntelModuleResource = "PerfOverlay.IntelMSR.bin";
+        private const string IntelModuleResource = "HUDNote.IntelMSR.bin";
         private const string IntelModuleName = "IntelMSR.bin";
 
         /// <summary>THM_TCON_CUR_TMP：AMD 从 17h 到 1Ah 都用这一个地址报封装温度。</summary>

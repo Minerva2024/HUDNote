@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// 帧时间统计。抽成独立函数是为了能拿已知序列验证算法本身，而不是靠"看着差不多"。

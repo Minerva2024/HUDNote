@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// GPU 利用率：PDH 计数器 "\GPU Engine(*)\Utilization Percentage"。

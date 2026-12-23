@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
-namespace PerfOverlay.Services
+namespace HUDNote.Services
 {
     /// <summary>
     /// AMD 显卡功耗（W）：ADL（AMD Display Library）读整卡功耗。
