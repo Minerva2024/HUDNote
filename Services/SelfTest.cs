@@ -1309,6 +1309,277 @@ namespace HUDNote.Services
             w("");
         }
 
+        private static UsageSession CalSession(string exe, string name, string start, string end, double dur)
+        {
+            return new UsageSession
+            {
+                ExePath = exe, Name = name, StartLocal = start, EndLocal = end, DurationSec = dur
+            };
+        }
+
+        private static bool CalNear(double? actual, double expect)
+        {
+            return actual.HasValue && Math.Abs(actual.Value - expect) < 0.0006;
+        }
+
+        /// <summary>
+        /// v3.1.0 游戏日历统计：按月/按天归集、两种次数口径、跨月拆分、加权均值、
+        /// 身份合并、环比 Changes、空输入与 FormatDuration。纯内存构造，不读写任何文件。
+        /// </summary>
+        private static void RunUsageCalendarChecks(Action<string> w)
+        {
+            w("--- 游戏日历统计（v3.1.0）---");
+            int pass = 0, fail = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) pass++; else fail++;
+                w(string.Format("  [{0}] {1}{2}", ok ? "通过" : "失败", name,
+                    string.IsNullOrEmpty(detail) ? "" : "：" + detail));
+            };
+
+            try
+            {
+                // 1) 同月两天两游戏：时长/次数/排序/每日 Games/ActiveDays/HeatLevel
+                var listA = new List<UsageSession>
+                {
+                    new UsageSession { ExePath = "D:/Games/Alpha.exe", Name = "Alpha",
+                        StartLocal = "2026-12-01 10:00:00", EndLocal = "2026-12-01 11:00:00", DurationSec = 3600,
+                        AvgFps = 60, Low1Pct = 50, AvgFrameTimeMs = 16.7, AvgCpuPct = 30, AvgGpuPct = 40,
+                        AvgCpuPowerW = 90, AvgGpuPowerW = 120 },
+                    new UsageSession { ExePath = "D:/Games/Alpha.exe", Name = "Alpha",
+                        StartLocal = "2026-12-01 12:00:00", EndLocal = "2026-12-01 13:00:00", DurationSec = 3600,
+                        AvgFps = 80 },
+                    new UsageSession { ExePath = "D:/Games/Beta.exe", Name = "Beta",
+                        StartLocal = "2026-12-02 20:00:00", EndLocal = "2026-12-02 20:30:00", DurationSec = 1800,
+                        AvgFps = 120 },
+                    new UsageSession { ExePath = "D:/Games/Alpha.exe", Name = "Alpha",
+                        StartLocal = "2026-12-02 21:00:00", EndLocal = "2026-12-02 21:15:00", DurationSec = 900 }
+                };
+                var mA = UsageCalendar.Build(listA, 2026, 12, RunCountMode.ByStart);
+                bool daysShape = mA.Days.Count == 31
+                    && mA.Days[0].Date == new DateTime(2026, 12, 1)
+                    && mA.Days[30].Date == new DateTime(2026, 12, 31);
+                check("同月：Days=31 且首尾日期正确", daysShape,
+                    "Days=" + mA.Days.Count + " 首=" + mA.Days[0].Date.ToString("yyyy-MM-dd") + " 尾=" + mA.Days[30].Date.ToString("yyyy-MM-dd"));
+
+                check("同月：12/1 时长 7200 / 次数 2 / Heat 4 / Games=Alpha",
+                    Math.Abs(mA.Days[0].DurationSec - 7200) < 0.01 && mA.Days[0].Runs == 2
+                    && mA.Days[0].HeatLevel == 4 && mA.Days[0].Games == "Alpha",
+                    string.Format("dur={0:0.#} runs={1} heat={2} games={3}", mA.Days[0].DurationSec, mA.Days[0].Runs, mA.Days[0].HeatLevel, mA.Days[0].Games));
+                check("同月：12/2 时长 2700 / 次数 2 / Heat 2 / Games=Beta, Alpha",
+                    Math.Abs(mA.Days[1].DurationSec - 2700) < 0.01 && mA.Days[1].Runs == 2
+                    && mA.Days[1].HeatLevel == 2 && mA.Days[1].Games == "Beta, Alpha",
+                    string.Format("dur={0:0.#} runs={1} heat={2} games={3}", mA.Days[1].DurationSec, mA.Days[1].Runs, mA.Days[1].HeatLevel, mA.Days[1].Games));
+                check("同月：无记录日（12/3）全 0",
+                    mA.Days[2].DurationSec == 0 && mA.Days[2].Runs == 0 && mA.Days[2].HeatLevel == 0 && mA.Days[2].Games == "",
+                    string.Format("dur={0} runs={1} heat={2} games='{3}'", mA.Days[2].DurationSec, mA.Days[2].Runs, mA.Days[2].HeatLevel, mA.Days[2].Games));
+                check("同月：总时长 9900 / 总次数 4 / ActiveDays 2 / CountMode=ByStart",
+                    Math.Abs(mA.TotalDurationSec - 9900) < 0.01 && mA.TotalRuns == 4 && mA.ActiveDays == 2
+                    && mA.CountMode == RunCountMode.ByStart && mA.Year == 2026 && mA.Month == 12,
+                    string.Format("total={0:0.#} runs={1} active={2}", mA.TotalDurationSec, mA.TotalRuns, mA.ActiveDays));
+                check("同月：Games 排序 Alpha(8100,3次,3场) 在前 Beta(1800,1次,1场) 在后",
+                    mA.Games.Count == 2
+                    && mA.Games[0].Name == "Alpha" && Math.Abs(mA.Games[0].DurationSec - 8100) < 0.01
+                    && mA.Games[0].Runs == 3 && mA.Games[0].Sessions == 3
+                    && mA.Games[1].Name == "Beta" && Math.Abs(mA.Games[1].DurationSec - 1800) < 0.01
+                    && mA.Games[1].Runs == 1 && mA.Games[1].Sessions == 1,
+                    mA.Games.Count == 2
+                        ? string.Format("{0}:{1:0.#}/{2}/{3} | {4}:{5:0.#}/{6}/{7}",
+                            mA.Games[0].Name, mA.Games[0].DurationSec, mA.Games[0].Runs, mA.Games[0].Sessions,
+                            mA.Games[1].Name, mA.Games[1].DurationSec, mA.Games[1].Runs, mA.Games[1].Sessions)
+                        : "Games=" + mA.Games.Count);
+                check("同月：不改输入列表",
+                    listA.Count == 4 && listA[0].StartLocal == "2026-12-01 10:00:00" && listA[3].Name == "Alpha",
+                    "Count=" + listA.Count);
+
+                // 2) 跨零点同月：23:30 → 次日 00:30（各 1800s）
+                var crossSame = new List<UsageSession>
+                {
+                    CalSession("D:/Games/Alpha.exe", "Alpha", "2026-12-10 23:30:00", "2026-12-11 00:30:00", 3600)
+                };
+                var csStart = UsageCalendar.Build(crossSame, 2026, 12, RunCountMode.ByStart);
+                var csActive = UsageCalendar.Build(crossSame, 2026, 12, RunCountMode.ByActiveDay);
+                check("跨零点同月：每日时长各 1800（12/10、12/11）",
+                    Math.Abs(csStart.Days[9].DurationSec - 1800) < 0.01 && Math.Abs(csStart.Days[10].DurationSec - 1800) < 0.01
+                    && csStart.ActiveDays == 2 && Math.Abs(csStart.TotalDurationSec - 3600) < 0.01,
+                    string.Format("10日={0:0.#} 11日={1:0.#} active={2}", csStart.Days[9].DurationSec, csStart.Days[10].DurationSec, csStart.ActiveDays));
+                check("跨零点同月 ByStart：次数只算开始日（12/10=1，12/11=0，共 1）",
+                    csStart.Days[9].Runs == 1 && csStart.Days[10].Runs == 0 && csStart.TotalRuns == 1
+                    && csStart.Games.Count == 1 && csStart.Games[0].Runs == 1 && csStart.Games[0].Sessions == 1,
+                    string.Format("10日={0} 11日={1} 总={2}", csStart.Days[9].Runs, csStart.Days[10].Runs, csStart.TotalRuns));
+                check("跨零点同月 ByActiveDay：两日各 1 次（共 2）",
+                    csActive.Days[9].Runs == 1 && csActive.Days[10].Runs == 1 && csActive.TotalRuns == 2
+                    && csActive.Games.Count == 1 && csActive.Games[0].Runs == 2 && csActive.Games[0].Sessions == 1,
+                    string.Format("10日={0} 11日={1} 总={2}", csActive.Days[9].Runs, csActive.Days[10].Runs, csActive.TotalRuns));
+
+                // 3) 跨零点跨月：2027-01-31 23:40 → 2027-02-01 00:30，活跃 3000s（20 分 + 30 分）
+                var crossMonth = new List<UsageSession>
+                {
+                    CalSession("D:/Games/Gamma.exe", "Gamma", "2027-01-31 23:40:00", "2027-02-01 00:30:00", 3000)
+                };
+                var janS = UsageCalendar.Build(crossMonth, 2027, 1, RunCountMode.ByStart);
+                var janA = UsageCalendar.Build(crossMonth, 2027, 1, RunCountMode.ByActiveDay);
+                var febS = UsageCalendar.Build(crossMonth, 2027, 2, RunCountMode.ByStart);
+                var febA = UsageCalendar.Build(crossMonth, 2027, 2, RunCountMode.ByActiveDay);
+                check("跨月：1 月时长 1200（1/31）",
+                    janS.Days.Count == 31 && Math.Abs(janS.Days[30].DurationSec - 1200) < 0.01
+                    && Math.Abs(janS.TotalDurationSec - 1200) < 0.01 && janS.ActiveDays == 1,
+                    string.Format("1/31={0:0.#} 总={1:0.#}", janS.Days[30].DurationSec, janS.TotalDurationSec));
+                check("跨月：2 月时长 1800（2/1）",
+                    febS.Days.Count == 28 && Math.Abs(febS.Days[0].DurationSec - 1800) < 0.01
+                    && Math.Abs(febS.TotalDurationSec - 1800) < 0.01 && febS.ActiveDays == 1
+                    && febA.Days[0].Runs == 1 && febA.TotalRuns == 1,
+                    string.Format("2/1={0:0.#} 总={1:0.#} 次数={2}", febS.Days[0].DurationSec, febS.TotalDurationSec, febA.TotalRuns));
+                check("跨月 ByStart：1 月 1 次、2 月 0 次（2 月仍有该游戏时长/场次）",
+                    janS.Days[30].Runs == 1 && janS.TotalRuns == 1 && janS.Games.Count == 1 && janS.Games[0].Runs == 1
+                    && febS.Days[0].Runs == 0 && febS.TotalRuns == 0 && febS.Games.Count == 1
+                    && febS.Games[0].Runs == 0 && febS.Games[0].Sessions == 1
+                    && Math.Abs(febS.Games[0].DurationSec - 1800) < 0.01,
+                    string.Format("1月runs={0} 2月runs={1} 2月游戏={2}", janS.TotalRuns, febS.TotalRuns,
+                        febS.Games.Count > 0 ? febS.Games[0].Runs + "/" + febS.Games[0].Sessions : "-"));
+                check("跨月 ByActiveDay：两个月各 1 次",
+                    janA.TotalRuns == 1 && janA.Days[30].Runs == 1 && janA.Games[0].Runs == 1
+                    && febA.TotalRuns == 1 && febA.Days[0].Runs == 1 && febA.Games[0].Runs == 1,
+                    string.Format("1月={0} 2月={1}", janA.TotalRuns, febA.TotalRuns));
+
+                // 4) 加权均值：null 跳过不补零，权重为拆分到当月的时长
+                var avgList = new List<UsageSession>
+                {
+                    new UsageSession { ExePath = "D:/Games/Delta.exe", Name = "Delta",
+                        StartLocal = "2027-03-31 23:00:00", EndLocal = "2027-04-01 01:00:00", DurationSec = 3600,
+                        AvgFps = 60, AvgGpuPowerW = 150 },
+                    new UsageSession { ExePath = "D:/Games/Delta.exe", Name = "Delta",
+                        StartLocal = "2027-04-02 10:00:00", EndLocal = "2027-04-02 11:00:00", DurationSec = 3600,
+                        AvgFps = 80, AvgCpuPct = 20 }
+                };
+                var mAvg = UsageCalendar.Build(avgList, 2027, 4, RunCountMode.ByStart);
+                var dStat = mAvg.Games.Count == 1 ? mAvg.Games[0] : null;
+                check("加权均值：FPS=(60×1800+80×3600)/5400=73.333",
+                    dStat != null && Math.Abs(dStat.DurationSec - 5400) < 0.01 && dStat.Sessions == 2 && dStat.Runs == 1
+                    && CalNear(dStat.AvgFps, 73.333),
+                    dStat == null ? "Games=0" : string.Format("dur={0:0.#} fps={1} runs={2}", dStat.DurationSec, dStat.AvgFps, dStat.Runs));
+                check("加权均值：GPU 功耗只取非 null 会话=150，CPU%=20",
+                    dStat != null && CalNear(dStat.AvgGpuPowerW, 150) && CalNear(dStat.AvgCpuPct, 20),
+                    dStat == null ? "-" : string.Format("gpuW={0} cpu%={1}", dStat.AvgGpuPowerW, dStat.AvgCpuPct));
+                check("加权均值：全 null 字段保持 null（不补零）",
+                    dStat != null && !dStat.Low1Pct.HasValue && !dStat.AvgFrameTimeMs.HasValue
+                    && !dStat.AvgGpuPct.HasValue && !dStat.AvgCpuPowerW.HasValue,
+                    dStat == null ? "-" : string.Format("low={0} ft={1} gpu%={2} cpuW={3}",
+                        dStat.Low1Pct, dStat.AvgFrameTimeMs, dStat.AvgGpuPct, dStat.AvgCpuPowerW));
+
+                // 5) 身份合并：同名不同 ExePath 分开；ExePath 空按规范化名称合并
+                var idList = new List<UsageSession>
+                {
+                    new UsageSession { ExePath = "D:/A/game.exe", Name = "GameX",
+                        StartLocal = "2027-05-01 10:00:00", EndLocal = "2027-05-01 11:00:00", DurationSec = 3600, AvgFps = 60 },
+                    new UsageSession { ExePath = "D:/B/game.exe", Name = "GameX",
+                        StartLocal = "2027-05-01 12:00:00", EndLocal = "2027-05-01 12:30:00", DurationSec = 1800, AvgFps = 100 },
+                    new UsageSession { ExePath = "", Name = "GameY",
+                        StartLocal = "2027-05-02 10:00:00", EndLocal = "2027-05-02 10:30:00", DurationSec = 1800, AvgFps = 50 },
+                    new UsageSession { ExePath = "", Name = "gamey.exe",
+                        StartLocal = "2027-05-02 11:00:00", EndLocal = "2027-05-02 11:20:00", DurationSec = 1200, AvgFps = 70 }
+                };
+                var mId = UsageCalendar.Build(idList, 2027, 5, RunCountMode.ByStart);
+                bool idSplit = mId.Games.Count == 3
+                    && mId.Games[0].Name == "GameX" && mId.Games[0].ExePath == "D:/A/game.exe"
+                    && Math.Abs(mId.Games[0].DurationSec - 3600) < 0.01 && CalNear(mId.Games[0].AvgFps, 60)
+                    && mId.Games[1].Name == "GameY" && mId.Games[1].ExePath == ""
+                    && Math.Abs(mId.Games[1].DurationSec - 3000) < 0.01 && mId.Games[1].Sessions == 2
+                    && mId.Games[1].Runs == 2 && CalNear(mId.Games[1].AvgFps, 58)
+                    && mId.Games[2].Name == "GameX" && mId.Games[2].ExePath == "D:/B/game.exe"
+                    && mId.Games[2].Runs == 1 && CalNear(mId.Games[2].AvgFps, 100);
+                check("身份：同名不同 ExePath 分开，ExePath 空按规范化名合并（GameY+gamey.exe）",
+                    idSplit,
+                    mId.Games.Count == 3
+                        ? string.Format("{0}@{1}({2:0.#}) | {3}@{4}({5:0.#},场{6},次{7},fps{8}) | {9}@{10}({11:0.#})",
+                            mId.Games[0].Name, mId.Games[0].ExePath, mId.Games[0].DurationSec,
+                            mId.Games[1].Name, mId.Games[1].ExePath, mId.Games[1].DurationSec, mId.Games[1].Sessions,
+                            mId.Games[1].Runs, mId.Games[1].AvgFps,
+                            mId.Games[2].Name, mId.Games[2].ExePath, mId.Games[2].DurationSec)
+                        : "Games=" + mId.Games.Count);
+                check("身份：当天 Games 按展示名去重（同日两个 GameX 只显示一次）",
+                    mId.Days[0].Games == "GameX" && mId.Days[1].Games == "GameY",
+                    "5/1='" + mId.Days[0].Games + "' 5/2='" + mId.Days[1].Games + "'");
+
+                // 6) Changes：只列两个月都出现过的游戏，值与排序正确
+                var chList = new List<UsageSession>
+                {
+                    new UsageSession { ExePath = "D:/Games/Delta.exe", Name = "Delta",
+                        StartLocal = "2027-07-10 10:00:00", EndLocal = "2027-07-10 11:00:00", DurationSec = 3600,
+                        AvgFps = 50, AvgGpuPowerW = 100 },
+                    new UsageSession { ExePath = "D:/Games/Zeta.exe", Name = "Zeta",
+                        StartLocal = "2027-07-11 10:00:00", EndLocal = "2027-07-11 10:30:00", DurationSec = 1800, AvgFps = 45 },
+                    new UsageSession { ExePath = "D:/Games/Delta.exe", Name = "Delta",
+                        StartLocal = "2027-08-10 11:00:00", EndLocal = "2027-08-10 13:00:00", DurationSec = 7200,
+                        AvgFps = 70, AvgGpuPowerW = 130 },
+                    new UsageSession { ExePath = "D:/Games/Delta.exe", Name = "Delta",
+                        StartLocal = "2027-08-12 11:00:00", EndLocal = "2027-08-12 11:30:00", DurationSec = 1800,
+                        AvgGpuPowerW = 160 },
+                    new UsageSession { ExePath = "D:/Games/Epsilon.exe", Name = "Epsilon",
+                        StartLocal = "2027-08-11 10:00:00", EndLocal = "2027-08-11 10:30:00", DurationSec = 1800, AvgFps = 90 }
+                };
+                var mCh = UsageCalendar.Build(chList, 2027, 8, RunCountMode.ByStart);
+                var ch = mCh.Changes.Count == 1 ? mCh.Changes[0] : null;
+                check("Changes：仅两月共有游戏（Delta），单月游戏 Zeta/Epsilon 不出现",
+                    mCh.Changes.Count == 1 && ch != null && ch.Name == "Delta" && ch.ExePath == "D:/Games/Delta.exe"
+                    && mCh.Games.Count == 2 && mCh.Games[0].Name == "Delta" && mCh.Games[1].Name == "Epsilon",
+                    "Changes=" + mCh.Changes.Count + " Games=" + mCh.Games.Count);
+                check("Changes：Delta 时长 3600→9000，次数 1→2，FPS 50→70，GPU 功耗 100→136",
+                    ch != null && Math.Abs(ch.DurationSecPrev - 3600) < 0.01 && Math.Abs(ch.DurationSecNow - 9000) < 0.01
+                    && ch.RunsPrev == 1 && ch.RunsNow == 2
+                    && CalNear(ch.AvgFpsPrev, 50) && CalNear(ch.AvgFpsNow, 70)
+                    && CalNear(ch.AvgGpuPowerWPrev, 100) && CalNear(ch.AvgGpuPowerWNow, 136),
+                    ch == null ? "-" : string.Format("dur {0:0.#}→{1:0.#} runs {2}→{3} fps {4}→{5} gpuW {6}→{7}",
+                        ch.DurationSecPrev, ch.DurationSecNow, ch.RunsPrev, ch.RunsNow,
+                        ch.AvgFpsPrev, ch.AvgFpsNow, ch.AvgGpuPowerWPrev, ch.AvgGpuPowerWNow));
+
+                // 7) 空输入 / null 输入
+                var mEmpty = UsageCalendar.Build(new List<UsageSession>(), 2026, 2, RunCountMode.ByStart);
+                bool emptyDays = mEmpty.Days.Count == 28;
+                for (int i = 0; emptyDays && i < mEmpty.Days.Count; i++)
+                {
+                    var d = mEmpty.Days[i];
+                    if (d.Date != new DateTime(2026, 2, i + 1) || d.DurationSec != 0 || d.Runs != 0
+                        || d.HeatLevel != 0 || d.Games != "") emptyDays = false;
+                }
+                check("空输入：Days=当月天数(2026-02=28)，格子全 0，Games/Changes 空，Total=0",
+                    emptyDays && mEmpty.Games.Count == 0 && mEmpty.Changes.Count == 0
+                    && mEmpty.TotalDurationSec == 0 && mEmpty.TotalRuns == 0 && mEmpty.ActiveDays == 0
+                    && mEmpty.Year == 2026 && mEmpty.Month == 2 && mEmpty.CountMode == RunCountMode.ByStart,
+                    string.Format("Days={0} Games={1} Changes={2} total={3} runs={4} active={5}",
+                        mEmpty.Days.Count, mEmpty.Games.Count, mEmpty.Changes.Count,
+                        mEmpty.TotalDurationSec, mEmpty.TotalRuns, mEmpty.ActiveDays));
+                var mNull = UsageCalendar.Build(null, 2028, 2, RunCountMode.ByActiveDay);
+                check("null 输入：不抛异常，2028-02 闰月 29 天",
+                    mNull.Days.Count == 29 && mNull.Games.Count == 0 && mNull.TotalRuns == 0 && mNull.ActiveDays == 0,
+                    "Days=" + mNull.Days.Count);
+
+                // 8) FormatDuration 固定文案
+                string f0 = UsageCalendar.FormatDuration(0);
+                string fNeg = UsageCalendar.FormatDuration(-5);
+                string f38 = UsageCalendar.FormatDuration(38);
+                string f60 = UsageCalendar.FormatDuration(60);
+                string f125 = UsageCalendar.FormatDuration(125);
+                string f3600 = UsageCalendar.FormatDuration(3600);
+                string f3720 = UsageCalendar.FormatDuration(3720);
+                string f86400 = UsageCalendar.FormatDuration(86400);
+                check("FormatDuration：0/-5/38/60/125 → 0 秒/0 秒/38 秒/1 分钟/2 分钟",
+                    f0 == "0 秒" && fNeg == "0 秒" && f38 == "38 秒" && f60 == "1 分钟" && f125 == "2 分钟",
+                    f0 + " | " + fNeg + " | " + f38 + " | " + f60 + " | " + f125);
+                check("FormatDuration：3600/3720/86400 → 1 小时/1 小时 2 分/24 小时",
+                    f3600 == "1 小时" && f3720 == "1 小时 2 分" && f86400 == "24 小时",
+                    f3600 + " | " + f3720 + " | " + f86400);
+            }
+            catch (Exception ex)
+            {
+                fail++;
+                w("  [失败] 使用记录日历自检异常: " + ex.Message);
+            }
+
+            w(string.Format("  使用记录日历：通过 {0} 项，失败 {1} 项", pass, fail));
+            w("");
+        }
+
         public static void Run()
         {            var sb = new StringBuilder();
             Action<string> w = line => sb.AppendLine(line);
@@ -1548,6 +1819,10 @@ namespace HUDNote.Services
 
             w("--- 使用记录账本（v3.0.0）---");
             RunUsageChecks(w);
+            w("");
+
+            w("--- 游戏日历统计（v3.1.0）---");
+            RunUsageCalendarChecks(w);
             w("");
 
             w("--- ETW 会话清理（不得误杀当前采集会话）---");

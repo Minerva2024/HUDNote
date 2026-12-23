@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -3025,6 +3027,303 @@ namespace HUDNote.Views
         public bool ResizableForAudit { get { return _boundsFrozen && SizeToContent == SizeToContent.Manual && MinWidth >= 940; } }
         public double MinWidthForAudit { get { return MinWidth; } }
         public double MinHeightForAudit { get { return MinHeight; } }
+
+        // ================= v3.1.0：双 Tab 与游戏日历 =================
+
+        private int _calYear = DateTime.Now.Year;
+        private int _calMonth = DateTime.Now.Month;
+        private RunCountMode _calMode = RunCountMode.ByStart;
+        private bool _calendarShown;
+
+        /// <summary>标题栏主 Tab 切换：监控设置 ↔ 游戏日历（只改两块内容的可见性，不新建窗口）。</summary>
+        private void OnTabChecked(object sender, RoutedEventArgs e)
+        {
+            if (TabCalendar == null || ContentRoot == null) return;
+            bool showCalendar = TabCalendarBtn != null && TabCalendarBtn.IsChecked == true;
+            if (showCalendar == _calendarShown) return;
+            _calendarShown = showCalendar;
+            if (!string.IsNullOrEmpty(_activeNameKey)) CloseNamePopup(_activeNameKey);
+            CancelDrag();
+            TabCalendar.Visibility = showCalendar ? Visibility.Visible : Visibility.Collapsed;
+            ContentRoot.Visibility = showCalendar ? Visibility.Collapsed : Visibility.Visible;
+            if (showCalendar) RefreshCalendar();
+            UpdateLayout();
+            SyncMinHeightToContent();
+        }
+
+        private void OnCalendarModeChanged(object sender, RoutedEventArgs e)
+        {
+            if (CalModeStart == null || CalModeActive == null || !_calendarShown) return;
+            _calMode = CalModeActive.IsChecked == true ? RunCountMode.ByActiveDay : RunCountMode.ByStart;
+            RefreshCalendar();
+        }
+
+        private void OnCalendarPrevMonth(object sender, RoutedEventArgs e) { ShiftCalendarMonth(-1); }
+        private void OnCalendarNextMonth(object sender, RoutedEventArgs e) { ShiftCalendarMonth(1); }
+        private void OnCalendarPrevYear(object sender, RoutedEventArgs e) { ShiftCalendarYear(-1); }
+        private void OnCalendarNextYear(object sender, RoutedEventArgs e) { ShiftCalendarYear(1); }
+
+        private void ShiftCalendarMonth(int delta)
+        {
+            var d = new DateTime(_calYear, _calMonth, 1).AddMonths(delta);
+            _calYear = d.Year;
+            _calMonth = d.Month;
+            RefreshCalendar();
+        }
+
+        private void ShiftCalendarYear(int delta)
+        {
+            int y = _calYear + delta;
+            if (y < 1990) y = 1990;
+            if (y > 2100) y = 2100;
+            if (y == _calYear) return;
+            _calYear = y;
+            RefreshCalendar();
+        }
+
+        private void RefreshCalendar()
+        {
+            if (TxtCalMonth == null || CalGrid == null) return;
+            MonthSummary sum;
+            try
+            {
+                sum = UsageCalendar.Build(UsageStore.ReadSessions(), _calYear, _calMonth, _calMode);
+            }
+            catch (Exception)
+            {
+                sum = UsageCalendar.Build(new List<UsageSession>(), _calYear, _calMonth, _calMode);
+            }
+            TxtCalMonth.Text = string.Format(UiText.T("L.CalendarMonthFormat"), sum.Year, sum.Month);
+            TxtCalTotalDur.Text = sum.TotalDurationSec > 0 ? UsageCalendar.FormatDuration(sum.TotalDurationSec) : "—";
+            TxtCalRuns.Text = sum.TotalRuns.ToString();
+            TxtCalDays.Text = sum.ActiveDays.ToString();
+            BuildCalCells(sum);
+            BuildCalRank(sum);
+            BuildCalChanges(sum);
+        }
+
+        private static double HeatOpacity(int level)
+        {
+            switch (level)
+            {
+                case 1: return 0.12;
+                case 2: return 0.24;
+                case 3: return 0.38;
+                case 4: return 0.56;
+                default: return 0;
+            }
+        }
+
+        private static string ShortDuration(double sec)
+        {
+            if (sec <= 0) return "";
+            if (sec >= 3600) return string.Format("{0:0.#} 小时", sec / 3600.0);
+            if (sec >= 60) return string.Format("{0:0} 分", sec / 60.0);
+            return string.Format("{0:0} 秒", sec);
+        }
+
+        private TextBlock CalendarHint(string text)
+        {
+            var tb = new TextBlock
+            {
+                Text = text,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 0)
+            };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            return tb;
+        }
+
+        private void BuildCalCells(MonthSummary sum)
+        {
+            CalGrid.Children.Clear();
+            if (sum.Days.Count == 0) return;
+            int lead = ((int)sum.Days[0].Date.DayOfWeek + 6) % 7;   // 周一起始
+            for (int i = 0; i < 42; i++)
+            {
+                int idx = i - lead;
+                int row = i / 7, col = i % 7;
+                if (idx < 0 || idx >= sum.Days.Count)
+                {
+                    var blank = new Border { Margin = new Thickness(3) };
+                    Grid.SetRow(blank, row);
+                    Grid.SetColumn(blank, col);
+                    CalGrid.Children.Add(blank);
+                    continue;
+                }
+                CalendarDay d = sum.Days[idx];
+                bool has = d.DurationSec > 0;
+                var cell = new Border
+                {
+                    Margin = new Thickness(3),
+                    CornerRadius = new CornerRadius(8),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = Brushes.Transparent
+                };
+                cell.SetResourceReference(Border.BackgroundProperty, "SoftBox");
+                if (has) cell.ToolTip = string.Format(UiText.T("L.CalendarDayTip"), sum.Month, d.Date.Day,
+                    UsageCalendar.FormatDuration(d.DurationSec), d.Runs) + (string.IsNullOrEmpty(d.Games) ? "" : "\n" + d.Games);
+                if (d.Date.Date == DateTime.Today) cell.SetResourceReference(Border.BorderBrushProperty, "Accent");
+
+                var g = new Grid();
+                if (has)
+                {
+                    var heat = new Border { CornerRadius = new CornerRadius(7), Opacity = HeatOpacity(d.HeatLevel) };
+                    heat.SetResourceReference(Border.BackgroundProperty, "Accent");
+                    g.Children.Add(heat);
+                }
+                var num = new TextBlock
+                {
+                    Text = d.Date.Day.ToString(),
+                    FontSize = 12,
+                    FontWeight = has ? FontWeights.SemiBold : FontWeights.Normal,
+                    Margin = new Thickness(7, 5, 0, 0),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                num.SetResourceReference(TextBlock.ForegroundProperty, has ? "TextPrimary" : "TextSecondary");
+                g.Children.Add(num);
+                if (has)
+                {
+                    var dur = new TextBlock
+                    {
+                        Text = ShortDuration(d.DurationSec),
+                        FontSize = 10.5,
+                        Margin = new Thickness(7, 0, 0, 5),
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+                    dur.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                    g.Children.Add(dur);
+                }
+                cell.Child = g;
+                if (cell.ToolTip != null) ToolTipService.SetInitialShowDelay(cell, 250);
+                Grid.SetRow(cell, row);
+                Grid.SetColumn(cell, col);
+                CalGrid.Children.Add(cell);
+            }
+        }
+
+        private void BuildCalRank(MonthSummary sum)
+        {
+            CalRankHost.Children.Clear();
+            if (sum.Games.Count == 0)
+            {
+                CalRankHost.Children.Add(CalendarHint(UiText.T("L.CalendarNoData")));
+                return;
+            }
+            int n = Math.Min(6, sum.Games.Count);
+            for (int i = 0; i < n; i++)
+            {
+                GameMonthStat gm = sum.Games[i];
+                var row = new Grid { Margin = new Thickness(0, i == 0 ? 0 : 7, 0, 0) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var idx = new TextBlock { Text = (i + 1).ToString(), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+                idx.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                var name = new TextBlock
+                {
+                    Text = gm.Name,
+                    FontSize = 12.5,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = gm.Name
+                };
+                name.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                var val = new TextBlock
+                {
+                    Text = UsageCalendar.FormatDuration(gm.DurationSec) + " · "
+                           + string.Format(UiText.T("L.CalendarRunsUnit"), gm.Runs),
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                val.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                Grid.SetColumn(idx, 0);
+                Grid.SetColumn(name, 1);
+                Grid.SetColumn(val, 2);
+                row.Children.Add(idx);
+                row.Children.Add(name);
+                row.Children.Add(val);
+                CalRankHost.Children.Add(row);
+            }
+        }
+
+        private static string Signed(double v, string fmt)
+        {
+            return (v >= 0 ? "+" : "") + v.ToString(fmt);
+        }
+
+        private void BuildCalChanges(MonthSummary sum)
+        {
+            CalChangeHost.Children.Clear();
+            int shown = 0;
+            for (int i = 0; i < sum.Changes.Count && shown < 3; i++)
+            {
+                GameMonthChange c = sum.Changes[i];
+                string fps = null, pwr = null;
+                if (c.AvgFpsPrev.HasValue && c.AvgFpsNow.HasValue)
+                    fps = string.Format(UiText.T("L.CalendarFpsChange"), c.AvgFpsPrev.Value, c.AvgFpsNow.Value,
+                        Signed(c.AvgFpsNow.Value - c.AvgFpsPrev.Value, "0.0"));
+                if (c.AvgGpuPowerWPrev.HasValue && c.AvgGpuPowerWNow.HasValue)
+                    pwr = string.Format(UiText.T("L.CalendarPowerChange"), c.AvgGpuPowerWPrev.Value, c.AvgGpuPowerWNow.Value,
+                        Signed(c.AvgGpuPowerWNow.Value - c.AvgGpuPowerWPrev.Value, "0"));
+                if (fps == null && pwr == null) continue;
+
+                var sp = new StackPanel { Margin = new Thickness(0, shown == 0 ? 0 : 7, 0, 0) };
+                var name = new TextBlock { Text = c.Name, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis };
+                name.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                sp.Children.Add(name);
+                if (fps != null)
+                {
+                    var tb = new TextBlock { Text = fps, FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+                    tb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                    sp.Children.Add(tb);
+                }
+                if (pwr != null)
+                {
+                    var tb = new TextBlock { Text = pwr, FontSize = 11.5, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+                    tb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                    sp.Children.Add(tb);
+                }
+                CalChangeHost.Children.Add(sp);
+                shown++;
+            }
+            if (shown == 0) CalChangeHost.Children.Add(CalendarHint(UiText.T("L.CalendarNoChange")));
+        }
+
+        /// <summary>诊断用：切到游戏日历页（等同点标题栏的「游戏日历」）。</summary>
+        public void ShowCalendarForAudit()
+        {
+            if (TabCalendarBtn == null) return;
+            TabCalendarBtn.IsChecked = true;
+            if (!_calendarShown) OnTabChecked(TabCalendarBtn, null);
+            UpdateLayout();
+        }
+
+        /// <summary>诊断用：当前 Tab、日历数据与边界检查。</summary>
+        public string CalendarAuditReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(string.Format("tab={0}  window={1:0.0} x {2:0.0}  min={3:0.0} x {4:0.0}  needH={5:0.0}",
+                _calendarShown ? "calendar" : "monitor", ActualWidth, ActualHeight, MinWidth, MinHeight,
+                MeasureContentHeight().Height));
+            sb.AppendLine(string.Format("month={0}  total={1}  runs={2}  days={3}  mode={4}",
+                TxtCalMonth.Text, TxtCalTotalDur.Text, TxtCalRuns.Text, TxtCalDays.Text,
+                _calMode == RunCountMode.ByActiveDay ? "active-day" : "start"));
+            sb.AppendLine(string.Format("cells={0}  rankRows={1}  changeRows={2}",
+                CalGrid.Children.Count, CalRankHost.Children.Count, CalChangeHost.Children.Count));
+            double gridBottom = CalGrid.TranslatePoint(new Point(0, CalGrid.ActualHeight), this).Y;
+            double cardBottom = CardCalendar.TranslatePoint(new Point(0, CardCalendar.ActualHeight), this).Y;
+            double calRight = TabCalendar.TranslatePoint(new Point(TabCalendar.ActualWidth, 0), this).X;
+            bool ok = gridBottom <= cardBottom + 1.0 && cardBottom <= ActualHeight + 1.0 && calRight <= ActualWidth + 1.0;
+            sb.AppendLine(string.Format("bounds: gridBottom={0:0.0} cardBottom={1:0.0} windowH={2:0.0}  calendarRight={3:0.0} windowW={4:0.0} => {5}",
+                gridBottom, cardBottom, ActualHeight, calRight, ActualWidth, ok ? "OK" : "FAIL"));
+            return sb.ToString();
+        }
 
         private void OnCloseClick(object sender, RoutedEventArgs e)
         {

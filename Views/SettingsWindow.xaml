@@ -206,10 +206,17 @@
                                Margin="8,1,0,0" VerticalAlignment="Center" />
                 </StackPanel>
 
-                <TextBlock Text="{DynamicResource L.ShowingConsole}" FontSize="12.5"
-                           Foreground="{DynamicResource TextSecondary}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                           IsHitTestVisible="False" />
+                <!-- v3.1.0：标题栏中部改成主 Tab（监控设置 / 游戏日历），不另占高度，窗口基准尺寸不变 -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <RadioButton x:Name="TabMonitorBtn" GroupName="MainTabs" Style="{StaticResource SegButton}"
+                                 Content="{DynamicResource L.TabMonitor}" FontSize="12"
+                                 Padding="12,4" Margin="0,0,6,0" IsChecked="True"
+                                 Checked="OnTabChecked" />
+                    <RadioButton x:Name="TabCalendarBtn" GroupName="MainTabs" Style="{StaticResource SegButton}"
+                                 Content="{DynamicResource L.TabCalendar}" FontSize="12"
+                                 Padding="12,4" Margin="0"
+                                 Checked="OnTabChecked" />
+                </StackPanel>
 
                 <Button x:Name="BtnClose" Width="28" Height="28" HorizontalAlignment="Right"
                         Margin="0,0,12,0" Background="Transparent" BorderThickness="0"
@@ -236,7 +243,9 @@
             <!-- 同行两张卡等高（Grid 行高取两者最大值，卡片默认 Stretch），
                  列宽也等分。卡片内容垂直居中，多出来的空隙上下均分，
                  这样既严格对齐，也不会出现「底部一大块空白」。 -->
-            <Grid x:Name="ContentRoot" Grid.Row="1" Margin="20,14,20,18">
+            <!-- v3.1.0：两个 Tab 的内容都放这一行里，同一时刻只显示一个 -->
+            <Grid x:Name="BodyHost" Grid.Row="1">
+            <Grid x:Name="ContentRoot" Margin="20,14,20,18">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="16" />
@@ -869,6 +878,174 @@
                         </StackPanel>
                     </Grid>
                 </Grid>
+            </Grid>
+
+            <!-- ===== v3.1.0 Tab 2：游戏日历（月度热力图 + 汇总 + 排行 + 跨月变化） =====
+                 只用 Border / TextBlock / StackPanel 自绘；不放 ScrollViewer（面板不滚动约束）。 -->
+            <Grid x:Name="TabCalendar" Margin="20,14,20,18" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 左：月份热力图 -->
+                <Border x:Name="CardCalendar" Grid.Column="0" Grid.Row="0" Style="{StaticResource Card}" Padding="14,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <TextBlock Text="{DynamicResource L.CalendarHeatTitle}" FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="BtnCalPrevYear" Content="«" Style="{StaticResource GhostButton}" FontSize="12"
+                                        Padding="7,3" Margin="0,0,4,0" Click="OnCalendarPrevYear"
+                                        ToolTip="{DynamicResource L.CalendarPrevYear}" />
+                                <Button x:Name="BtnCalPrevMonth" Content="‹" Style="{StaticResource GhostButton}" FontSize="13"
+                                        Padding="7,3" Margin="0,0,4,0" Click="OnCalendarPrevMonth"
+                                        ToolTip="{DynamicResource L.CalendarPrevMonth}" />
+                                <TextBlock x:Name="TxtCalMonth" Text="" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                           MinWidth="104" TextAlignment="Center" />
+                                <Button x:Name="BtnCalNextMonth" Content="›" Style="{StaticResource GhostButton}" FontSize="13"
+                                        Padding="7,3" Margin="4,0,4,0" Click="OnCalendarNextMonth"
+                                        ToolTip="{DynamicResource L.CalendarNextMonth}" />
+                                <Button x:Name="BtnCalNextYear" Content="»" Style="{StaticResource GhostButton}" FontSize="12"
+                                        Padding="7,3" Margin="0" Click="OnCalendarNextYear"
+                                        ToolTip="{DynamicResource L.CalendarNextYear}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="1" Margin="0,8,0,0">
+                            <TextBlock Text="{DynamicResource L.CalendarCountMode}" FontSize="11.5"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <RadioButton x:Name="CalModeStart" GroupName="CalMode" Style="{StaticResource SegButton}"
+                                             Content="{DynamicResource L.CalendarModeStart}" FontSize="11.5"
+                                             Padding="10,3" Margin="0,0,4,0" IsChecked="True"
+                                             Checked="OnCalendarModeChanged" />
+                                <RadioButton x:Name="CalModeActive" GroupName="CalMode" Style="{StaticResource SegButton}"
+                                             Content="{DynamicResource L.CalendarModeActive}" FontSize="11.5"
+                                             Padding="10,3" Margin="0" Checked="OnCalendarModeChanged" />
+                            </StackPanel>
+                        </Grid>
+
+                        <UniformGrid Grid.Row="2" Columns="7" Margin="0,10,0,2">
+                            <TextBlock Text="{DynamicResource L.CalendarWeek1}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.CalendarWeek2}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.CalendarWeek3}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.CalendarWeek4}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.CalendarWeek5}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.CalendarWeek6}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.CalendarWeek7}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" />
+                        </UniformGrid>
+
+                        <Grid x:Name="CalGrid" Grid.Row="3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" /><RowDefinition Height="*" /><RowDefinition Height="*" />
+                                <RowDefinition Height="*" /><RowDefinition Height="*" /><RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                        </Grid>
+
+                        <Grid Grid.Row="4" Margin="0,8,0,0">
+                            <TextBlock Text="{DynamicResource L.CalendarLegendTip}" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource L.CalendarLegendLow}" FontSize="10.5"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                <Border Width="11" Height="11" CornerRadius="3" Background="{DynamicResource Accent}" Opacity="0.12" Margin="6,0,3,0" />
+                                <Border Width="11" Height="11" CornerRadius="3" Background="{DynamicResource Accent}" Opacity="0.24" Margin="3,0" />
+                                <Border Width="11" Height="11" CornerRadius="3" Background="{DynamicResource Accent}" Opacity="0.38" Margin="3,0" />
+                                <Border Width="11" Height="11" CornerRadius="3" Background="{DynamicResource Accent}" Opacity="0.56" Margin="3,0,6,0" />
+                                <TextBlock Text="{DynamicResource L.CalendarLegendHigh}" FontSize="10.5"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- 右：概览 / 排行 / 跨月变化 -->
+                <Grid Grid.Column="2" Grid.Row="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Border x:Name="CardCalOverview" Grid.Row="0" Style="{StaticResource Card}" Padding="14,12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{DynamicResource L.CalendarOverview}" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" />
+                            <Grid Grid.Row="1" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="TxtCalTotalDur" Text="—" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{DynamicResource L.CalendarTotalDuration}" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock x:Name="TxtCalRuns" Text="—" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBlock Text="{DynamicResource L.CalendarRuns}" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock x:Name="TxtCalDays" Text="—" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBlock Text="{DynamicResource L.CalendarActiveDays}" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <Border x:Name="CardCalRank" Grid.Row="2" Style="{StaticResource Card}" Padding="14,12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{DynamicResource L.CalendarRanking}" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" />
+                            <StackPanel x:Name="CalRankHost" Grid.Row="1" Margin="0,10,0,0" />
+                        </Grid>
+                    </Border>
+
+                    <Border x:Name="CardCalChanges" Grid.Row="4" Style="{StaticResource Card}" Padding="14,12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{DynamicResource L.CalendarChanges}" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" />
+                            <StackPanel x:Name="CalChangeHost" Grid.Row="1" Margin="0,10,0,0" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
             </Grid>
 
             <!-- v1.2.0 改名浮层：窗口内嵌，圆角外侧透明，不走独立 Popup 窗口（避免四角黑块） -->

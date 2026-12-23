@@ -219,6 +219,24 @@ namespace HUDNote
                 return;
             }
 
+            // ---- 游戏日历诊断：临时账本造示例会话，离屏切到日历 Tab 量布局（可选出 PNG） ----
+            if (HasArg(e.Args, "--calendar-audit"))
+            {
+                string shot = ArgValue(e.Args, "--calendar-audit");
+                string rep;
+                try { rep = Services.CalendarAudit.Run(shot); }
+                catch (Exception ex) { rep = "EX " + ex; }
+                try
+                {
+                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "hudnote-calendar-audit.txt"),
+                        rep, Encoding.UTF8);
+                }
+                catch (Exception) { }
+                Shutdown(rep.IndexOf("FAIL", StringComparison.Ordinal) >= 0
+                         || rep.StartsWith("EX", StringComparison.Ordinal) ? 2 : 0);
+                return;
+            }
+
             // ---- 窗口层级自检：任务栏可见性 + 全屏时能不能抢回最上层 ----
             if (HasArg(e.Args, "--window-audit"))
             {
@@ -2748,7 +2766,7 @@ namespace HUDNote
                 "--readme-shot", "--menu-shot", "--window-audit", "--theme-probe", "--align",
                 "--tray-menu", "--tray-icon-test", "--hotkey-test", "--latency-test",
                 "--temp-probe", "--gpu-probe", "--lhm-probe", "--pm-cols", "--fg-probe", "--replay",
-                "--cpu-power-diag", "--usage-diag"
+                "--cpu-power-diag", "--usage-diag", "--calendar-audit"
             };
             foreach (var a in args)
             {
@@ -4140,6 +4158,7 @@ namespace HUDNote
                 || HasArg(args, "--fg-probe")
                 || HasArg(args, "--cpu-power-diag")
                 || HasArg(args, "--usage-diag")
+                || HasArg(args, "--calendar-audit")
                 || HasArg(args, "--handle-cycle")
                 || HasArg(args, "--handle-probe")
                 || HasArg(args, "--latency-test")
