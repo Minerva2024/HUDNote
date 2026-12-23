@@ -53,9 +53,11 @@ namespace HUDNote.Services
             try
             {
                 using (var ov = RenderOverlay())
+                using (var ovVert = RenderOverlay(true))
                 using (var panel = RenderPanel(ThemeManager.Light))
                 {
-                    var hero = ComposeHero(panel, ov);
+                    // 主图：监控设置页 + 悬浮窗，重心放在这两个上；日历/档案另在正文中展示
+                    var hero = ComposeHero(panel, ovVert);
                     string heroPath = Path.Combine(outDir, "screenshot.png");
                     hero.Save(heroPath, ImageFormat.Png);
                     hero.Dispose();
@@ -63,6 +65,7 @@ namespace HUDNote.Services
                     // 顺带输出几张单独的图，README 里可以按需引用
                     Save(ov, Path.Combine(outDir, "overlay-dark.png"), DarkBackdrop);
                     Save(ov, Path.Combine(outDir, "overlay-light.png"), LightBackdrop);
+                    SaveOverlayShowcase(ovVert, Path.Combine(outDir, "overlay.png"));
                     Save(panel, Path.Combine(outDir, "console.png"), CanvasBackdrop);
 
                     using (var darkPanel = RenderPanel(ThemeManager.Dark))
@@ -113,11 +116,12 @@ namespace HUDNote.Services
         // ------------------------------------------------------------------
 
         /// <summary>
-        /// 浮窗：九项指标全开（配图要展示全部能力）、中等字号、默认白字带描边，填一组示例数值。
+        /// 浮窗：全部指标打开（配图要展示全部能力）、中等字号、默认白字带描边，填一组示例数值。
+        /// column=true 渲染竖排形态，用于 README 主展示（横排一行太长，缩到 README 宽度后字看不清）。
         /// </summary>
-        private static Bitmap RenderOverlay()
+        private static Bitmap RenderOverlay(bool column = false)
         {
-            var s = OverlaySettings();
+            var s = OverlaySettings(column);
 
             var w = new OverlayWindow();
             w.ApplySettings(s, true);
@@ -155,13 +159,14 @@ namespace HUDNote.Services
         /// 配图用的浮窗设置：十一项指标全开、中等字号、默认白字带描边。
         /// 同 RenderPanel：不读本机配置，保证图可复现、不带个人痕迹。
         /// </summary>
-        private static AppSettings OverlaySettings()
+        private static AppSettings OverlaySettings(bool column = false)
         {
             return new AppSettings
             {
                 ShowCpu = true, ShowMemory = true, ShowFps = true, ShowLowFps = true, ShowVram = true,
                 ShowClock = true, ShowGpu = true, ShowCpuTemp = true, ShowGpuTemp = true, ShowUptime = true,
                 ShowCpuPower = true, ShowGpuPower = true,
+                ColumnLayout = column,
                 SizeMode = "M",
                 TextColor = "#FFFFFF",
                 ShowLabels = true,
@@ -455,19 +460,19 @@ namespace HUDNote.Services
 
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// README 主图：上「监控设置」页、下深色背景上的浮窗，两个重点各占满宽度，缩到 README 宽度仍可读。
+        /// </summary>
         private static Bitmap ComposeHero(Bitmap panel, Bitmap overlay)
         {
-            const int pad = 30;
+            const int pad = 32;
             const int gap = 24;
-            int panelW = 780;
+            int panelW = 1120;
             int panelH = (int)Math.Round(panel.Height * (double)panelW / panel.Width);
-            int rightW = 900;
+            int stageH = Math.Max(560, Math.Min(880, overlay.Height + 140));
 
-            int blockH = Math.Max((int)(rightW * 0.30), overlay.Height + 64);
-            int bodyH = Math.Max(panelH, blockH * 2 + gap);
-
-            int totalW = pad * 2 + panelW + gap + rightW;
-            int totalH = pad * 2 + bodyH;
+            int totalW = pad * 2 + panelW;
+            int totalH = pad * 2 + panelH + gap + stageH;
 
             var canvas = new Bitmap(totalW, totalH, PixelFormat.Format32bppPArgb);
             using (var g = Graphics.FromImage(canvas))
@@ -477,38 +482,63 @@ namespace HUDNote.Services
                 g.PixelOffsetMode = Drawing2D.PixelOffsetMode.HighQuality;
                 g.Clear(CanvasBackdrop);
 
-                // 左：控制面板（白底 + 细边框）
-                var panelRect = new Rectangle(pad, pad + (bodyH - panelH) / 2, panelW, panelH);
-                FillRounded(g, panelRect, Color.White, Color.FromArgb(0xD5, 0xE2, 0xF2), 8);
+                // 上：监控设置页（白底 + 细边框）
+                var panelRect = new Rectangle(pad, pad, panelW, panelH);
+                FillRounded(g, panelRect, Color.White, Color.FromArgb(0xD5, 0xE2, 0xF2), 10);
                 g.DrawImage(panel, Inside(panelRect, 1));
 
-                // 右侧两块整体在 bodyH 内垂直居中，和左边的面板上下对齐
-                int rightTop = pad + (bodyH - (blockH * 2 + gap)) / 2;
-
-                // 右上：深色背景
-                var darkRect = new Rectangle(pad + panelW + gap, rightTop, rightW, blockH);
-                DrawStage(g, darkRect, DarkBackdrop, overlay, "深色背景");
-
-                // 右下：浅色背景
-                var lightRect = new Rectangle(pad + panelW + gap, rightTop + blockH + gap, rightW, blockH);
-                DrawStage(g, lightRect, LightBackdrop, overlay, "浅色背景");
+                // 下：深色背景上的悬浮窗
+                var stageRect = new Rectangle(pad, pad + panelH + gap, panelW, stageH);
+                DrawStage(g, stageRect, overlay, "悬浮窗 · 深色背景");
             }
             return canvas;
         }
 
-        /// <summary>把浮窗按「右上角贴边」的观感摆进背景块。</summary>
-        private static void DrawStage(Graphics g, Rectangle rect, Color backdrop, Bitmap overlay, string label)
+        /// <summary>单出一张浮窗特写：深色游戏背景 + 右上角贴边的浮窗，1:1 不缩小，字最清楚。</summary>
+        private static void SaveOverlayShowcase(Bitmap overlay, string path)
         {
-            FillRounded(g, rect, backdrop, Color.FromArgb(30, 90, 110, 140), 8);
+            int w = Math.Max(760, overlay.Width + 220);
+            int h = Math.Max(640, overlay.Height + 180);
+            using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias;
+                    g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = Drawing2D.PixelOffsetMode.HighQuality;
+                    using (var bg = new Drawing2D.LinearGradientBrush(
+                        new Rectangle(0, 0, w, h),
+                        Color.FromArgb(0x16, 0x1B, 0x26),
+                        Color.FromArgb(0x0D, 0x11, 0x18), 45f))
+                        g.FillRectangle(bg, 0, 0, w, h);
+                    g.DrawImage(overlay, new Rectangle(w - 90 - overlay.Width, (h - overlay.Height) / 2,
+                        overlay.Width, overlay.Height));
+                    Label(g, new Rectangle(0, 0, w, h), "HUDNote 悬浮窗（示例数据）", true);
+                }
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
 
-            double k = Math.Min(1.0, (rect.Width * 0.68) / overlay.Width);
+        /// <summary>把浮窗按「右上角贴边」的观感摆进深色背景块。</summary>
+        private static void DrawStage(Graphics g, Rectangle rect, Bitmap overlay, string label)
+        {
+            using (var bg = new Drawing2D.LinearGradientBrush(
+                rect, Color.FromArgb(0x18, 0x1F, 0x2C), Color.FromArgb(0x0E, 0x12, 0x1A), 45f))
+            using (var path = Rounded(rect, 10))
+            {
+                g.FillPath(bg, path);
+                using (var p = new Pen(Color.FromArgb(30, 90, 110, 140), 1f)) g.DrawPath(p, path);
+            }
+
+            double k = Math.Min(1.0, (rect.Width * 0.72) / overlay.Width);
+            k = Math.Min(k, (rect.Height - 64.0) / overlay.Height);
             int ow = (int)Math.Round(overlay.Width * k);
             int oh = (int)Math.Round(overlay.Height * k);
-            int ox = rect.Right - 30 - ow;
+            int ox = rect.Right - 40 - ow;
             int oy = rect.Top + (rect.Height - oh) / 2;
 
             g.DrawImage(overlay, new Rectangle(ox, oy, ow, oh));
-            Label(g, rect, label, backdrop.GetBrightness() < 0.45);
+            Label(g, rect, label, true);
         }
 
         private static void Label(Graphics g, Rectangle rect, string text, bool onDark)
@@ -519,7 +549,7 @@ namespace HUDNote.Services
                 : Color.FromArgb(140, 90, 110, 140)))
             {
                 var sz = g.MeasureString(text, f);
-                g.DrawString(text, f, b, rect.Left + 16, rect.Bottom - sz.Height - 8);
+                g.DrawString(text, f, b, rect.Left + 24, rect.Bottom - sz.Height - 16);
             }
         }
 
