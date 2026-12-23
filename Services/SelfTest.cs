@@ -1783,9 +1783,9 @@ namespace HUDNote.Services
                     && CalFind(gs3Jan, "M202510") == null && CalFind(gs3Jan, "M202602") == null,
                     "names=" + CalNames(gs3Jan));
                 var gs3Nov = UsageCalendar.GameStats(rangeList, 2025, 11, StatsRange.Last3Months, RunCountMode.ByStart);
-                check("GameStats Last3Months：2025-11 → 2025-09-01~2026-02-01（含 10 月与 11-01 00:00，不含 2026-02-01 起）",
-                    gs3Nov.Count == 4 && CalNames(gs3Nov) == "[M202510,M202511,M202512,M202601]"
-                    && CalFind(gs3Nov, "M202602") == null && CalFind(gs3Nov, "M202603") == null && CalFind(gs3Nov, "M202604") == null,
+                check("GameStats Last3Months：2025-11 → 2025-09-01~2025-12-01（含 10 月与 11-01 00:00，不含 2025-12-15 的 M202512）",
+                    gs3Nov.Count == 2 && CalNames(gs3Nov) == "[M202510,M202511]"
+                    && CalFind(gs3Nov, "M202512") == null && CalFind(gs3Nov, "M202601") == null,
                     "names=" + CalNames(gs3Nov));
 
                 // c) Year：整年（不受 month 截断），含 1/1 00:00 与 12/31 23:50 的 2026 内部分，不含次年 1/1 起始会话

@@ -197,9 +197,9 @@ namespace HUDNote.Services
                     to = first.Year >= 9999 ? DateTime.MaxValue : new DateTime(first.Year + 1, 1, 1);
                     return;
                 case StatsRange.Last3Months:
-                    // 所选月及前两个月：[所选月 1 日, 所选月 +3 个月 1 日)
+                    // 所选月及前两个月：[所选月 1 日 -2 个月, 所选月 1 日 +1 个月)
                     from = MonthStart(first, -2);
-                    to = MonthStart(first, 3);
+                    to = MonthStart(first, 1);
                     return;
                 default:
                     from = first;
