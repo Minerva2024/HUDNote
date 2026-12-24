@@ -57,7 +57,7 @@
                            FontSize="21" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimary}" />
 
-                <TextBlock Text="浮 窗 手 记"
+                <TextBlock Text="浮 窗 游 记"
                            FontSize="12" Foreground="{DynamicResource TextSecondary}"
                            Margin="0,2,0,0" />
 

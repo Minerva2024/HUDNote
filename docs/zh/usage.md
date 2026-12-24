@@ -1,6 +1,6 @@
 # 使用、权限与卸载
 
-> HUDNote（浮窗手记）v3.4.0 文档。返回 [README](../../README.md)。
+> HUDNote（浮窗游记）v3.4.0 文档。返回 [README](../../README.md)。
 
 ## 下载与运行
 

@@ -14,7 +14,7 @@ C# 里写 UiText.T("L.Xxx") / UiText.F("L.Xxx", args)。
 
 # (key, 中文)
 STRINGS = [
-    ("AppTitle", "浮 窗 手 记"),
+    ("AppTitle", "浮 窗 游 记"),
     ("SettingsTitle", "HUDNote 设置"),
     ("ShowingConsole", "显示控制面板"),
     ("Cancel", "取消"),

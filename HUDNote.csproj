@@ -18,7 +18,7 @@
     <AssemblyVersion>3.4.0</AssemblyVersion>
     <FileVersion>3.4.0</FileVersion>
     <InformationalVersion>3.4.0</InformationalVersion>
-    <AssemblyTitle>HUDNote 浮窗手记</AssemblyTitle>
+    <AssemblyTitle>HUDNote 浮窗游记</AssemblyTitle>
     <Product>HUDNote</Product>
     <Description>游戏内性能浮窗与游玩记录：CPU / 内存 / 帧数 / 1% Low / 显存 / GPU / 温度 / 时间 / 功耗</Description>
     <Company>Minerva</Company>

@@ -1,6 +1,6 @@
 # 设置面板与浮窗行为
 
-> HUDNote（浮窗手记）v3.4.0 文档。返回 [README](../../README.md)。
+> HUDNote（浮窗游记）v3.4.0 文档。返回 [README](../../README.md)。
 
 ## 三个页签
 

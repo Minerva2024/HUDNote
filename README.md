@@ -2,7 +2,7 @@
   <img src="docs/logo.png" width="96" height="96" alt="HUDNote">
 </p>
 
-<h1 align="center">HUDNote · 浮窗手记</h1>
+<h1 align="center">HUDNote · 浮窗游记</h1>
 
 <p align="center">
   游戏里的性能浮窗，顺手把玩过的日子记下来。
