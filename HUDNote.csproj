@@ -14,10 +14,10 @@
     <Platforms>x64</Platforms>
 
     <!-- 版本与署名 -->
-    <Version>3.4.0</Version>
-    <AssemblyVersion>3.4.0</AssemblyVersion>
-    <FileVersion>3.4.0</FileVersion>
-    <InformationalVersion>3.4.0</InformationalVersion>
+    <Version>3.4.1</Version>
+    <AssemblyVersion>3.4.1</AssemblyVersion>
+    <FileVersion>3.4.1</FileVersion>
+    <InformationalVersion>3.4.1</InformationalVersion>
     <AssemblyTitle>HUDNote 浮窗游记</AssemblyTitle>
     <Product>HUDNote</Product>
     <Description>游戏内性能浮窗与游玩记录：CPU / 内存 / 帧数 / 1% Low / 显存 / GPU / 温度 / 时间 / 功耗</Description>
@@ -43,6 +43,8 @@
   <ItemGroup>
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Configuration" />
+    <!-- StartupTask 用 dynamic 后期绑定 Task Scheduler COM，需要 C# 运行时绑定器 -->
+    <Reference Include="Microsoft.CSharp" />
     <!-- ACPI 热区（root\WMI）走 System.Management，net48 框架自带，不额外内嵌 -->
     <Reference Include="System.Management" />
   </ItemGroup>

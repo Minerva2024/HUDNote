@@ -403,11 +403,44 @@ namespace HUDNote
                 return;
             }
 
+            // ---- 开机自启一次授权回调 ----
+            // 提权实例只负责建 / 删计划任务，建完就退出，不进正常启动流程。
+            // 主实例在 StartupTask.Enable / Disable 里轮询任务状态刷新界面。
+            if (HasArg(e.Args, StartupTask.EnableSwitch) || HasArg(e.Args, StartupTask.DisableSwitch))
+            {
+                if (PrivilegeHelper.IsElevated)
+                {
+                    if (HasArg(e.Args, StartupTask.EnableSwitch)) StartupTask.CreateOrUpdate();
+                    else StartupTask.Disable();
+                }
+                Shutdown(0);
+                return;
+            }
+
+            // ---- 开机自启计划任务探针（只读，不提权）----
+            if (HasArg(e.Args, "--startup-task-probe"))
+            {
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine("== 开机自启计划任务 ==");
+                sb.AppendLine("提权: " + PrivilegeHelper.IsElevated);
+                sb.AppendLine("任务名: " + StartupTask.TaskName);
+                sb.AppendLine("COM 可用: " + StartupTask.ComAvailable());
+                sb.AppendLine("定义构造: " + StartupTask.DryRunDefinition());
+                sb.AppendLine("任务存在: " + StartupTask.Exists());
+                sb.AppendLine("任务启用: " + StartupTask.IsEnabled());
+                sb.AppendLine("任务路径: " + StartupTask.RegisteredPath());
+                sb.AppendLine("旧 Run 值: " + StartupHelper.IsEnabled);
+                string report = Path.Combine(Path.GetTempPath(), "hudnote-startup-task.txt");
+                File.WriteAllText(report, sb.ToString(), Encoding.UTF8);
+                Shutdown(0);
+                return;
+            }
+
             // ---- 自动提权 ----
             // 帧采集（FPS / 1% Low）要靠 PresentMon 开 ETW 会话，必须管理员权限。
             // 双击 exe 时如果当前不是管理员，就地拉起一个提权实例再退出自己，
-            // 用户不需要记任何启动脚本。这台机器 ConsentPromptBehaviorAdmin=0，
-            // 提权是静默的，不会弹 UAC 框。
+            // 用户不需要记任何启动脚本。开机自启已改走「以最高权限运行」的计划任务
+            // （见 StartupTask），那条路径不再经过这里，所以开机不会弹 UAC。
             //
             // --elevated-attempt 是防循环的保险丝：万一提权成功但进程仍非管理员，
             // 也只允许重试一次。提权失败（被拒绝/策略禁止）时继续以普通权限运行，
@@ -511,15 +544,18 @@ namespace HUDNote
                 PrivilegeHelper.IsInPerformanceLogUsers,
                 string.Join(" ", e.Args)));
 
-            // 开机启动的 Run 值若仍指着旧路径，顺手重指到当前 exe（不替用户新开自启）。
-            // 只在值本来就存在时才改，不替用户新开自启。
-            //
+            // 升级换了版本目录后，把已存在的自启入口重指到当前 exe（不替用户新开自启）。
             // 两个例外（都实测踩过）：
-            //   · 诊断探针：跑一次 --handle-probe，Run 值就被改到 bin\Release\net48，
+            //   · 诊断探针：跑一次 --handle-probe，启动项就被改到 bin\Release\net48，
             //     下次开机启动的反而是那个随时会被编译覆盖的构建产物；
             //   · 开发构建：bin\Debug / bin\Release 下的 exe 同理，不该写进用户的启动项。
-            if (!IsProbeRun(e.Args) && !IsDevBuildPath() && StartupHelper.RepointIfNeeded())
-                LogInfo("Startup", "开机启动项已重指到当前 exe（更新改了文件名）");
+            if (!IsProbeRun(e.Args) && !IsDevBuildPath())
+            {
+                if (StartupTask.RepointIfNeeded())
+                    LogInfo("Startup", "计划任务自启已重指到当前 exe（更新改了版本目录）");
+                if (StartupHelper.RepointIfNeeded())
+                    LogInfo("Startup", "开机启动项已重指到当前 exe（更新改了文件名）");
+            }
 
             _settings = SettingsStore.Load();
             if (!_settings.FirstRunDone) _settings.FirstRunDone = true;
@@ -4682,11 +4718,11 @@ namespace HUDNote
             var miSettings = new Forms.ToolStripMenuItem(textConsole);
             miSettings.Click += (s, e) => ShowSettings();
 
-            _miStartup = new Forms.ToolStripMenuItem(StartupHelper.IsEnabled ? textStartupOn : textStartupOff);
+            _miStartup = new Forms.ToolStripMenuItem(StartupTask.IsEnabled() ? textStartupOn : textStartupOff);
             _miStartup.Click += (s, e) =>
             {
-                bool want = !StartupHelper.IsEnabled;
-                if (StartupHelper.Apply(want))
+                bool want = !StartupTask.IsEnabled();
+                if (StartupTask.Apply(want))
                 {
                     _miStartup.Text = want ? textStartupOn : textStartupOff;
                     _settings.StartWithWindows = want;
@@ -4734,7 +4770,7 @@ namespace HUDNote
             menu.Opening += (s, e) =>
             {
                 _miShow.Text = _settings.OverlayVisible ? textHide : textShow;
-                _miStartup.Text = StartupHelper.IsEnabled ? textStartupOn : textStartupOff;
+                _miStartup.Text = StartupTask.IsEnabled() ? textStartupOn : textStartupOff;
             };
             // 圆角靠 Region 裁：WinForms 没有 CornerRadius，只能裁形状 + 自绘 1px 浅蓝边
             menu.Opened += (s, e) =>

@@ -1,10 +1,10 @@
 # 使用、权限与卸载
 
-> HUDNote（浮窗游记）v3.4.0 文档。返回 [README](../../README.md)。
+> HUDNote（浮窗游记）v3.4.1 文档。返回 [README](../../README.md)。
 
 ## 下载与运行
 
-1. 到 [Releases](https://github.com/Minerva2024/HUDNote/releases/latest) 下载 `HUDNote-3.4.0.exe`，双击运行。程序是单文件免安装，不写系统目录，也不联网（不带联网检查更新）。
+1. 到 [Releases](https://github.com/Minerva2024/HUDNote/releases/latest) 下载 `HUDNote-3.4.1.exe`，双击运行。程序是单文件免安装，不写系统目录，也不联网（不带联网检查更新）。
 2. 首次启动会请求一次管理员权限，用来采集帧数。拒绝提权程序照常运行，但真实帧、1% Low、帧时和 FPS 没法开 ETW 会话，会隐藏；CPU使用率、内存使用率、显存使用率、GPU使用率、GPU温度，以及走 ACPI 兜底的 CPU温度（能读到的话）照常显示。CPU功耗在 Windows 11 上用系统自带的能耗计量接口，不受提权影响；只有回退到 PawnIO 读取时（Windows 10 或系统不提供该接口）才需要权限，拿不到就隐藏。
 3. 双击托盘图标，或者右键选「控制面板」，打开设置窗口。窗口默认 960×764，可以拉大；标题栏中间有三个页签：监控设置、日历总览、游戏档案，用法见 [设置面板与浮窗行为](settings.md)。
 4. 白名单固定开启、初始为空。空白名单不采集、不显示浮窗，也不记录。先到「监控设置 → 行为 → 白名单程序」点「添加白名单程序」，勾选要显示浮窗的程序，确认后浮窗才会出现。详见 [进程白名单与采集目标](whitelist.md)。
@@ -15,7 +15,7 @@
 - 配置：`%APPDATA%\HUDNote\settings.json`。使用记录账本 `usage.json`（已收尾会话）和 `usage.open.json`（进行中的心跳）也放在同一目录。
 - 运行时解压目录：`%LOCALAPPDATA%\HUDNote\bin\<版本>\`。内嵌的 PresentMon 等组件首次运行释放到这里；如果 exe 旁边有 `tools\PresentMon.exe`，优先用那一个。
 - 诊断报告：`%TEMP%\hudnote-*.txt`（排查问题时生成）。
-- 卸载：删掉 `%APPDATA%\HUDNote`、`%LOCALAPPDATA%\HUDNote` 两个目录和 exe 即可；装过可选的 PawnIO 温度组件的，按需自行卸载驱动。
+- 卸载：先在设置面板关掉「开机自动启动」（会删掉计划任务 `HUDNote Auto Start`），再删掉 `%APPDATA%\HUDNote`、`%LOCALAPPDATA%\HUDNote` 两个目录和 exe 即可；装过可选的 PawnIO 温度组件的，按需自行卸载驱动。
 
 ## 升级与旧配置
 
@@ -35,6 +35,12 @@ HUDNote 从 v3.0.0 起使用自己的配置目录和格式，配置结构版本�
 ## 权限要求
 
 帧数依赖 ETW 的 DXGI 事件，需要管理员权限，或者账号在本地 **Performance Log Users** 组里。CPU温度用 PawnIO 温度组件读寄存器，需要管理员；CPU功耗优先走 Windows 11 自带的能耗计量接口，不需要管理员，回退到 PawnIO 时才需要。GPU温度、显存使用率和GPU使用率不依赖管理员权限，GPU功耗走 NVIDIA NVML 或 AMD ADL，也免管理员。除 .NET Framework 4.8 这个系统组件外，没有别的运行时依赖。
+
+## 开机自启与 UAC
+
+从 v3.4.1 起，「开机自动启动」不再写 `HKCU\...\Run`，而是注册一条登录时触发、以最高权限运行的计划任务 `HUDNote Auto Start`，主体锁定当前登录用户。首次开启时会弹一次 UAC 授权（用来创建任务，并清掉旧的 Run 启动项）；之后每次登录由系统按完整管理员令牌直接拉起，不再弹 UAC，帧数指标照常可用。关闭开机自启会删掉这条任务；若当时权限不足，会再请求一次授权。手动双击 exe 仍会按正常启动流程提权一次。
+
+排查时可用 `HUDNote.exe --startup-task-probe`，报告写入 `%TEMP%\hudnote-startup-task.txt`，显示计划任务是否存在、是否启用、登记路径与旧 Run 值状态。
 
 ## 来源
 

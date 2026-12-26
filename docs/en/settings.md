@@ -1,6 +1,6 @@
 # Settings and overlay behavior
 
-> HUDNote v3.4.0 docs. Back to [README](../../README.en.md).
+> HUDNote v3.4.1 docs. Back to [README](../../README.en.md).
 
 ## Three tabs
 

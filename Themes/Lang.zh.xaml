@@ -70,7 +70,7 @@
     <sys:String x:Key="L.LayoutTip">浮窗布局：横排 = 所有指标挤在一行；竖排 = 每项各占一行</sys:String>
     <sys:String x:Key="L.SecBehavior">行为</sys:String>
     <sys:String x:Key="L.Startup">开机自动启动</sys:String>
-    <sys:String x:Key="L.StartupTip">当前用户，登录后自动启动</sys:String>
+    <sys:String x:Key="L.StartupTip">当前用户登录后自动启动；首次开启需授权一次，之后开机不再弹 UAC</sys:String>
     <sys:String x:Key="L.TrayIcon">显示托盘图标</sys:String>
     <sys:String x:Key="L.TrayIconTip">关掉浮窗后还能从托盘找回；与浮窗不能同时关闭</sys:String>
     <sys:String x:Key="L.FollowTarget">跟随采集目标</sys:String>
@@ -129,7 +129,7 @@
     <sys:String x:Key="L.StStartFailed">启动失败：{0}</sys:String>
     <sys:String x:Key="L.TargetNone">未锁定（等前台窗口出帧）</sys:String>
     <sys:String x:Key="L.TempNeedDriver">CPU 温度需要装一个驱动组件，点这里看说明</sys:String>
-    <sys:String x:Key="L.ErrStartupWrite">写入开机启动项失败，请检查当前用户的注册表权限。</sys:String>
+    <sys:String x:Key="L.ErrStartupWrite">设置开机自启失败，请检查是否允许创建计划任务，或是否取消了授权。</sys:String>
     <sys:String x:Key="L.ErrNeedModifier">快捷键必须包含 Ctrl、Alt 或 Shift 中的至少一个。</sys:String>
     <sys:String x:Key="L.HotkeyClear">已清除白名单快捷键。</sys:String>
     <sys:String x:Key="L.HotkeySet">已设为 {0}。</sys:String>

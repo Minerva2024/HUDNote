@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.6 MB single file &nbsp;|&nbsp; <b>Version</b> v3.4.0 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.6 MB single file &nbsp;|&nbsp; <b>Version</b> v3.4.1 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -36,7 +36,7 @@ Double-click the tray icon to open this page. Four cards cover everything the ov
 
 - **Display items**: four groups (Frame rate, CPU, GPU, Other). Each item can be toggled, dragged to reorder, renamed for the overlay, and has an eye switch for showing its label prefix or numbers only. Group names can be edited too, with their own eye switch. The ⓘ next to Real frames and FPS explains how each is calculated.
 - **Appearance**: light / dark / system theme, small / medium / large font, 30–100% opacity, six text colours, text outline, 0.25 / 0.5 / 1 / 2 s refresh interval, horizontal / vertical layout, and monitor selection on multi-display setups.
-- **Behaviour**: start with Windows, show tray icon, follow capture target, monitor desktop programs; plus the three overlay presets (top-left / top-centre / top-right), whitelist hotkey, and buttons to add or manage whitelisted programs.
+- **Behaviour**: start with Windows (authorise once on first enable; no UAC prompt on later logons), show tray icon, follow capture target, monitor desktop programs; plus the three overlay presets (top-left / top-centre / top-right), whitelist hotkey, and buttons to add or manage whitelisted programs.
 - **Frame capture**: administrator status, current capture target and capture state. Frame rate, 1% Low and CPU temperature need administrator rights.
 
 The settings window starts at 960×764 and can be resized larger.
@@ -104,7 +104,7 @@ The other two tabs hold the usage record: each session's duration, average frame
 
 ## Quick start
 
-1. Download `HUDNote-3.4.0.exe` from [Releases](https://github.com/Minerva2024/HUDNote/releases/latest) and run it. Capturing frames needs administrator rights; if you decline, the app still runs but frame-rate items stay unavailable.
+1. Download `HUDNote-3.4.1.exe` from [Releases](https://github.com/Minerva2024/HUDNote/releases/latest) and run it. Capturing frames needs administrator rights; if you decline, the app still runs but frame-rate items stay unavailable.
 2. The whitelist is always on and starts empty. Double-click the tray icon to open settings, add programs under Monitoring settings > Behaviour, or press the whitelist hotkey while the target program is in front. The overlay appears after a program is added.
 3. The overlay starts at the top-right preset. Position, appearance and items are in Monitoring settings; show/hide and exit are in the tray menu. Switch to Calendar overview or Game archive to browse records.
 

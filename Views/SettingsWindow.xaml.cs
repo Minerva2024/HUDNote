@@ -2134,8 +2134,8 @@ namespace HUDNote.Views
             RefreshMetricNames();
             RefreshLabelToggles();
 
-            // 以注册表实际状态为准：用户可能在别处删过启动项
-            ChkStartup.IsChecked = StartupHelper.IsEnabled;
+            // 以计划任务实际状态为准：用户可能在任务计划程序里删过任务
+            ChkStartup.IsChecked = StartupTask.IsEnabled();
 
             // v3.2.0：游戏日历记录保留月数（0 = 不限）
             int rm = _s.UsageRetentionMonths;
@@ -2634,13 +2634,13 @@ namespace HUDNote.Views
         {
             if (_loading) return;
             bool want = ChkStartup.IsChecked == true;
-            bool ok = StartupHelper.Apply(want);
+            bool ok = StartupTask.Apply(want);
 
             if (!ok)
             {
-                // 写注册表失败就把界面拨回真实状态，不留下"看起来开了其实没开"的假象
+                // 建 / 删任务失败就把界面拨回真实状态，不留下"看起来开了其实没开"的假象
                 _loading = true;
-                ChkStartup.IsChecked = StartupHelper.IsEnabled;
+                ChkStartup.IsChecked = StartupTask.IsEnabled();
                 _loading = false;
                 MessageBox.Show(this, UiText.T("L.ErrStartupWrite"),
                     UiText.T("L.AppTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
