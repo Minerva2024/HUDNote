@@ -41,6 +41,17 @@ namespace HUDNote.Services
         public const string EnableSwitch = "--startup-task-enable";
         public const string DisableSwitch = "--startup-task-disable";
 
+        /// <summary>最近一次注册 / 删除失败的原因，供日志与探针定位。</summary>
+        public static string LastError = "";
+
+        private static string Describe(Exception ex)
+        {
+            if (ex == null) return "";
+            string s = ex.GetType().Name + "：" + ex.Message;
+            if (ex.InnerException != null) s += " / " + ex.InnerException.GetType().Name + "：" + ex.InnerException.Message;
+            return s;
+        }
+
         private static dynamic ConnectScheduler()
         {
             Type comType = Type.GetTypeFromProgID("Schedule.Service");
@@ -56,6 +67,39 @@ namespace HUDNote.Services
             return Type.GetTypeFromProgID("Schedule.Service") != null;
         }
 
+        /// <summary>诊断：把已存在任务的 Enabled 与 Actions 逐项读出来，定位读取失败点。</summary>
+        public static string DiagnoseExisting()
+        {
+            try
+            {
+                dynamic scheduler = ConnectScheduler();
+                if (scheduler == null) return "COM 不可用";
+                dynamic task = scheduler.GetFolder("\\").GetTask(TaskName);
+                if (task == null) return "无任务";
+
+                string enabled;
+                try { enabled = Convert.ToString(task.Enabled); }
+                catch (Exception ex) { enabled = "读 Enabled 失败：" + Describe(ex); }
+
+                string actions;
+                try
+                {
+                    dynamic acts = task.Definition.Actions;
+                    int n = Convert.ToInt32(acts.Count);
+                    actions = "count=" + n;
+                    for (int i = 1; i <= n; i++)
+                    {
+                        dynamic a = acts.Item(i);
+                        actions += " | item" + i + "=" + (Convert.ToString(a.Path) ?? "");
+                    }
+                }
+                catch (Exception ex) { actions = "读 Actions 失败：" + Describe(ex); }
+
+                return "Enabled=" + enabled + "；Actions " + actions;
+            }
+            catch (Exception ex) { return "FAIL：" + Describe(ex); }
+        }
+
         /// <summary>任务存在且启用，且运行的就是当前这份 exe。</summary>
         public static bool IsEnabled()
         {
@@ -64,7 +108,8 @@ namespace HUDNote.Services
                 dynamic scheduler = ConnectScheduler();
                 if (scheduler == null) return false;
                 dynamic task = scheduler.GetFolder("\\").GetTask(TaskName);
-                if (task == null || !Convert.ToBoolean(task.Enabled)) return false;
+                if (task == null) return false;
+                if (!Convert.ToBoolean(task.Enabled)) return false;
                 string path = FirstExecPath(task);
                 return path.Length > 0 && SameExe(path, SelfPath());
             }
@@ -92,13 +137,17 @@ namespace HUDNote.Services
                 if (scheduler == null) return "";
                 return FirstExecPath(scheduler.GetFolder("\\").GetTask(TaskName));
             }
-            catch (Exception) { return ""; }
+            catch (Exception ex) { LastError = "RegisteredPath: " + Describe(ex); return ""; }
         }
 
         private static string FirstExecPath(dynamic task)
         {
             if (task == null) return "";
-            dynamic actions = task.Actions;
+            // GetTask 返回的是 IRegisteredTask：它只有 Enabled/State/Definition 等属性，
+            // 动作列表挂在 Definition（ITaskDefinition）下，直接读 task.Actions 会绑不到。
+            dynamic def = task.Definition;
+            if (def == null) return "";
+            dynamic actions = def.Actions;
             if (actions == null) return "";
             int count = Convert.ToInt32(actions.Count);
             for (int i = 1; i <= count; i++)
@@ -117,10 +166,11 @@ namespace HUDNote.Services
         /// </summary>
         public static bool CreateOrUpdate()
         {
+            LastError = "";
             try
             {
                 dynamic scheduler = ConnectScheduler();
-                if (scheduler == null) return false;
+                if (scheduler == null) { LastError = "Schedule.Service COM 不可用"; return false; }
                 dynamic root = scheduler.GetFolder("\\");
 
                 string user = WindowsIdentity.GetCurrent().Name;
@@ -131,7 +181,7 @@ namespace HUDNote.Services
                 StartupHelper.Disable();
                 return true;
             }
-            catch (Exception) { return false; }
+            catch (Exception ex) { LastError = Describe(ex); return false; }
         }
 
         private static dynamic BuildDefinition(dynamic scheduler, string user)
@@ -175,7 +225,43 @@ namespace HUDNote.Services
                 string subject = Convert.ToString(def.Principal.UserId) ?? "";
                 return "OK（未注册）；exe=" + path + "；主体=" + subject;
             }
-            catch (Exception ex) { return "FAIL：" + ex.Message; }
+            catch (Exception ex) { return "FAIL：" + Describe(ex); }
+        }
+
+        /// <summary>
+        /// 诊断：以普通权限注册一条同名同构、但降为 Limited 的临时任务并立刻删掉，
+        /// 用来验证 RegisterTaskDefinition 的 COM 调用本身是否通。不碰正式任务。
+        /// </summary>
+        public static string ProbeRegisterAndDelete()
+        {
+            const string probeName = "HUDNote Probe Temp";
+            try
+            {
+                dynamic scheduler = ConnectScheduler();
+                if (scheduler == null) return "COM 不可用";
+                dynamic root = scheduler.GetFolder("\\");
+                string user = WindowsIdentity.GetCurrent().Name;
+
+                try { root.DeleteTask(probeName, false); } catch (Exception) { }
+
+                dynamic def = BuildDefinition(scheduler, user);
+                def.Principal.RunLevel = 0; // TASK_RUNLEVEL_LUA：普通权限只允许建非最高权限任务
+
+                root.RegisterTaskDefinition(probeName, def, TASK_CREATE_OR_UPDATE,
+                                            user, null, TASK_LOGON_INTERACTIVE_TOKEN, null);
+                root.DeleteTask(probeName, false);
+                return "OK（临时任务已建并删除）";
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    dynamic s2 = ConnectScheduler();
+                    if (s2 != null) s2.GetFolder("\\").DeleteTask(probeName, false);
+                }
+                catch (Exception) { }
+                return "FAIL：" + Describe(ex);
+            }
         }
 
         /// <summary>
@@ -193,15 +279,16 @@ namespace HUDNote.Services
 
         private static bool DeleteTask()
         {
+            LastError = "";
             try
             {
                 dynamic scheduler = ConnectScheduler();
-                if (scheduler == null) return false;
+                if (scheduler == null) { LastError = "Schedule.Service COM 不可用"; return false; }
                 if (!Exists()) return true;
                 scheduler.GetFolder("\\").DeleteTask(TaskName, false);
                 return !Exists();
             }
-            catch (Exception) { return false; }
+            catch (Exception ex) { LastError = Describe(ex); return false; }
         }
 
         /// <summary>统一入口：勾选 = 一次授权建任务，取消 = 删任务。</summary>
@@ -218,7 +305,7 @@ namespace HUDNote.Services
                 return true;
             }
             if (PrivilegeHelper.IsElevated)
-                return CreateOrUpdate();
+                return CreateOrUpdate() && IsEnabled();
             return WaitForElevatedSwitch(EnableSwitch) && IsEnabled();
         }
 
@@ -251,10 +338,12 @@ namespace HUDNote.Services
         /// </summary>
         public static bool RepointIfNeeded()
         {
+            LastError = "";
             try
             {
                 string recorded = RegisteredPath();
-                if (recorded.Length == 0) return false;
+                // 任务不存在时 GetTask 会抛异常，这不是"重指失败"，清掉错误免得上层误报日志
+                if (recorded.Length == 0) { LastError = ""; return false; }
                 string self = SelfPath();
                 if (SameExe(recorded, self))
                 {

@@ -410,8 +410,15 @@ namespace HUDNote
             {
                 if (PrivilegeHelper.IsElevated)
                 {
-                    if (HasArg(e.Args, StartupTask.EnableSwitch)) StartupTask.CreateOrUpdate();
-                    else StartupTask.Disable();
+                    bool okTask;
+                    if (HasArg(e.Args, StartupTask.EnableSwitch)) okTask = StartupTask.CreateOrUpdate();
+                    else okTask = StartupTask.Disable();
+                    LogInfo("StartupTask", (HasArg(e.Args, StartupTask.EnableSwitch) ? "enable" : "disable")
+                                           + " ok=" + okTask + " err=" + (StartupTask.LastError ?? ""));
+                }
+                else
+                {
+                    LogInfo("StartupTask", "callback arrived without elevation, ignored");
                 }
                 Shutdown(0);
                 return;
@@ -426,9 +433,12 @@ namespace HUDNote
                 sb.AppendLine("任务名: " + StartupTask.TaskName);
                 sb.AppendLine("COM 可用: " + StartupTask.ComAvailable());
                 sb.AppendLine("定义构造: " + StartupTask.DryRunDefinition());
+                sb.AppendLine("临时注册: " + StartupTask.ProbeRegisterAndDelete());
                 sb.AppendLine("任务存在: " + StartupTask.Exists());
+                sb.AppendLine("任务详情: " + StartupTask.DiagnoseExisting());
                 sb.AppendLine("任务启用: " + StartupTask.IsEnabled());
                 sb.AppendLine("任务路径: " + StartupTask.RegisteredPath());
+                sb.AppendLine("最近错误: " + StartupTask.LastError);
                 sb.AppendLine("旧 Run 值: " + StartupHelper.IsEnabled);
                 string report = Path.Combine(Path.GetTempPath(), "hudnote-startup-task.txt");
                 File.WriteAllText(report, sb.ToString(), Encoding.UTF8);
@@ -553,6 +563,8 @@ namespace HUDNote
             {
                 if (StartupTask.RepointIfNeeded())
                     LogInfo("Startup", "计划任务自启已重指到当前 exe（更新改了版本目录）");
+                else if (StartupTask.LastError.Length > 0)
+                    LogInfo("Startup", "计划任务自启重指未成功（保持原状，需点一次开关授权）: " + StartupTask.LastError);
                 if (StartupHelper.RepointIfNeeded())
                     LogInfo("Startup", "开机启动项已重指到当前 exe（更新改了文件名）");
             }
