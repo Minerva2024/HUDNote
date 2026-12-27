@@ -1,6 +1,6 @@
 ﻿# Process whitelist and capture target
 
-> HUDNote v3.6.1 docs. Back to [README](../../README.en.md).
+> HUDNote v3.6.2 docs. Back to [README](../../README.en.md).
 
 In HUDNote the whitelist is always on and has no off switch. It starts empty, and an empty whitelist means no capture, no overlay and no records, so first add programs under "监控设置 → 行为 → 白名单程序". The old `WhitelistEnabled` field has been removed; if it is still present in a config file it is ignored.
 
@@ -12,7 +12,7 @@ Matching is by process name: `game` and `game.exe` are equivalent, case does not
 
 ## Desktop monitoring
 
-The "监控桌面程序" switch on the Behavior card is off by default. When on, it only applies while no whitelisted program is running: any foreground program, browsers and the desktop included, is then captured and shown on the overlay, with follow capture target positioning against the current foreground program. Those desktop programs are display-only; they are not written to `usage.json` and do not appear in 日历总览 or 游戏档案. As soon as a whitelisted program runs, the app returns to whitelist mode and desktop programs are no longer captured.
+The "监控桌面程序" switch on the Behavior card is off by default. When on, it only applies while no whitelisted program is running: any foreground program, browsers and the desktop included, is then captured and shown on the overlay. The overlay does not follow these desktop programs; it stays at the top-left, top-centre or top-right position set on the screen ("follow capture target" applies to whitelisted programs only). Those desktop programs are display-only; they are not written to `usage.json` and do not appear in 日历总览 or 游戏档案. As soon as a whitelisted program runs, the app returns to whitelist mode and desktop programs are no longer captured.
 
 ## Several programs and background capture
 
@@ -20,7 +20,7 @@ Several whitelisted programs can run and be captured at the same time, each with
 
 ## Follow capture target
 
-"Follow capture target" is on by default. It pins the overlay inside the client area of the window being captured, at top-left, top-center or top-right relative to that client area. It works only while frame capture is ready; without a frame-rate item enabled, without elevation, or with PresentMon not running, the overlay falls back to a screen position. The overlay hides while the target is covered (not in the foreground), minimized, smaller than the overlay, or closed, and comes back when the target does. Opening the settings window or using the tray does not count as leaving the target.
+"Follow capture target" is on by default. It pins the overlay inside the client area of the window being captured, at top-left, top-center or top-right relative to that client area. It works only while frame capture is ready; without a frame-rate item enabled, without elevation, or with PresentMon not running, the overlay falls back to a screen position. A desktop program captured under desktop monitoring is not a follow target: the overlay does not move with it and stays at the position set on the screen. The overlay hides while the target is covered (not in the foreground), minimized, smaller than the overlay, or closed, and comes back when the target does. Opening the settings window or using the tray does not count as leaving the target.
 
 ## Frame capture
 

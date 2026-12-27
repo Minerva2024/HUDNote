@@ -530,6 +530,20 @@ namespace HUDNote.Services
             expect("目标窗口刚好放得下 → 目标窗口内",
                 FollowTarget.Decide(true, true, 200, 200, self, true, false, 800, 30, 800, 30), FollowMode.Target);
 
+            // 1b) v3.6.2：桌面监控的临时目标不供跟随，浮窗留在屏幕固定档位；白名单目标仍照常跟随
+            check("白名单采集目标就绪 → 可跟随",
+                MonitorHost.FollowReadyFor(true, false, true, "ok"),
+                "FollowReadyFor(帧数开, 白名单, 运行, ok)=" + MonitorHost.FollowReadyFor(true, false, true, "ok"));
+            check("桌面监控临时目标 → 不可跟随（即使帧数采集就绪）",
+                !MonitorHost.FollowReadyFor(true, true, true, "ok"),
+                "FollowReadyFor(帧数开, 桌面, 运行, ok)=" + MonitorHost.FollowReadyFor(true, true, true, "ok"));
+            expect("桌面监控临时目标 → 回落屏幕固定定位",
+                FollowTarget.Decide(true, MonitorHost.FollowReadyFor(true, true, true, "ok"),
+                                    200, 200, self, true, false, 1920, 1080, 800, 30), FollowMode.Screen);
+            expect("白名单目标就绪 → 仍跟随目标窗口",
+                FollowTarget.Decide(true, MonitorHost.FollowReadyFor(true, false, true, "ok"),
+                                    200, 200, self, true, false, 1920, 1080, 800, 30), FollowMode.Target);
+
             // 2) 默认开启 + 显式关闭后读回保持关闭
             var fresh = new AppSettings();
             check("新用户默认开启", fresh.FollowTargetWindow, "FollowTargetWindow=" + fresh.FollowTargetWindow);

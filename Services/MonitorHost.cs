@@ -37,8 +37,8 @@ namespace HUDNote.Services
         public int TargetPid;
 
         /// <summary>
-        /// 帧数采集是否就绪：帧数显示项开着 + PresentMon 在运行 + 健康状态不是失败。
-        /// 浮窗「跟随采集目标窗口」用它判断该贴到目标窗口内（true）还是回落屏幕定位（false）。
+        /// 浮窗「跟随采集目标窗口」用它判断该贴到目标窗口内（true）还是保持屏幕固定位置（false）。
+        /// v3.6.2：只有白名单采集目标才为 true；桌面监控的临时目标（前台桌面程序）恒为 false。
         /// </summary>
         public bool FollowCaptureReady;
 
@@ -632,13 +632,12 @@ namespace HUDNote.Services
             snap.WhitelistAllowed = _whitelistAllowed;
 
             // 跟随采集目标窗口：目标 PID 随前台切换而变，必须每轮填。
-            // 「就绪」要求确实在采帧数（开了任一帧数项 + PresentMon 进程活着 + 健康状态不是失败）——
-            // 未开帧数 / 未提权 / 被拦截 / 采集失败时，浮窗按约定回落到屏幕定位。
+            // 就绪 = 帧数显示项开着 + PresentMon 在运行 + 健康状态不是失败，
+            // 且当前采集目标必须是白名单程序：桌面监控盯住的前台桌面程序不供跟随，
+            // 浮窗留在屏幕上设置的固定档位（v3.6.2）。
             snap.TargetPid = Frames.TargetPid;
             bool framesWanted = s != null && (s.ShowFps || s.ShowLowFps || s.ShowFrameTime);
-            snap.FollowCaptureReady = framesWanted && Frames.IsRunning
-                && _health != "starved" && _health != "exhausted"
-                && _health != "missing" && _health != "nopriv";
+            snap.FollowCaptureReady = FollowReadyFor(framesWanted, _desktopPid > 0, Frames.IsRunning, _health);
             if (s != null && s.ShowGpu) FillGpuUsage(snap);
             if (s != null && s.ShowGpuTemp) FillGpuTemp(snap);
             if (s != null && s.ShowCpuTemp) FillCpuTemp(snap);
@@ -700,6 +699,21 @@ namespace HUDNote.Services
             }
 
             return snap;
+        }
+
+        /// <summary>
+        /// 浮窗能否跟随当前采集目标（纯函数，--selftest 钉死真值表）：
+        ///   · 桌面监控的临时目标（前台桌面程序，不进账本）→ 永远 false：
+        ///     浮窗不跟着前台窗口跑，回到屏幕上设置的三档固定位置；
+        ///   · 白名单采集目标 → 帧数项开着 + PresentMon 在跑 + 健康状态不是失败时才可跟随。
+        /// </summary>
+        internal static bool FollowReadyFor(bool framesWanted, bool desktopTempTarget,
+                                            bool framesRunning, string health)
+        {
+            if (desktopTempTarget) return false;
+            return framesWanted && framesRunning
+                && health != "starved" && health != "exhausted"
+                && health != "missing" && health != "nopriv";
         }
 
         /// <summary>

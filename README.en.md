@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.6 MB single file &nbsp;|&nbsp; <b>Version</b> v3.6.1 &nbsp;|&nbsp; <b>License</b> MIT
+  <b>Built with</b> C# · WPF · .NET Framework 4.8 &nbsp;|&nbsp; <b>Platform</b> Windows 10 1809+ / 11 · x64 &nbsp;|&nbsp; <b>Size</b> ~1.6 MB single file &nbsp;|&nbsp; <b>Version</b> v3.6.2 &nbsp;|&nbsp; <b>License</b> MIT
 </p>
 
 ---
@@ -60,13 +60,13 @@ A fresh start enables real frames, 1% Low and uptime; the rest are off by defaul
 
 The overlay has four groups (Frame rate, CPU, GPU, Other). Group names can be changed, and group titles or item labels can be hidden individually. With no item checked, the whole group hides. Temperatures at or above 80 °C, and memory or VRAM usage at or above 90%, turn the corresponding number red.
 
-The overlay is always click-through and ignores dragging, double-clicks and right-clicks. Position is fixed to top-left, top-centre or top-right, aligned to the top edge, and can follow the capture target window. Show/hide and exit live in the tray right-click menu. Full definitions are in [Metric definitions](docs/en/metrics.md).
+The overlay is always click-through and ignores dragging, double-clicks and right-clicks. Position is fixed to top-left, top-centre or top-right, aligned to the top edge, and can follow a whitelisted capture target window (desktop programs seen under desktop monitoring are not followed; the overlay stays at its screen position). Show/hide and exit live in the tray right-click menu. Full definitions are in [Metric definitions](docs/en/metrics.md).
 
 ## Whitelist and desktop monitoring
 
 The whitelist is always active; there is no off switch. Whitelisted programs with a visible window are captured; several can run at once and keep capturing and timing in the background. An empty list captures nothing.
 
-"Monitor desktop programs" in the Behaviour card is off by default. When on, and only while no whitelisted game is running, the foreground program of any kind (browser, desktop, etc.) is captured and shown on the overlay. Those sessions are not written to the game ledger. Starting a whitelisted game switches back to whitelist mode. The whitelist hotkey still adds or removes the foreground program; once added, it starts recording as a game.
+"Monitor desktop programs" in the Behaviour card is off by default. When on, and only while no whitelisted game is running, the foreground program of any kind (browser, desktop, etc.) is captured and shown on the overlay. Those sessions are not written to the game ledger; the overlay does not follow those desktop programs and stays at the position set on the screen, and only whitelisted games are followed. Starting a whitelisted game switches back to whitelist mode. The whitelist hotkey still adds or removes the foreground program; once added, it starts recording as a game.
 
 See [Process whitelist and capture target](docs/en/whitelist.md) for details.
 
@@ -105,7 +105,7 @@ The other two tabs hold the usage record: each session's duration, average frame
 
 ## Quick start
 
-1. Download `HUDNote-3.6.1.exe` from [Releases](https://github.com/Minerva2024/HUDNote/releases/latest) and run it. Capturing frames needs administrator rights; if you decline, the app still runs but frame-rate items stay unavailable.
+1. Download `HUDNote-3.6.2.exe` from [Releases](https://github.com/Minerva2024/HUDNote/releases/latest) and run it. Capturing frames needs administrator rights; if you decline, the app still runs but frame-rate items stay unavailable.
 2. The whitelist is always on and starts empty. Double-click the tray icon to open settings, add programs under Monitoring settings > Behaviour, or press the whitelist hotkey while the target program is in front. The overlay appears after a program is added.
 3. The overlay starts at the top-right preset. Position, appearance and items are in Monitoring settings; show/hide and exit are in the tray menu. Switch to Calendar overview or Game archive to browse records.
 
@@ -113,7 +113,7 @@ Permissions, config paths (`%APPDATA%\HUDNote`, `%LOCALAPPDATA%\HUDNote\bin`) an
 
 ## Grabbing logs
 
-When reporting a problem, click "抓取日志" in the About window or the same item in the tray menu. The app packs the recent run logs, existing diagnostic reports from the temp folder, a copy of the settings file and an environment summary (version, system, hardware, current capture state) into `HUDNote-反馈包-v3.6.1-<time>.zip` right next to the exe; if the program folder is not writable it falls back to the desktop. The dialog shows the full path and can open its folder. The pack never includes the play ledger; logs and settings may contain program paths and process names, so take a look before sending.
+When reporting a problem, click "抓取日志" in the About window or the same item in the tray menu. The app packs the recent run logs, existing diagnostic reports from the temp folder, a copy of the settings file and an environment summary (version, system, hardware, current capture state) into `HUDNote-反馈包-v3.6.2-<time>.zip` right next to the exe; if the program folder is not writable it falls back to the desktop. The dialog shows the full path and can open its folder. The pack never includes the play ledger; logs and settings may contain program paths and process names, so take a look before sending.
 
 ## Documentation
 
