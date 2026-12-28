@@ -92,8 +92,9 @@ namespace HUDNote.Services
         private const int MinLatencySamples = 5;
 
         // 帧生成识别的窗口：最近 2 秒的帧间隔，最多取 720 帧（600fps 下也够了）。
-        // 连续 2 次 Snapshot 判出同一倍率（差值在 FrameGen.StableTolerance 内）才对外给值，
-        // 避免单次抖动误报；倍率本身是差分均值，允许小数。
+        // 估算类信号要求连续 2 次 Snapshot 判出同一倍率（差值在 FrameGen.StableTolerance 内）
+        // 才对外给值，避免单次抖动误报；PCL 帧号是逐帧硬标记，v3.6.4 起当次快照直接生效
+        // （见 Snapshot 里的 needHits）。倍率允许小数。
         private const double FrameGenWindowSeconds = 2.0;
         private const int FrameGenMaxFrames = 720;
         private const int FrameGenStableSnapshots = 2;
@@ -1093,7 +1094,13 @@ namespace HUDNote.Services
 
                     // 倍率允许小数，两次快照小幅漂移用 SameRatio 判「同一档」；
                     // 双峰估算要求多稳一拍（FrameGenStableGapSnapshots），单峰被切出来的假值站不住。
-                    int needHits = r.Mode == FrameGen.Mode.GapPattern ? FrameGenStableGapSnapshots : FrameGenStableSnapshots;
+                    // v3.6.4：PCL 帧号是逐帧硬标记（非零=真实帧、0=生成帧），窗口比值本身就是可信的
+                    // 即时值，不再要求连续两拍同档 —— 动态帧生成在 2×↔3×↔4× 之间切档时，2 秒窗口
+                    // 比值会跨过 0.2 容差，旧逻辑每次切档都把 hits 清零，真实帧在「总出屏」和「真实帧」
+                    // 之间反复跳、「FPS」项跟着忽隐忽现。其它三路仍保持原防抖。
+                    int needHits = r.Mode == FrameGen.Mode.GapPattern ? FrameGenStableGapSnapshots
+                                 : r.Mode == FrameGen.Mode.PclMarker ? 1
+                                 : FrameGenStableSnapshots;
                     _fgNeed = needHits;
                     if (k >= FrameGen.MinRatio)
                     {
