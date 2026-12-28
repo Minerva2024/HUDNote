@@ -8,7 +8,7 @@ HUDNote 自身以 MIT 许可发布（见 `LICENSE`）。发布用的单个 exe �
 ## PresentMon 2.6.0
 
 - 用途：采集 GPU 提交的帧事件，用于「真实帧」「1% Low」「帧时」和「FPS」几项指标
-  （FPS 项还需要 `--track_pc_latency` 输出的 PCL 标记来区分真实帧与生成帧）。
+  （FPS 项还需要 `--track_pc_latency --write_frame_id` 输出的 `PCLFrameId` 列来区分真实帧与生成帧）。
 - 来源：<https://github.com/GameTechDev/PresentMon>
 - 二进制：`PresentMon.exe`，980,320 字节，SHA-256
   `B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF`

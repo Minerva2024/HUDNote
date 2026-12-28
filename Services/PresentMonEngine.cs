@@ -39,9 +39,9 @@ namespace HUDNote.Services
         public double FrameTimeP95Ms;   // 最慢 5% 帧
         public int FrameTimeSamples;    // 参与统计的帧数
 
-        // ---- 帧生成（DLSS；默认关闭，新增显示项「生成帧」用）----
-        // 实测 DLSS 生成帧不占 Present 行；FPS 项即真实帧率。按 PresentId 出屏翻转计数
-        // 识别倍率（算法见 FrameGen.cs），识别到才置 FrameGenOk；原有 FPS / 1% Low / 帧时口径不变。
+        // ---- 帧生成（DLSS / XeSS / FSR；「生成帧」显示项用）----
+        // 识别到倍率才置 FrameGenOk；Fps 是真实帧率（CSV 行 = 总出屏时由总行速率除以倍率），
+        // TotalFps 是总出屏帧率。算法见 FrameGen.cs；原有 1% Low / 帧时口径不变。
         public bool FrameGenOk;
         public double FrameGenMultiplier;  // 每个真实帧对应的平均出屏次数（1.5..6.5，允许小数）
         public double TotalFps;            // 开启帧生成后的总出屏帧率 = 真实帧 FPS × 倍率（真实帧 + 生成帧）
@@ -173,8 +173,11 @@ namespace HUDNote.Services
         private int _idxPresentId = -1;
         /// <summary>FrameType 列（v2 + --track_frame_type）：驱动/SDK 标记的帧类型。</summary>
         private int _idxFrameType = -1;
-        /// <summary>MsPCLatency 列（v2 + --track_pc_latency）：Reflex/PCL 标记，有值=真实渲染帧。</summary>
+        /// <summary>PCL 标记列：v2 + --write_frame_id 输出 PCLFrameId（非零=真实帧、0=生成帧）；
+        /// 兼容 v1 / 旧样例里的 MsPCLatency、PCLatency（&gt;0=真实帧）。</summary>
         private int _idxPcl = -1;
+        /// <summary>PCL 列是 PCLFrameId 时为 true（走整数解析）；否则按毫秒延迟列解析。</summary>
+        private bool _pclIsFrameId;
         private int _idxSwapChain = -1;
         private int _idxUntilDisplayed = -1;
         /// <summary>PresentMode 列：低频采样即可，它不会逐帧变，没必要每帧切字符串。</summary>
@@ -444,17 +447,19 @@ namespace HUDNote.Services
                     // 默认只有 2048 条（-h 里写明），300fps 下不到 7 秒就绕一圈。超过就丢，
                     // 丢掉的帧连 ETW 层都到不了。调到 32768（必须是 2 的幂），给消费端留余量。
                     // 2.6 以下没有这个开关，加了会直接启动失败，所以按版本探测后再加。
-                    // v2.5.1 起采集参数：--v2_metrics + --track_frame_type + --track_pc_latency
-                    // + --write_display_metadata。多带 --track_pc_latency 是为了拿 MsPCLatency 列
-                    // （Reflex/PCL 标记）：DLSS 游戏只对真实渲染帧发标记，生成帧没有 —— 这是 2026-12-21
-                    // 实测信号变化后唯一可靠的真实帧判据（GeraFPS Overlay 同款做法）。
-                    // 旧版只靠 PresentId 差分（假设生成帧不占行），XC2 上已失效：生成帧现在占独立行、
-                    // 差分恒 1，所以必须加这一列并保留 FrameType / PresentId 做多路回退。
+                    // v3.6.3 起 v2 采集参数再加 --write_frame_id：v2 metrics 的 CSV 根本没有
+                    // MsPCLatency 列（那只在 v1 输出里），Reflex/PCL 标记改由隐藏参数
+                    // --write_frame_id 输出为 PCLFrameId 列 —— 真实帧非零且逐帧 +1，生成帧为 0。
+                    // 不带它时 PCL 路径永远拿不到数据（2026-12-28 用 PBZ + DLSS 动态帧生成实测：
+                    // 出屏 143.5 行/秒、PCLFrameId 非零 71.0 行/秒，比值 2.02，0/非零严格交替）。
+                    // --track_pc_latency 仍一并带，给能出 MsPCLatency 的旧环境做兼容；
+                    // 旧版只靠 PresentId 差分（假设生成帧不占行），生成帧占独立行后已失效：
+                    // 差分恒 1，所以必须靠 PCL/FrameType 并保留 PresentId 做多路回退。
                     // 注意：v2 下 --write_display_metadata 单独给时 PresentId 列恒为 0，
                     // 必须同时带 --track_frame_type 才出非零 PresentId（XC2 + 5080 实测）。
                     Arguments = (UseV1Metrics
                                     ? "--output_stdout --no_console_stats --v1_metrics "
-                                    : "--output_stdout --no_console_stats --v2_metrics --track_frame_type --track_pc_latency --write_display_metadata ")
+                                    : "--output_stdout --no_console_stats --v2_metrics --track_frame_type --track_pc_latency --write_display_metadata --write_frame_id ")
                               + "--session_name " + _sessionName
                               + (ExcludeSelf ? " --exclude " + SelfExeName : "")
                               + CircularBufferArg(),
@@ -695,7 +700,9 @@ namespace HUDNote.Services
             ulong presentId = 0;
             if (fgLen > 0) TryParseULong(line, fgStart, fgLen, out presentId);
 
-            // 帧生成信号（v2.5.1）：FrameType 标生成 + MsPCLatency 有值 = 真实帧。
+            // 帧生成信号（v2.5.1，v3.6.3 补上 v2 的 PCLFrameId）：FrameType 标生成 + PCL 标记 = 真实帧。
+            // v2 里 PCL 列是 PCLFrameId（--write_frame_id）：非零 = 真实帧、0 / NA = 生成帧；
+            // 旧环境则是 MsPCLatency / PCLatency：正数 = 真实帧。
             // 只在开着「生成帧」显示项时解析，关掉时零开销。
             bool genByType = false, realByPcl = false;
             if (_captureFrameGen)
@@ -708,12 +715,21 @@ namespace HUDNote.Services
                 }
                 if (pclLen > 0)
                 {
-                    double pcl;
-                    // MsPCLatency 有正数 = 这一帧有 Reflex/PCL 标记 = 游戏真实渲染帧；
-                    // 空 / NA / 0 都不是标记（生成帧没有）。
-                    if (double.TryParse(line.Substring(pclStart, pclLen).Trim(),
-                                        NumberStyles.Float, CultureInfo.InvariantCulture, out pcl) && pcl > 0)
-                        realByPcl = true;
+                    if (_pclIsFrameId)
+                    {
+                        // PCLFrameId 非零 = 这一帧带 Reflex 帧号 = 游戏真实渲染帧；0 / NA = 生成帧。
+                        ulong pclId;
+                        if (TryParseULong(line, pclStart, pclLen, out pclId) && pclId > 0) realByPcl = true;
+                    }
+                    else
+                    {
+                        double pcl;
+                        // MsPCLatency 有正数 = 这一帧有 Reflex/PCL 标记 = 游戏真实渲染帧；
+                        // 空 / NA / 0 都不是标记（生成帧没有）。
+                        if (double.TryParse(line.Substring(pclStart, pclLen).Trim(),
+                                            NumberStyles.Float, CultureInfo.InvariantCulture, out pcl) && pcl > 0)
+                            realByPcl = true;
+                    }
                 }
             }
 
@@ -884,8 +900,15 @@ namespace HUDNote.Services
                 }
                 _idxPresentId = IndexOf(cols, "PresentId");
                 _idxFrameType = IndexOf(cols, "FrameType");
-                _idxPcl = IndexOf(cols, "MsPCLatency");
-                if (_idxPcl < 0) _idxPcl = IndexOf(cols, "PCLatency");
+                // PCL 标记：v2（--write_frame_id）是 PCLFrameId（0=生成帧、非零=真实帧），优先认；
+                // 旧 v1 / 合成样例仍是 MsPCLatency、PCLatency（正数=真实帧）。
+                _idxPcl = IndexOf(cols, "PCLFrameId");
+                _pclIsFrameId = _idxPcl >= 0;
+                if (_idxPcl < 0)
+                {
+                    _idxPcl = IndexOf(cols, "MsPCLatency");
+                    if (_idxPcl < 0) _idxPcl = IndexOf(cols, "PCLatency");
+                }
                 _idxSwapChain = IndexOf(cols, "SwapChainAddress");
                 // 显示延迟列。v1_metrics（PresentMon 1.x 口径）里就是这个名字；
                 // 换 --v2_metrics 的话叫 DisplayLatency，届时这里补一条即可。

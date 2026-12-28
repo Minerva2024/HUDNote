@@ -41,7 +41,7 @@ namespace HUDNote.Services
             {
                 FileName = pm,
                 Arguments = "--output_stdout --no_console_stats --v2_metrics --track_frame_type "
-                          + "--write_display_metadata --exclude HUDNote.exe "
+                          + "--track_pc_latency --write_display_metadata --write_frame_id --exclude HUDNote.exe "
                           + "--session_name " + session,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,

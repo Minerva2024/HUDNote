@@ -18,9 +18,11 @@ namespace HUDNote.Services
     /// 出屏速率没变，变的是 CSV 记录方式。
     ///
     /// ── 新判据：四路信号自适应，按精度优先 ───────────────────────
-    /// 1) FrameType：驱动/SDK 明确标记 generated（XeSS-FG / FSR FG 4.0）→ 精确；
-    /// 2) PCL：游戏只对真实渲染帧发 Reflex/PCL 标记（DLSS FG）→ 真实帧数 = 有标记行数；
-    ///    参考 GeraFPS Overlay（MIT）的做法：Generated = presented − game frames。
+    /// 1) FrameType：驱动/SDK 明确标记 generated（XeSS-FG / AMD AFMF 等）→ 精确；
+    /// 2) PCL：游戏只对真实渲染帧发 Reflex 帧号（DLSS FG）→ 真实帧数 = 有帧号的行数；
+    ///    PresentMon 需带 --write_frame_id，v2 CSV 才会输出 PCLFrameId（非零=真实帧、
+    ///    0=生成帧）；参考 GeraFPS Overlay（MIT）的做法：Generated = presented − game frames。
+    ///    2026-12-28 PBZ + DLSS 动态帧生成实测：出屏 143.5 行/秒、非零 71.0 行/秒，比值 2.02。
     /// 3) 帧间隔双峰：生成帧紧跟真实帧提交时，间隔呈「极短 + 长」交替，长间隔数 = 真实帧数；
     ///    v3.6.1 起要求真的成双峰（两簇中心至少差 3 倍、分界处有明显空档，且连续 3 次快照同档），
     ///    不再拿固定 4ms 阈值去切单峰分布 —— 250fps 左右出屏间隔本身就约 4ms，FSR 帧生成又把
