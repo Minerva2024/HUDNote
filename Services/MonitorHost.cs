@@ -655,12 +655,14 @@ namespace HUDNote.Services
             }
 
             var f = Frames.Snapshot();
+            snap.FpsOk = f.Available && PrivilegeHelper.CanCaptureFrames && Frames.IsRunning;
+            // v3.6.5：RawFrameTimeOk 原来写在 FpsOk 赋值之前，读到的永远是默认值 false，
+            // 使用记录里的「平均帧时」一直为 null（账本 25 场全空）。先算 FpsOk 再算它。
             snap.RawFrameTimeOk = f.Available && snap.FpsOk && f.FrameTimeMs > 0;
             snap.RawFrameTimeMs = f.FrameTimeMs;
             snap.Fps = f.Fps;
             snap.LowFps = f.LowFps;
             snap.FrameCount = f.FrameCount;
-            snap.FpsOk = f.Available && PrivilegeHelper.CanCaptureFrames && Frames.IsRunning;
             snap.TargetProcess = f.TargetProcess;
             snap.FpsMessage = f.Message;
             if (!snap.FpsOk && snap.FpsMessage.Length == 0) snap.FpsMessage = FramesDiagnostic;
