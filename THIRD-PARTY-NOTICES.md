@@ -5,13 +5,13 @@ HUDNote 自身以 MIT 许可发布（见 `LICENSE`）。发布用的单个 exe �
 
 ---
 
-## PresentMon 2.6.0
+## PresentMon 2.6.1
 
 - 用途：采集 GPU 提交的帧事件，用于「真实帧」「1% Low」「帧时」和「FPS」几项指标
   （FPS 项还需要 `--track_pc_latency --write_frame_id` 输出的 `PCLFrameId` 列来区分真实帧与生成帧）。
 - 来源：<https://github.com/GameTechDev/PresentMon>
 - 二进制：`PresentMon.exe`，980,320 字节，SHA-256
-  `B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF`
+  `809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A`
 - 分发方式：以**嵌入资源**的形式打进 `HUDNote.exe`；首次运行时释放到
   `%LOCALAPPDATA%\HUDNote\bin\<版本>\PresentMon.exe`，由 HUDNote 作为子进程调用。
   这属于再分发，因此下方许可全文随本仓库一并提供。

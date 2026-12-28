@@ -170,6 +170,9 @@ namespace HUDNote.Services
             check("FrameType Intel_XEFG(XeSS-FG) → 生成帧", FrameGen.IsGeneratedFrameType("Intel_XEFG") ? 1 : 0, 1);
             check("FrameType AMD_FSR_FG → 生成帧", FrameGen.IsGeneratedFrameType("AMD_FSR_FG") ? 1 : 0, 1);
             check("FrameType AMD_AFMF → 生成帧", FrameGen.IsGeneratedFrameType("AMD_AFMF") ? 1 : 0, 1);
+            check("FrameType AMD AFMF → 生成帧", FrameGen.IsGeneratedFrameType("AMD AFMF") ? 1 : 0, 1);
+            check("FrameType AMD FSR-FG → 生成帧", FrameGen.IsGeneratedFrameType("AMD FSR-FG") ? 1 : 0, 1);
+            check("FrameType Unknown（PresentMon 2.6.x 的 FSR FG）→ 生成帧", FrameGen.IsGeneratedFrameType("Unknown") ? 1 : 0, 1);
             check("FrameType Generated → 生成帧", FrameGen.IsGeneratedFrameType("Generated") ? 1 : 0, 1);
             check("FrameType Application → 真实帧", FrameGen.IsGeneratedFrameType("Application") ? 1 : 0, 0);
             check("FrameType Unspecified → 真实帧", FrameGen.IsGeneratedFrameType("Unspecified") ? 1 : 0, 0);
